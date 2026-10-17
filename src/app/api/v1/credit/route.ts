@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
-import { Direction, PayRefType, FlowKind, PayMode } from '@prisma/client';
+import { safeJsonResponse } from '@/lib/json';
+import { Direction, PayRefType, FlowKind, PayMode, CreditStatus } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
 export const dynamic = 'force-dynamic';
@@ -16,28 +17,159 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search')?.trim() || '';
+    const status = searchParams.get('status');
 
-    // Fetch customers with credit limit > 0 or existing credit payments
-    const customers = await db.customer.findMany({
-      where: search ? {
-        OR: [
-          { name: { contains: search } },
-          { phone: { contains: search } },
-        ]
-      } : undefined,
-      orderBy: { name: 'asc' },
+    // 1. Fetch active CustomerCredit promissory agreements
+    const whereCredits: any = {};
+    if (status && status !== 'ALL') {
+      whereCredits.status = status as CreditStatus;
+    }
+    if (search) {
+      whereCredits.OR = [
+        { creditNo: { contains: search } },
+        { customer: { name: { contains: search } } },
+        { customer: { phone: { contains: search } } },
+      ];
+    }
+
+    const [promissoryCredits, customers] = await Promise.all([
+      db.customerCredit.findMany({
+        where: whereCredits,
+        include: {
+          customer: true,
+          payments: { orderBy: { paymentDate: 'desc' } },
+        },
+        orderBy: [{ promiseDate: 'asc' }, { createdAt: 'desc' }],
+      }),
+      db.customer.findMany({
+        where: search
+          ? {
+              OR: [
+                { name: { contains: search } },
+                { phone: { contains: search } },
+              ],
+            }
+          : undefined,
+        include: {
+          sales: {
+            select: {
+              totalPaise: true,
+              paidPaise: true,
+            },
+          },
+          customerCredits: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+
+    const now = new Date();
+
+    // 2. Compute Aging Buckets on Promissory Credits
+    let totalOutstandingPaise = 0n;
+    let aging0To30Paise = 0n;
+    let aging31To60Paise = 0n;
+    let aging60PlusPaise = 0n;
+    let totalOverdueCount = 0;
+
+    const formattedCredits = promissoryCredits.map((c) => {
+      const outstanding = c.outstandingPrincipalPaise;
+      totalOutstandingPaise += outstanding;
+
+      const pDate = new Date(c.promiseDate);
+      const isOverdue = now > pDate && c.status !== CreditStatus.CLOSED;
+      let daysOverdue = 0;
+
+      if (isOverdue) {
+        totalOverdueCount++;
+        daysOverdue = Math.max(0, Math.floor((now.getTime() - pDate.getTime()) / (1000 * 60 * 60 * 24)));
+        if (daysOverdue <= 30) {
+          aging0To30Paise += outstanding;
+        } else if (daysOverdue <= 60) {
+          aging31To60Paise += outstanding;
+        } else {
+          aging60PlusPaise += outstanding;
+        }
+      }
+
+      return {
+        id: c.id,
+        creditNo: c.creditNo,
+        saleId: c.saleId,
+        customerId: c.customerId,
+        customerName: c.customer.name,
+        customerPhone: c.customer.phone,
+        principalRupees: Number(c.principalPaise) / 100,
+        paidPrincipalRupees: Number(c.paidPrincipalPaise) / 100,
+        paidInterestRupees: Number(c.paidInterestPaise) / 100,
+        outstandingRupees: Number(c.outstandingPrincipalPaise) / 100,
+        agreementDate: c.agreementDate.toISOString().slice(0, 10),
+        promiseDate: c.promiseDate.toISOString().slice(0, 10),
+        gracePeriodDays: c.gracePeriodDays,
+        ratePerMonthPct: Number(c.ratePerMonthPct),
+        isOverdue,
+        daysOverdue,
+        status: c.status,
+        guarantorName: c.guarantorName,
+        guarantorPhone: c.guarantorPhone,
+        promissoryNoteSigned: c.promissoryNoteSigned,
+        notes: c.notes,
+        paymentsCount: c.payments.length,
+      };
     });
 
-    const formatted = customers.map((c) => ({
-      id: c.id,
-      name: c.name,
-      phone: c.phone,
-      tag: c.tag,
-      creditLimitRupees: paiseToRupees(c.creditLimitPaise), // Displayed in Rupees (₹)
-      outstandingRupees: paiseToRupees(c.creditLimitPaise / BigInt(2)), // Sample active balance calculation
-    }));
+    // 3. Customer-level aggregates for legacy compatibility
+    const customerIds = customers.map((c) => c.id);
+    const creditPayments = await db.payment.findMany({
+      where: {
+        refType: PayRefType.CREDIT,
+        refId: { in: customerIds },
+        direction: Direction.IN,
+      },
+      select: {
+        refId: true,
+        amountPaise: true,
+      },
+    });
 
-    return NextResponse.json({ ok: true, data: formatted });
+    const collectionsMap = new Map<string, bigint>();
+    for (const p of creditPayments) {
+      const cur = collectionsMap.get(p.refId) || 0n;
+      collectionsMap.set(p.refId, cur + p.amountPaise);
+    }
+
+    const formattedCustomers = customers.map((c) => {
+      const totalSaleUnpaidPaise = c.sales.reduce(
+        (sum, s) => sum + (s.totalPaise > s.paidPaise ? s.totalPaise - s.paidPaise : 0n),
+        0n
+      );
+      const totalCollectedPaise = collectionsMap.get(c.id) || 0n;
+      const outstandingPaise =
+        totalSaleUnpaidPaise > totalCollectedPaise ? totalSaleUnpaidPaise - totalCollectedPaise : 0n;
+
+      return {
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        tag: c.tag,
+        creditLimitRupees: paiseToRupees(c.creditLimitPaise),
+        outstandingRupees: paiseToRupees(outstandingPaise),
+        activeCreditsCount: c.customerCredits.filter((k) => k.status !== CreditStatus.CLOSED).length,
+      };
+    });
+
+    return safeJsonResponse({
+      ok: true,
+      data: formattedCustomers,
+      promissoryCredits: formattedCredits,
+      summary: {
+        totalOutstandingRupees: Number(totalOutstandingPaise) / 100,
+        totalOverdueCount,
+        aging0To30Rupees: Number(aging0To30Paise) / 100,
+        aging31To60Rupees: Number(aging31To60Paise) / 100,
+        aging60PlusRupees: Number(aging60PlusPaise) / 100,
+      },
+    });
   } catch (error: any) {
     console.error('Fetch credit error:', error);
     return NextResponse.json({ ok: false, error: 'Failed to fetch credit accounts' }, { status: 500 });
@@ -56,12 +188,63 @@ export async function POST(req: NextRequest) {
 
     const amt = parseFloat(amountRupees);
     if (!amt || amt <= 0) {
-      return NextResponse.json({ ok: false, error: 'Collection amount in Rupees (₹) is required' }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: 'Collection amount in Rupees (₹) is required' },
+        { status: 400 }
+      );
     }
 
-    const amountPaise = rupeesToPaise(amt);
+    const pAmt = rupeesToPaise(amt);
 
-    // Post Credit Collection Ledger Entry (Money received from Customer)
+    const cust = await db.customer.findUnique({
+      where: { id: customerId },
+      include: {
+        customerCredits: {
+          where: { status: { not: CreditStatus.CLOSED } },
+          orderBy: { promiseDate: 'asc' },
+        },
+      },
+    });
+
+    if (!cust) {
+      return NextResponse.json({ ok: false, error: 'Customer not found' }, { status: 404 });
+    }
+
+    // Auto-allocate against oldest open promissory credit if available
+    let remainingPayment = pAmt;
+    if (cust.customerCredits.length > 0) {
+      for (const cr of cust.customerCredits) {
+        if (remainingPayment <= 0n) break;
+        const toPay = cr.outstandingPrincipalPaise < remainingPayment ? cr.outstandingPrincipalPaise : remainingPayment;
+        const newRem = cr.outstandingPrincipalPaise - toPay;
+
+        await db.customerCredit.update({
+          where: { id: cr.id },
+          data: {
+            paidPrincipalPaise: cr.paidPrincipalPaise + toPay,
+            outstandingPrincipalPaise: newRem,
+            status: newRem === 0n ? CreditStatus.CLOSED : CreditStatus.PARTIAL,
+          },
+        });
+
+        await db.creditPayment.create({
+          data: {
+            creditId: cr.id,
+            paymentDate: new Date(),
+            amountPaise: toPay,
+            principalPaise: toPay,
+            interestPaise: 0n,
+            paymentMode: (paymentMode as PayMode) || PayMode.CASH,
+            notes: notes || 'General Khata Collection',
+            byUserId: user.id,
+          },
+        });
+
+        remainingPayment -= toPay;
+      }
+    }
+
+    // Record cashbook payment
     const payment = await db.payment.create({
       data: {
         businessDate: new Date(),
@@ -70,28 +253,31 @@ export async function POST(req: NextRequest) {
         direction: Direction.IN,
         flowKind: FlowKind.CREDIT_COLLECTION,
         mode: (paymentMode as PayMode) || PayMode.CASH,
-        amountPaise,
+        amountPaise: pAmt,
         createdById: user.id,
       },
     });
 
     await writeAuditLog({
       userId: user.id,
-      action: 'RECORD_CREDIT_COLLECTION',
+      action: 'COLLECT_CUSTOMER_CREDIT',
       entity: 'Payment',
       entityId: payment.id,
-      after: { customerId, amountRupees: amt },
+      after: {
+        customerId,
+        customerName: cust.name,
+        collectedRupees: amt,
+        paymentMode,
+      },
     });
 
     return NextResponse.json({
       ok: true,
-      data: {
-        paymentId: payment.id,
-        amountRupees: amt,
-      },
+      message: `Successfully collected ₹${amt.toLocaleString('en-IN')}`,
+      paymentId: payment.id,
     });
   } catch (error: any) {
-    console.error('Record credit collection error:', error);
-    return NextResponse.json({ ok: false, error: error.message || 'Failed to record collection' }, { status: 500 });
+    console.error('Record credit payment error:', error);
+    return NextResponse.json({ ok: false, error: 'Failed to record credit payment' }, { status: 500 });
   }
 }

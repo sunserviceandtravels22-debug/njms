@@ -75,6 +75,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           settledOn: setDate,
           sequence: '1',
           systemPayablePaise: totalPaid,
+          vendorAskingPaise: body.vendorAskingPaise ? BigInt(body.vendorAskingPaise) : totalPaid,
+          varianceReason: body.varianceReason || null,
           paidPaise: totalPaid,
           mode: (paymentMode as PayMode) || PayMode.BANK,
           fundAccountId: fundAccountId || null,
@@ -95,9 +97,23 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       if (isFullySettled) {
         newStatus = RepledgeStatus.CLOSED;
 
+        // Mark all links as returned and update custody
+        await tx.repledgeLink.updateMany({
+          where: { loanId: id },
+          data: {
+            status: 'RETURNED',
+            returnedOn: setDate,
+          },
+        });
+
         // Update custody location for all linked items back from Vendor to Vault
         if (vaultLocationId) {
           for (const link of repledgeLoan.links) {
+            await tx.girviItem.updateMany({
+              where: { girviLoanId: link.girviId },
+              data: { locationId: vaultLocationId },
+            });
+
             await tx.custodyMovement.create({
               data: {
                 girviId: link.girviId,

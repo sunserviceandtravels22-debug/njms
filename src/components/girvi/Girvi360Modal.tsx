@@ -19,7 +19,15 @@ import {
   RotateCcw,
   CheckCircle2,
   PackageOpen,
+  RotateCw,
 } from 'lucide-react';
+import { GirviDurationTicker } from './GirviDurationTicker';
+import {
+  calculateGirviInterest,
+  compareSimpleVsCompound,
+  InterestMode,
+} from '@/domain/interest/girviInterest';
+import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
 interface Girvi360ModalProps {
   girviId: string;
@@ -39,13 +47,25 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   // Settlement & Partial Modals
-  const [activeModal, setActiveModal] = useState<'NONE' | 'REDEEM' | 'PART_PAYMENT' | 'PART_RELEASE'>('NONE');
+  const [activeModal, setActiveModal] = useState<'NONE' | 'REDEEM' | 'PART_PAYMENT' | 'PART_RELEASE' | 'WAIVE_INTEREST'>('NONE');
   const [redeemInterest, setRedeemInterest] = useState('');
   const [redeemMode, setRedeemMode] = useState('CASH');
+  const [settleDate, setSettleDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [settleMode, setSettleMode] = useState<InterestMode>('SIMPLE');
   const [partPrincipal, setPartPrincipal] = useState('');
   const [partInterest, setPartInterest] = useState('');
   const [partMode, setPartMode] = useState('CASH');
+
+  // Part-release with payment allocation
   const [selectedItemsForRelease, setSelectedItemsForRelease] = useState<string[]>([]);
+  const [partReleasePrincipal, setPartReleasePrincipal] = useState('');
+  const [partReleaseInterest, setPartReleaseInterest] = useState('');
+  const [partReleasePayMode, setPartReleasePayMode] = useState('CASH');
+
+  // Interest waiver
+  const [waiverAmount, setWaiverAmount] = useState('');
+  const [waiverReason, setWaiverReason] = useState('');
+  const [managerPin, setManagerPin] = useState('');
 
   const fetchLoanDetail = async () => {
     setLoading(true);
@@ -108,6 +128,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
         body: JSON.stringify({
           interestPaidRupees: parseFloat(redeemInterest) || 0,
           paymentMode: redeemMode,
+          redemptionDate: settleDate,
         }),
       });
       const json = await res.json();
@@ -168,13 +189,20 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemIds: selectedItemsForRelease }),
+        body: JSON.stringify({
+          itemIds: selectedItemsForRelease,
+          principalPaidRupees: parseFloat(partReleasePrincipal) || 0,
+          interestPaidRupees: parseFloat(partReleaseInterest) || 0,
+          paymentMode: partReleasePayMode,
+        }),
       });
       const json = await res.json();
       if (json.ok) {
         alert(json.message || 'Items released successfully!');
         setActiveModal('NONE');
         setSelectedItemsForRelease([]);
+        setPartReleasePrincipal('');
+        setPartReleaseInterest('');
         fetchLoanDetail();
         onRefresh();
       } else {
@@ -182,6 +210,67 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
       }
     } catch (err: any) {
       alert(err.message || 'Release error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleHandoverAction = async (action: 'BRING_TO_COUNTER' | 'DELIVER_TO_CUSTOMER') => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/v1/girvi/${girviId}/handover`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        alert(json.message);
+        fetchLoanDetail();
+        onRefresh();
+      } else {
+        alert(json.error || 'Failed to update handover status');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Handover error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleWaiveSubmit = async () => {
+    const amt = parseFloat(waiverAmount);
+    if (!amt || amt <= 0) {
+      alert('Please enter a valid waiver amount in Rupees');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/v1/girvi/${girviId}/waive-interest`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          waivedInterestRupees: amt,
+          reason: waiverReason || 'Customer negotiation waiver',
+          managerPin,
+        }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        alert(json.message);
+        setActiveModal('NONE');
+        setWaiverAmount('');
+        setWaiverReason('');
+        setManagerPin('');
+        fetchLoanDetail();
+        onRefresh();
+      } else {
+        alert(json.error || 'Interest waiver failed');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Waiver error');
     } finally {
       setSubmitting(false);
     }
@@ -286,6 +375,9 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Real-time Girvi Duration & Days Ticker */}
+            <GirviDurationTicker pledgeDate={data.date} />
 
             {/* Financial Status Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -445,98 +537,320 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
         )}
 
         {/* Action Buttons Footer */}
-        {data && data.status !== 'REDEEMED' && (
+        {data && (
           <div className="p-4 border-t border-border bg-surface-2/50 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => setActiveModal('PART_RELEASE')}
-                className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
-              >
-                <PackageOpen className="w-3.5 h-3.5 text-amber-700" /> Partial Item Release
-              </button>
-              <button
-                onClick={() => setActiveModal('PART_PAYMENT')}
-                className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
-              >
-                <Receipt className="w-3.5 h-3.5 text-primary" /> Partial Payment
-              </button>
+              {data.status !== 'REDEEMED' && (
+                <>
+                  <button
+                    onClick={() => setActiveModal('PART_RELEASE')}
+                    className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+                  >
+                    <PackageOpen className="w-3.5 h-3.5 text-amber-700" /> Partial Item Release
+                  </button>
+                  <button
+                    onClick={() => setActiveModal('PART_PAYMENT')}
+                    className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+                  >
+                    <Receipt className="w-3.5 h-3.5 text-primary" /> Partial Payment
+                  </button>
+                  <button
+                    onClick={() => setActiveModal('WAIVE_INTEREST')}
+                    className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-purple-700 hover:bg-purple-50 transition-colors flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-purple-600" /> Waive Interest
+                  </button>
+                </>
+              )}
             </div>
 
-            <button
-              onClick={() => setActiveModal('REDEEM')}
-              className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-md flex items-center gap-1.5"
-            >
-              <CheckCircle2 className="w-4 h-4" /> Settle & Redeem Contract
-            </button>
+            <div className="flex items-center gap-2">
+              {data.status !== 'REDEEMED' ? (
+                <button
+                  onClick={() => setActiveModal('REDEEM')}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-md flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-4 h-4" /> Settle & Redeem Contract
+                </button>
+              ) : data.handoverState === 'PAID_AWAITING_RELEASE' ? (
+                <button
+                  onClick={() => handleHandoverAction('BRING_TO_COUNTER')}
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition-colors shadow-md flex items-center gap-1.5 animate-pulse"
+                >
+                  <PackageOpen className="w-4 h-4" /> Mark Retrieved from Vault → Ready
+                </button>
+              ) : data.handoverState === 'READY_TO_HAND_OVER' ? (
+                <button
+                  onClick={() => handleHandoverAction('DELIVER_TO_CUSTOMER')}
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-md flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" /> Deliver Packet to Customer (Handover)
+                </button>
+              ) : (
+                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" /> Ornaments Handed Over & Settled
+                </span>
+              )}
+            </div>
           </div>
         )}
 
         {/* Modal: Redeem / Full Settlement */}
-        {activeModal === 'REDEEM' && (
-          <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-surface border border-border rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
-              <div className="flex items-center justify-between border-b border-border pb-2">
-                <h3 className="text-sm font-bold text-text">Settle & Redeem Loan</h3>
-                <button onClick={() => setActiveModal('NONE')} className="p-1 rounded-lg text-text-muted hover:text-text">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+        {activeModal === 'REDEEM' && (() => {
+          const liveCalc = data
+            ? calculateGirviInterest({
+                principalPaise: rupeesToPaise(data.principalRupees),
+                ratePerMonthPct: data.interestRatePerMonthPct,
+                pledgeDate: data.date,
+                asOfDate: settleDate,
+                interestMode: settleMode,
+              })
+            : null;
 
-              <div className="space-y-3 text-xs">
-                <div className="p-3 bg-surface-2 rounded-xl space-y-1">
-                  <div className="flex justify-between"><span className="text-text-muted">Principal to Pay:</span><span className="font-bold">₹{data.principalRupees.toLocaleString('en-IN')}</span></div>
-                  <div className="flex justify-between"><span className="text-text-muted">Est. Interest:</span><span className="font-bold text-amber-800">₹{data.estimatedInterestRupees?.toLocaleString('en-IN') || 0}</span></div>
+          const liveComp = data
+            ? compareSimpleVsCompound({
+                principalPaise: rupeesToPaise(data.principalRupees),
+                ratePerMonthPct: data.interestRatePerMonthPct,
+                pledgeDate: data.date,
+                asOfDate: settleDate,
+              })
+            : null;
+
+          const suggestedInterestNum = liveCalc ? paiseToRupees(liveCalc.suggestedInterestPaise) : 0;
+          const currentInterestVal = redeemInterest !== '' ? parseFloat(redeemInterest) || 0 : suggestedInterestNum;
+
+          return (
+            <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95 max-h-[90vh] overflow-y-auto custom-scrollbar">
+                <div className="flex items-center justify-between border-b border-border pb-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-text">Settle & Redeem Loan #{data.loanNo}</h3>
+                    <p className="text-[11px] text-text-muted">Sarafa Interest Calculation & Handover</p>
+                  </div>
+                  <button onClick={() => setActiveModal('NONE')} className="p-1 rounded-lg text-text-muted hover:text-text">
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
 
-                <div>
-                  <label className="font-semibold text-text-muted block mb-1">Final Interest Paid (₹) *</label>
-                  <input
-                    type="number"
-                    value={redeemInterest}
-                    onChange={(e) => setRedeemInterest(e.target.value)}
-                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
-                  />
+                <div className="space-y-3 text-xs">
+                  {/* Adjustable Settlement Date */}
+                  <div>
+                    <label className="font-semibold text-text-muted block mb-1">Settlement As-Of Date (Adjustable)</label>
+                    <input
+                      type="date"
+                      value={settleDate}
+                      onChange={(e) => {
+                        const newDate = e.target.value;
+                        setSettleDate(newDate);
+                        if (data) {
+                          const updated = calculateGirviInterest({
+                            principalPaise: rupeesToPaise(data.principalRupees),
+                            ratePerMonthPct: data.interestRatePerMonthPct,
+                            pledgeDate: data.date,
+                            asOfDate: newDate,
+                            interestMode: settleMode,
+                          });
+                          setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
+                        }
+                      }}
+                      className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
+                    />
+                  </div>
+
+                  {/* Real-time Elapsed Duration */}
+                  <GirviDurationTicker pledgeDate={data.date} asOfDate={settleDate} />
+
+                  {/* Interest Mode Selector Tabs */}
+                  <div>
+                    <label className="font-semibold text-text-muted block mb-1">Interest Calculation Terms</label>
+                    <div className="grid grid-cols-3 gap-1.5 p-1 bg-surface-2 rounded-xl border border-border">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettleMode('SIMPLE');
+                          if (data) {
+                            const updated = calculateGirviInterest({
+                              principalPaise: rupeesToPaise(data.principalRupees),
+                              ratePerMonthPct: data.interestRatePerMonthPct,
+                              pledgeDate: data.date,
+                              asOfDate: settleDate,
+                              interestMode: 'SIMPLE',
+                            });
+                            setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
+                          }
+                        }}
+                        className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
+                          settleMode === 'SIMPLE'
+                            ? 'bg-primary text-white shadow-xs'
+                            : 'text-text-muted hover:text-text'
+                        }`}
+                      >
+                        Simple (P×r×m)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettleMode('COMPOUND_YEARLY');
+                          if (data) {
+                            const updated = calculateGirviInterest({
+                              principalPaise: rupeesToPaise(data.principalRupees),
+                              ratePerMonthPct: data.interestRatePerMonthPct,
+                              pledgeDate: data.date,
+                              asOfDate: settleDate,
+                              interestMode: 'COMPOUND_YEARLY',
+                            });
+                            setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
+                          }
+                        }}
+                        className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
+                          settleMode === 'COMPOUND_YEARLY'
+                            ? 'bg-amber-600 text-white shadow-xs'
+                            : 'text-text-muted hover:text-text'
+                        }`}
+                      >
+                        Chakravriddhi (Yr)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettleMode('COMPOUND_MONTHLY');
+                          if (data) {
+                            const updated = calculateGirviInterest({
+                              principalPaise: rupeesToPaise(data.principalRupees),
+                              ratePerMonthPct: data.interestRatePerMonthPct,
+                              pledgeDate: data.date,
+                              asOfDate: settleDate,
+                              interestMode: 'COMPOUND_MONTHLY',
+                            });
+                            setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
+                          }
+                        }}
+                        className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
+                          settleMode === 'COMPOUND_MONTHLY'
+                            ? 'bg-purple-600 text-white shadow-xs'
+                            : 'text-text-muted hover:text-text'
+                        }`}
+                      >
+                        Monthly Comp.
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Side-by-Side Comparison Box */}
+                  {liveComp && (
+                    <div className="p-2.5 bg-surface-2 rounded-xl border border-border space-y-1.5 text-[11px]">
+                      <div className="flex justify-between items-center text-text-muted font-bold uppercase tracking-wider text-[10px]">
+                        <span>Calculation Mode</span>
+                        <span>Suggested Interest</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-text">Simple Interest:</span>
+                        <span className="font-bold text-text">
+                          ₹{paiseToRupees(liveComp.simple.suggestedInterestPaise).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-text">Compound Yearly (Chakravriddhi):</span>
+                        <span className="font-bold text-amber-700">
+                          ₹{paiseToRupees(liveComp.compoundYearly.suggestedInterestPaise).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                      {liveComp.differencePaise > 0n && (
+                        <div className="flex justify-between items-center pt-1 border-t border-border text-rose-600 font-bold">
+                          <span>Compound Variance:</span>
+                          <span>+₹{paiseToRupees(liveComp.differencePaise).toLocaleString('en-IN')} ({liveComp.savingsPercentage}%)</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Principal + Suggested Overview */}
+                  <div className="p-3 bg-surface-2 rounded-xl space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-text-muted">Principal Loan:</span>
+                      <span className="font-bold">₹{data.principalRupees.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-text-muted">Calculated Suggestion:</span>
+                      <span className="font-bold text-amber-800">
+                        ₹{suggestedInterestNum.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Final Negotiated Interest Field with Reset Button */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-semibold text-text-muted">
+                        Final Interest Paid (₹) *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setRedeemInterest(suggestedInterestNum.toString())}
+                        className="text-[10px] text-primary font-bold hover:underline flex items-center gap-1"
+                        title="Reset to mathematically suggested interest"
+                      >
+                        <RotateCw className="w-3 h-3" /> Reset to Suggestion (₹{suggestedInterestNum.toLocaleString('en-IN')})
+                      </button>
+                    </div>
+                    <input
+                      type="number"
+                      value={redeemInterest}
+                      onChange={(e) => setRedeemInterest(e.target.value)}
+                      placeholder={suggestedInterestNum.toString()}
+                      className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text focus:ring-2 focus:ring-primary focus:outline-none"
+                    />
+                    {currentInterestVal !== suggestedInterestNum && (
+                      <span className="text-[10px] text-amber-700 font-medium mt-0.5 block">
+                        Negotiated override: {currentInterestVal < suggestedInterestNum ? `Discount ₹${(suggestedInterestNum - currentInterestVal).toLocaleString('en-IN')}` : `Extra ₹${(currentInterestVal - suggestedInterestNum).toLocaleString('en-IN')}`}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Payment Mode Selector */}
+                  <div>
+                    <label className="font-semibold text-text-muted block mb-1">Payment Mode</label>
+                    <select
+                      value={redeemMode}
+                      onChange={(e) => setRedeemMode(e.target.value)}
+                      className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
+                    >
+                      <option value="CASH">Cash Drawer</option>
+                      <option value="UPI">Shop UPI</option>
+                      <option value="BANK">Bank Account</option>
+                    </select>
+                  </div>
+
+                  {/* Total Money Received Highlight */}
+                  <div className="p-3 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl text-center">
+                    <span className="text-[11px] block text-emerald-700">Total Money Received (Principal + Interest):</span>
+                    <span className="text-lg font-black text-emerald-800">
+                      ₹{(data.principalRupees + currentInterestVal).toLocaleString('en-IN')}
+                    </span>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="font-semibold text-text-muted block mb-1">Payment Mode</label>
-                  <select
-                    value={redeemMode}
-                    onChange={(e) => setRedeemMode(e.target.value)}
-                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => setActiveModal('NONE')}
+                    className="flex-1 py-2 bg-surface-2 border border-border text-xs font-bold rounded-xl"
                   >
-                    <option value="CASH">Cash Drawer</option>
-                    <option value="UPI">Shop UPI</option>
-                    <option value="BANK">Bank Account</option>
-                  </select>
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleRedeemSubmit}
+                    disabled={submitting}
+                    className="flex-1 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700"
+                  >
+                    {submitting ? 'Settling...' : 'Confirm Redemption'}
+                  </button>
                 </div>
-
-                <div className="p-2.5 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl text-center">
-                  <span className="text-[11px] block text-emerald-700">Total Money Received:</span>
-                  <span className="text-base font-black">
-                    ₹{(data.principalRupees + (parseFloat(redeemInterest) || 0)).toLocaleString('en-IN')}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                <button
-                  onClick={() => setActiveModal('NONE')}
-                  className="flex-1 py-2 bg-surface-2 border border-border text-xs font-bold rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleRedeemSubmit}
-                  disabled={submitting}
-                  className="flex-1 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700"
-                >
-                  {submitting ? 'Settling...' : 'Confirm Redemption'}
-                </button>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Modal: Partial Payment */}
         {activeModal === 'PART_PAYMENT' && (
@@ -605,50 +919,215 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
           </div>
         )}
 
-        {/* Modal: Partial Ornament Release */}
-        {activeModal === 'PART_RELEASE' && (
+        {/* Modal: Partial Ornament Release with LTV calculation */}
+        {activeModal === 'PART_RELEASE' && (() => {
+          const unreleasedItems = data.items.filter((i: any) => !i.isReleased);
+          const remainingItems = unreleasedItems.filter((i: any) => !selectedItemsForRelease.includes(i.id));
+          const remainingValuation = remainingItems.reduce((sum: number, i: any) => sum + (i.valuationRupees || 0), 0);
+          const remainingLendable = Math.round(remainingValuation * 0.5);
+          const principalReduction = parseFloat(partReleasePrincipal) || 0;
+          const projectedPrincipal = Math.max(0, data.principalRupees - principalReduction);
+          const isFinalRelease = remainingItems.length === 0;
+          const isSafeLtv = isFinalRelease ? projectedPrincipal === 0 : projectedPrincipal <= remainingLendable;
+
+          return (
+            <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95 max-h-[92vh] overflow-y-auto custom-scrollbar">
+                <div className="flex items-center justify-between border-b border-border pb-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-text">Partial Ornament Release & LTV Verification</h3>
+                    <p className="text-[11px] text-text-muted">Sarafa Collateral Margin Engine</p>
+                  </div>
+                  <button onClick={() => setActiveModal('NONE')} className="p-1 rounded-lg text-text-muted hover:text-text">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-text-muted">
+                  Select ornaments to release. The system will verify if remaining collateral covers the outstanding principal loan.
+                </p>
+
+                {/* Item Selection List */}
+                <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar">
+                  {unreleasedItems.map((item: any) => {
+                    const isChecked = selectedItemsForRelease.includes(item.id);
+                    return (
+                      <label
+                        key={item.id}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer text-xs transition-colors ${
+                          isChecked ? 'bg-primary/10 border-primary' : 'bg-surface-2 border-border'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={(e) => {
+                              if (e.target.checked) setSelectedItemsForRelease([...selectedItemsForRelease, item.id]);
+                              else setSelectedItemsForRelease(selectedItemsForRelease.filter((id) => id !== item.id));
+                            }}
+                            className="w-4 h-4 text-primary rounded"
+                          />
+                          <div>
+                            <span className="font-bold text-text">{item.ornamentType}</span>
+                            <span className="text-text-muted ml-1.5">({item.netWeightGrams}g net)</span>
+                          </div>
+                        </div>
+                        <span className="font-bold text-primary">₹{item.valuationRupees.toLocaleString('en-IN')}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                {/* Optional Payment against release */}
+                <div className="p-3 bg-surface-2 rounded-xl border border-border space-y-2">
+                  <span className="text-[10px] font-bold text-text-muted uppercase tracking-wider block">
+                    Payment Collected with Release (Optional)
+                  </span>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <label className="text-[11px] text-text-muted block mb-0.5">Principal Paid (₹)</label>
+                      <input
+                        type="number"
+                        placeholder="0"
+                        value={partReleasePrincipal}
+                        onChange={(e) => setPartReleasePrincipal(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-surface border border-border rounded-lg font-bold text-text"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-text-muted block mb-0.5">Interest Paid (₹)</label>
+                      <input
+                        type="number"
+                        placeholder="0"
+                        value={partReleaseInterest}
+                        onChange={(e) => setPartReleaseInterest(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-surface border border-border rounded-lg font-bold text-text"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-text-muted block mb-0.5">Payment Mode</label>
+                    <select
+                      value={partReleasePayMode}
+                      onChange={(e) => setPartReleasePayMode(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-surface border border-border rounded-lg font-semibold text-text text-xs"
+                    >
+                      <option value="CASH">Cash Drawer</option>
+                      <option value="UPI">Shop UPI</option>
+                      <option value="BANK">Bank Account</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Real-time LTV Collateral Health Card */}
+                {selectedItemsForRelease.length > 0 && (
+                  <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${
+                    isSafeLtv ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-rose-50 text-rose-900 border-rose-200'
+                  }`}>
+                    <div className="flex justify-between items-center font-bold">
+                      <span>LTV Margin Status:</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider border">
+                        {isFinalRelease
+                          ? (projectedPrincipal === 0 ? 'Full Final Settlement' : 'Principal Due Deficit')
+                          : (isSafeLtv ? 'Safe Margin (≤50% LTV)' : 'Collateral Deficit')}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border/40 text-[11px]">
+                      <div>
+                        <span className="opacity-80 block">Remaining Items:</span>
+                        <strong>{remainingItems.length} ornament(s)</strong>
+                      </div>
+                      <div>
+                        <span className="opacity-80 block">Remaining Lendable (50%):</span>
+                        <strong>₹{remainingLendable.toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div>
+                        <span className="opacity-80 block">Projected Principal:</span>
+                        <strong className="text-amber-800">₹{projectedPrincipal.toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div>
+                        <span className="opacity-80 block">Release Type:</span>
+                        <strong>{isFinalRelease ? 'Final Packet Release' : 'Partial Release'}</strong>
+                      </div>
+                    </div>
+                    {!isSafeLtv && (
+                      <p className="text-[10px] text-rose-700 font-semibold pt-1">
+                        ⚠️ Cannot release: Outstanding principal (₹{projectedPrincipal.toLocaleString('en-IN')}) exceeds lendable collateral value (₹{remainingLendable.toLocaleString('en-IN')}). Please increase principal payment.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => setActiveModal('NONE')}
+                    className="flex-1 py-2 bg-surface-2 border border-border text-xs font-bold rounded-xl"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handlePartReleaseSubmit}
+                    disabled={submitting || selectedItemsForRelease.length === 0 || !isSafeLtv}
+                    className="flex-1 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {submitting ? 'Releasing...' : `Release (${selectedItemsForRelease.length}) Items`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Modal: Waive Interest */}
+        {activeModal === 'WAIVE_INTEREST' && (
           <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
+            <div className="bg-surface border border-border rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
               <div className="flex items-center justify-between border-b border-border pb-2">
-                <h3 className="text-sm font-bold text-text">Select Ornaments to Release</h3>
+                <h3 className="text-sm font-bold text-text">Waive / Discount Interest</h3>
                 <button onClick={() => setActiveModal('NONE')} className="p-1 rounded-lg text-text-muted hover:text-text">
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <p className="text-xs text-text-muted">
-                Select ornaments the customer is taking back. These will be marked released from vault custody.
+                Waived interest is posted to the Girvi Interest Ledger and permanently logged in audit trails.
               </p>
 
-              <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
-                {data.items.map((item: any) => {
-                  const isChecked = selectedItemsForRelease.includes(item.id);
-                  return (
-                    <label
-                      key={item.id}
-                      className={`p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer text-xs transition-colors ${
-                        isChecked ? 'bg-primary/10 border-primary' : 'bg-surface-2 border-border'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            if (e.target.checked) setSelectedItemsForRelease([...selectedItemsForRelease, item.id]);
-                            else setSelectedItemsForRelease(selectedItemsForRelease.filter((id) => id !== item.id));
-                          }}
-                          className="w-4 h-4 text-primary rounded"
-                        />
-                        <div>
-                          <span className="font-bold text-text">{item.ornamentType}</span>
-                          <span className="text-text-muted ml-1.5">({item.netWeightGrams}g net)</span>
-                        </div>
-                      </div>
-                      <span className="font-bold text-primary">₹{item.valuationRupees.toLocaleString('en-IN')}</span>
-                    </label>
-                  );
-                })}
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="font-semibold text-text-muted block mb-1">Waived Amount (₹) *</label>
+                  <input
+                    type="number"
+                    placeholder="e.g. 500"
+                    value={waiverAmount}
+                    onChange={(e) => setWaiverAmount(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-text-muted block mb-1">Reason for Waiver</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Regular VIP customer negotiation"
+                    value={waiverReason}
+                    onChange={(e) => setWaiverReason(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-medium text-text"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-text-muted block mb-1">Manager Authorization PIN</label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    placeholder="Enter PIN"
+                    value={managerPin}
+                    onChange={(e) => setManagerPin(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-mono font-bold text-text"
+                  />
+                </div>
               </div>
 
               <div className="flex gap-2 pt-1">
@@ -659,11 +1138,11 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   Cancel
                 </button>
                 <button
-                  onClick={handlePartReleaseSubmit}
-                  disabled={submitting || selectedItemsForRelease.length === 0}
-                  className="flex-1 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl hover:bg-amber-700 disabled:opacity-50"
+                  onClick={handleWaiveSubmit}
+                  disabled={submitting || !waiverAmount}
+                  className="flex-1 py-2 bg-purple-600 text-white text-xs font-bold rounded-xl hover:bg-purple-700 disabled:opacity-50"
                 >
-                  {submitting ? 'Releasing...' : `Release (${selectedItemsForRelease.length}) Items`}
+                  {submitting ? 'Approving...' : 'Authorize Waiver'}
                 </button>
               </div>
             </div>

@@ -11,31 +11,45 @@ export async function GET(req: NextRequest) {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const batches = await db.partialReleaseBatch.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
-
-    const girviIds = batches.map((b) => b.girviId);
-    const loans = await db.girviLoan.findMany({
-      where: { id: { in: girviIds } },
+    // 1. Fetch loans with active handoverState or status REDEEMED
+    const pendingHandoverLoans = await db.girviLoan.findMany({
+      where: {
+        OR: [
+          { handoverState: { in: ['PAID_AWAITING_RELEASE', 'READY_TO_HAND_OVER'] } },
+          { status: 'REDEEMED', handoverState: { not: 'SETTLED' } },
+        ],
+      },
       include: {
         customer: true,
         items: true,
       },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
     });
-    const loanMap = new Map(loans.map((l) => [l.id, l]));
 
-    // Also fetch overdue / maturing girvi loan reminders (due in next 3 days or already past due)
-    const threeDaysFromNow = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    // 2. Also fetch recent settled handovers for the completed lane
+    const recentlySettled = await db.girviLoan.findMany({
+      where: {
+        handoverState: 'SETTLED',
+      },
+      include: {
+        customer: true,
+        items: true,
+      },
+      orderBy: { handedOverAt: 'desc' },
+      take: 10,
+    });
+
+    // 3. Overdue / maturing reminders (due in next 7 days or already past due)
+    const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const overdueLoans = await db.girviLoan.findMany({
       where: {
         status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] },
-        dueDate: { lte: threeDaysFromNow },
+        dueDate: { lte: sevenDaysFromNow },
       },
       include: { customer: true },
       orderBy: { dueDate: 'asc' },
-      take: 10,
+      take: 15,
     });
 
     const formattedReminders = overdueLoans.map((ol) => {
@@ -53,50 +67,50 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    const formattedCards = batches.map((b) => {
-      const msWaiting = Date.now() - b.createdAt.getTime();
+    const formatCard = (loan: any) => {
+      const msWaiting = Date.now() - (loan.settledAt ? loan.settledAt.getTime() : loan.createdAt.getTime());
       const hoursWaiting = Math.floor(msWaiting / (1000 * 60 * 60));
-      const loan = loanMap.get(b.girviId);
 
-      let waitingColor = 'text-emerald-600 bg-emerald-50 border-emerald-200';
-      if (hoursWaiting >= 72) {
-        waitingColor = 'text-rose-600 bg-rose-50 border-rose-200';
-      } else if (hoursWaiting >= 24) {
-        waitingColor = 'text-amber-600 bg-amber-50 border-amber-200';
+      let waitingColor = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+      if (hoursWaiting >= 24) {
+        waitingColor = 'text-rose-700 bg-rose-50 border-rose-200';
+      } else if (hoursWaiting >= 2) {
+        waitingColor = 'text-amber-700 bg-amber-50 border-amber-200';
       }
 
-      const totalNetMg = loan?.items.reduce((sum: number, it: any) => sum + it.netWeightMg, 0) || 0;
-      const eta = b.state === 'READY_TO_HAND_OVER'
-        ? 'Ready at Shop Counter'
-        : 'ETA ~30 mins from Safe Vault';
+      const totalNetMg = loan.items?.reduce((sum: number, it: any) => sum + (it.netWeightMg || 0), 0) || 0;
+      const unreleasedCount = loan.items?.filter((it: any) => !it.isReleased).length || 0;
 
       return {
-        id: b.id,
-        girviId: b.girviId,
-        loanNo: loan?.loanNo || b.batchNo,
-        batchNo: b.batchNo,
-        state: b.state, // PAID_AWAITING_RELEASE | READY_TO_HAND_OVER | RELEASED
-        lane: b.state === 'READY_TO_HAND_OVER' ? 'LANE_A_SHOP' : 'LANE_B_VENDOR',
-        minPrincipalToPayRupees: paiseToRupees(b.minPrincipalToPayPaise),
-        collectorName: b.collectorName || loan?.customer?.name || 'Customer',
-        collectorRelation: b.collectorRelation || 'Self',
-        customerPhone: loan?.customer?.phone || '',
+        id: loan.id,
+        girviId: loan.id,
+        loanNo: loan.loanNo,
+        state: loan.handoverState, // 'PAID_AWAITING_RELEASE' | 'READY_TO_HAND_OVER' | 'SETTLED'
+        collectorName: loan.customer?.name || 'Customer',
+        collectorRelation: loan.customer?.relationName ? `${loan.customer.relationType}: ${loan.customer.relationName}` : 'Self',
+        customerPhone: loan.customer?.phone || '',
         totalNetWeightGrams: mgToGrams(totalNetMg),
-        ornamentsCount: loan?.items.length || 0,
-        eta,
+        ornamentsCount: loan.items?.length || 0,
+        unreleasedCount,
         hoursWaiting,
         waitingColor,
-        createdAt: b.createdAt.toISOString(),
+        settledAt: loan.settledAt ? loan.settledAt.toISOString() : null,
+        handedOverAt: loan.handedOverAt ? loan.handedOverAt.toISOString() : null,
       };
-    });
+    };
 
     return NextResponse.json({
       ok: true,
-      data: formattedCards,
+      pending: pendingHandoverLoans.map(formatCard),
+      settled: recentlySettled.map(formatCard),
       reminders: formattedReminders,
     });
   } catch (error: any) {
-    return NextResponse.json({ ok: false, error: error.message || 'Delivery queue fetch error' }, { status: 500 });
+    console.error('Delivery queue error:', error);
+    return NextResponse.json(
+      { ok: false, error: error.message || 'Delivery queue fetch error' },
+      { status: 500 }
+    );
   }
 }
 
@@ -106,25 +120,35 @@ export async function POST(req: NextRequest) {
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json();
-    const { batchId, newState, collectorName, collectorRelation } = body;
+    const { loanId, newState } = body; // 'READY_TO_HAND_OVER' | 'SETTLED'
 
-    if (!batchId || !newState) {
-      return NextResponse.json({ ok: false, error: 'Missing batchId or newState' }, { status: 400 });
+    if (!loanId || !newState) {
+      return NextResponse.json({ ok: false, error: 'Missing loanId or newState' }, { status: 400 });
     }
 
-    const updated = await db.partialReleaseBatch.update({
-      where: { id: batchId },
+    const now = new Date();
+    const updated = await db.girviLoan.update({
+      where: { id: loanId },
       data: {
-        state: newState,
-        collectorName: collectorName || undefined,
-        collectorRelation: collectorRelation || undefined,
-        deliveredAt: newState === 'RELEASED' ? new Date() : undefined,
-        deliveredById: newState === 'RELEASED' ? user.id : undefined,
+        handoverState: newState,
+        handedOverAt: newState === 'SETTLED' ? now : undefined,
+        handedOverById: newState === 'SETTLED' ? user.id : undefined,
       },
     });
 
+    if (newState === 'SETTLED') {
+      await db.girviItem.updateMany({
+        where: { girviLoanId: loanId, isReleased: false },
+        data: { isReleased: true, releasedAt: now, locationId: null },
+      });
+    }
+
     return NextResponse.json({ ok: true, data: updated });
   } catch (error: any) {
-    return NextResponse.json({ ok: false, error: error.message || 'Delivery queue update error' }, { status: 500 });
+    console.error('Delivery queue update error:', error);
+    return NextResponse.json(
+      { ok: false, error: error.message || 'Delivery queue update error' },
+      { status: 500 }
+    );
   }
 }

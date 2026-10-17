@@ -15,7 +15,10 @@ import {
   Printer,
   CheckCircle2,
   AlertTriangle,
-  X
+  X,
+  Clock,
+  FileSpreadsheet,
+  Download
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -213,6 +216,28 @@ export default function InventoryPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <a
+            href="/api/v1/export/excel/inventory"
+            download
+            className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-bold text-xs rounded-xl transition-all shadow-xs"
+          >
+            <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>Export Excel</span>
+          </a>
+          <Link
+            href="/inventory/bulk-ingestion"
+            className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-surface-2 hover:bg-border text-text font-bold text-xs rounded-xl border border-border transition-all"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-primary" />
+            <span>Bulk Ingestion</span>
+          </Link>
+          <Link
+            href="/inventory/jangad"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 font-bold text-xs rounded-xl transition-all shadow-xs"
+          >
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>Jangad / Approval Stock</span>
+          </Link>
           <Link
             href="/inventory/sku"
             className="flex items-center justify-center gap-2 px-4 py-2.5 bg-surface-2 hover:bg-border text-text font-bold text-xs rounded-xl transition-all"

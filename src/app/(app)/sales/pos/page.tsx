@@ -1,0 +1,1595 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import {
+  ShoppingCart,
+  Plus,
+  Trash2,
+  Search,
+  RefreshCw,
+  Sparkles,
+  CheckCircle2,
+  X,
+  Printer,
+  Scale,
+  Receipt,
+  CreditCard,
+  Building2,
+  QrCode,
+  Coins,
+  ShieldCheck,
+  AlertTriangle,
+  Calendar,
+  User,
+  ArrowRight,
+  TrendingDown,
+  Layers,
+  FileCheck,
+} from 'lucide-react';
+import { CustomerOmniSelector, CustomerOmniData } from '@/components/customers/CustomerOmniSelector';
+import {
+  computeSarafaSaleItem,
+  computeSaleTaxSummary,
+  computeSaleTenderSplit,
+  SarafaSaleItemInput,
+  GstRegimeMode,
+} from '@/domain/sales/sarafaSaleCalc';
+import Link from 'next/link';
+
+interface CartItem extends SarafaSaleItemInput {
+  clientItemId: string;
+}
+
+export default function PosSaleTerminalPage() {
+  // Rates & Cache
+  const [gold24Rate, setGold24Rate] = useState(7500);
+  const [gold22Rate, setGold22Rate] = useState(6870);
+  const [gold18Rate, setGold18Rate] = useState(5625);
+  const [gold14Rate, setGold14Rate] = useState(4388);
+  const [silver999Rate, setSilver999Rate] = useState(90);
+  const [silver925Rate, setSilver925Rate] = useState(83);
+  const [ratesLoading, setRatesLoading] = useState(false);
+
+  // Invoice Header
+  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [gstMode, setGstMode] = useState<GstRegimeMode>('STANDARD_3PCT');
+  const [isInterState, setIsInterState] = useState(false);
+  const [invoiceDiscountRupees, setInvoiceDiscountRupees] = useState('0');
+  const [oldGoldPurchaseCostRupees, setOldGoldPurchaseCostRupees] = useState('0');
+
+  // Customer
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerOmniData | null>(null);
+  const [walkInName, setWalkInName] = useState('');
+  const [walkInPhone, setWalkInPhone] = useState('');
+  const [customerPanAadhaar, setCustomerPanAadhaar] = useState('');
+
+  // Cart Items
+  const [cartItems, setCartItems] = useState<CartItem[]>([
+    {
+      clientItemId: '1',
+      name: '22K Gold Ornament',
+      metal: 'GOLD',
+      purityPpt: 916,
+      grossWeightMg: 10000, // 10.0g
+      tareWeightMg: 0,
+      stoneWeightMg: 0,
+      stoneCarats: 0,
+      ratePaisePerGram: 687000n, // ₹6,870/g
+      wastagePercent: 5.0,
+      makingType: 'PER_GRAM',
+      makingValuePaise: 45000n, // ₹450/g
+      hallmarkingFeePaise: 4500n, // ₹45
+      discountPaise: 0n,
+      hsn: '7113',
+    },
+  ]);
+
+  // Inventory Stock Search Drawer
+  const [stockSearchQuery, setStockSearchQuery] = useState('');
+  const [stockResults, setStockResults] = useState<any[]>([]);
+  const [stockSearching, setStockSearching] = useState(false);
+
+  // Split Tenders
+  const [cashTenderRupees, setCashTenderRupees] = useState('');
+  const [upiTenderRupees, setUpiTenderRupees] = useState('');
+  const [upiUtr, setUpiUtr] = useState('');
+  const [cardTenderRupees, setCardTenderRupees] = useState('');
+  const [cardLast4, setCardLast4] = useState('');
+  const [bankTenderRupees, setBankTenderRupees] = useState('');
+  const [bankRefNo, setBankRefNo] = useState('');
+  const [oldGoldExchangeRupees, setOldGoldExchangeRupees] = useState('');
+  const [attachedOldGoldVoucherNo, setAttachedOldGoldVoucherNo] = useState('');
+  const [advanceAdjustedRupees, setAdvanceAdjustedRupees] = useState('');
+
+  // Promissory Udhar Details
+  const [promiseDate, setPromiseDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [gracePeriodDays, setGracePeriodDays] = useState(7);
+  const [chargeInterestIfOverdue, setChargeInterestIfOverdue] = useState(true);
+  const [ratePerMonthPct, setRatePerMonthPct] = useState(1.5);
+  const [guarantorName, setGuarantorName] = useState('');
+  const [guarantorPhone, setGuarantorPhone] = useState('');
+  const [promissoryNoteSigned, setPromissoryNoteSigned] = useState(false);
+
+  // Submission & Print States
+  const [submitting, setSubmitting] = useState(false);
+  const [completedSale, setCompletedSale] = useState<any | null>(null);
+  const [printFormat, setPrintFormat] = useState<'A4' | 'THERMAL'>('A4');
+
+  // Digital Scale Verification State (Sprint 6)
+  const [scaleModalItem, setScaleModalItem] = useState<CartItem | null>(null);
+  const [scaleLiveWeight, setScaleLiveWeight] = useState('');
+  const [scaleStatus, setScaleStatus] = useState<{
+    verified: boolean;
+    varianceMg: number;
+    isWithinTolerance: boolean;
+    error?: string;
+    requiresPin?: boolean;
+    overridden?: boolean;
+  } | null>(null);
+  const [scaleManagerPin, setScaleManagerPin] = useState('');
+  const [scaleIsPolling, setScaleIsPolling] = useState(false);
+
+  const openScaleModal = (item: CartItem) => {
+    setScaleModalItem(item);
+    setScaleLiveWeight((item.grossWeightMg / 1000).toFixed(3));
+    setScaleStatus(null);
+    setScaleManagerPin('');
+  };
+
+  const handleConnectWebSerialScale = async () => {
+    if (typeof window === 'undefined' || !('serial' in navigator)) {
+      alert('Web Serial API is not supported in this browser. Please enter weight manually.');
+      return;
+    }
+    try {
+      setScaleIsPolling(true);
+      const port = await (navigator as any).serial.requestPort();
+      await port.open({ baudRate: 9600 });
+      const reader = port.readable.getReader();
+      const { value } = await reader.read();
+      reader.releaseLock();
+      await port.close();
+      if (value) {
+        const text = new TextDecoder().decode(value);
+        const match = text.match(/[-+]?\d*\.?\d+/);
+        if (match) {
+          setScaleLiveWeight(match[0]);
+        }
+      }
+    } catch (err: any) {
+      console.error('Scale serial error:', err);
+      alert('Could not read from serial balance scale: ' + (err.message || 'Error'));
+    } finally {
+      setScaleIsPolling(false);
+    }
+  };
+
+  const handleVerifyScaleWeight = async () => {
+    if (!scaleModalItem) return;
+    const measuredG = parseFloat(scaleLiveWeight);
+    if (isNaN(measuredG) || measuredG <= 0) {
+      alert('Please enter or poll a valid scale weight in grams.');
+      return;
+    }
+
+    const measuredMg = Math.round(measuredG * 1000);
+    const varianceMg = measuredMg - scaleModalItem.grossWeightMg;
+    const isWithin = Math.abs(varianceMg) <= 20;
+
+    if (scaleModalItem.inventoryItemId || scaleModalItem.tagNo) {
+      try {
+        const res = await fetch('/api/v1/inventory/scale-verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            inventoryItemId: scaleModalItem.inventoryItemId,
+            tagNo: scaleModalItem.tagNo,
+            measuredWeightMg: measuredMg,
+            managerPinOverride: scaleManagerPin || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          setScaleStatus({
+            verified: true,
+            varianceMg: data.scaleResult.varianceMg,
+            isWithinTolerance: true,
+            overridden: data.overridden,
+          });
+        } else {
+          setScaleStatus({
+            verified: false,
+            varianceMg: data.scaleResult?.varianceMg ?? varianceMg,
+            isWithinTolerance: false,
+            error: data.error,
+            requiresPin: data.requiresManagerPin,
+          });
+        }
+        return;
+      } catch (e: any) {
+        console.error('Scale verify API error:', e);
+      }
+    }
+
+    if (isWithin) {
+      setScaleStatus({
+        verified: true,
+        varianceMg,
+        isWithinTolerance: true,
+      });
+    } else {
+      setScaleStatus({
+        verified: false,
+        varianceMg,
+        isWithinTolerance: false,
+        error: `Variance of ${varianceMg > 0 ? '+' + varianceMg : varianceMg}mg exceeds ±20mg tolerance!`,
+        requiresPin: true,
+      });
+    }
+  };
+
+  const handleApplyScaleWeightToCart = () => {
+    if (!scaleModalItem) return;
+    const measuredG = parseFloat(scaleLiveWeight);
+    if (!isNaN(measuredG) && measuredG > 0) {
+      handleUpdateCartItem(scaleModalItem.clientItemId, 'grossWeightMg', Math.round(measuredG * 1000));
+    }
+    setScaleModalItem(null);
+  };
+
+  // Load benchmark rates
+  const fetchRates = async () => {
+    setRatesLoading(true);
+    try {
+      const res = await fetch('/api/v1/rates/benchmark', { credentials: 'include' });
+      const json = await res.json();
+      if (json.ok && json.data) {
+        setGold24Rate(json.data.gold24PerGramRupees || 7500);
+        setGold22Rate(json.data.gold22PerGramRupees || 6870);
+        setGold18Rate(json.data.gold18PerGramRupees || 5625);
+        setGold14Rate(json.data.gold14PerGramRupees || 4388);
+        setSilver999Rate(json.data.silver999PerGramRupees || 90);
+        setSilver925Rate(json.data.silver925PerGramRupees || 83);
+      }
+    } catch (err) {
+      console.error('Failed to load rates', err);
+    } finally {
+      setRatesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRates();
+  }, []);
+
+  // Live Inventory Search
+  useEffect(() => {
+    if (!stockSearchQuery.trim()) {
+      setStockResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setStockSearching(true);
+      try {
+        const res = await fetch(
+          `/api/v1/inventory?status=IN_STOCK&search=${encodeURIComponent(stockSearchQuery)}&limit=10`,
+          { credentials: 'include' }
+        );
+        const json = await res.json();
+        if (json.ok && Array.isArray(json.data)) {
+          setStockResults(json.data);
+        }
+      } catch (err) {
+        console.error('Failed to search stock', err);
+      } finally {
+        setStockSearching(false);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [stockSearchQuery]);
+
+  // Cart operations
+  const handleAddBlankItem = (metal: 'GOLD' | 'SILVER' = 'GOLD') => {
+    const rate = metal === 'GOLD' ? gold22Rate : silver925Rate;
+    setCartItems((prev) => [
+      ...prev,
+      {
+        clientItemId: Date.now().toString(),
+        name: metal === 'GOLD' ? 'Gold Ornament' : 'Silver Article',
+        metal,
+        purityPpt: metal === 'GOLD' ? 916 : 925,
+        grossWeightMg: 5000,
+        tareWeightMg: 0,
+        stoneWeightMg: 0,
+        stoneCarats: 0,
+        ratePaisePerGram: BigInt(rate * 100),
+        wastagePercent: metal === 'GOLD' ? 5.0 : 0,
+        makingType: 'PER_GRAM',
+        makingValuePaise: metal === 'GOLD' ? 45000n : 15000n,
+        hallmarkingFeePaise: 4500n,
+        discountPaise: 0n,
+        hsn: metal === 'GOLD' ? '7113' : '7114',
+      },
+    ]);
+  };
+
+  const handleAddStockItemToCart = (stockItem: any) => {
+    const isGold = stockItem.metal === 'GOLD';
+    const rate = isGold
+      ? stockItem.purityPpt === 750
+        ? gold18Rate
+        : stockItem.purityPpt === 585
+        ? gold14Rate
+        : gold22Rate
+      : silver925Rate;
+
+    setCartItems((prev) => [
+      ...prev,
+      {
+        clientItemId: Date.now().toString(),
+        inventoryItemId: stockItem.id,
+        tagNo: stockItem.tagNo,
+        name: stockItem.name || `${stockItem.category || 'Jewelry Item'} (${stockItem.tagNo})`,
+        metal: stockItem.metal,
+        purityPpt: stockItem.purityPpt || (isGold ? 916 : 925),
+        grossWeightMg: Math.round((stockItem.grossWeightGrams || 0) * 1000),
+        tareWeightMg: Math.round((stockItem.stoneWeightGrams || 0) * 1000),
+        stoneWeightMg: 0,
+        stoneCarats: 0,
+        ratePaisePerGram: BigInt(rate * 100),
+        wastagePercent: 5.0,
+        makingType: 'PER_GRAM',
+        makingValuePaise: 45000n,
+        hallmarkingFeePaise: 4500n,
+        discountPaise: 0n,
+        huid: stockItem.huid || '',
+        hsn: isGold ? '7113' : '7114',
+      },
+    ]);
+    setStockSearchQuery('');
+    setStockResults([]);
+  };
+
+  const handleRemoveCartItem = (clientItemId: string) => {
+    if (cartItems.length <= 1) return;
+    setCartItems((prev) => prev.filter((it) => it.clientItemId !== clientItemId));
+  };
+
+  const handleUpdateCartItem = (clientItemId: string, field: string, value: any) => {
+    setCartItems((prev) =>
+      prev.map((it) => {
+        if (it.clientItemId !== clientItemId) return it;
+        const updated: any = { ...it, [field]: value };
+
+        // Auto-update rate when purity changes
+        if (field === 'purityPpt') {
+          const ppt = Number(value);
+          if (it.metal === 'GOLD') {
+            const r = ppt === 999 ? gold24Rate : ppt === 750 ? gold18Rate : ppt === 585 ? gold14Rate : gold22Rate;
+            updated.ratePaisePerGram = BigInt(r * 100);
+          }
+        }
+        return updated;
+      })
+    );
+  };
+
+  // Calculations
+  const computedLineItems = cartItems.map((it) => {
+    const calc = computeSarafaSaleItem(it);
+    return { it, calc };
+  });
+
+  const invoiceDiscountPaise = BigInt(Math.round((parseFloat(invoiceDiscountRupees) || 0) * 100));
+  const oldGoldPurchaseCostPaise = BigInt(Math.round((parseFloat(oldGoldPurchaseCostRupees) || 0) * 100));
+
+  const taxSummary = computeSaleTaxSummary({
+    items: computedLineItems.map((c) => c.calc),
+    invoiceDiscountPaise,
+    gstMode,
+    isInterState,
+    oldGoldPurchaseCostPaise,
+  });
+
+  const cashPaise = BigInt(Math.round((parseFloat(cashTenderRupees) || 0) * 100));
+  const upiPaise = BigInt(Math.round((parseFloat(upiTenderRupees) || 0) * 100));
+  const cardPaise = BigInt(Math.round((parseFloat(cardTenderRupees) || 0) * 100));
+  const bankPaise = BigInt(Math.round((parseFloat(bankTenderRupees) || 0) * 100));
+  const oldGoldPaise = BigInt(Math.round((parseFloat(oldGoldExchangeRupees) || 0) * 100));
+  const advancePaise = BigInt(Math.round((parseFloat(advanceAdjustedRupees) || 0) * 100));
+
+  const tenderSplit = computeSaleTenderSplit({
+    finalInvoiceTotalPaise: taxSummary.finalInvoiceTotalPaise,
+    cashPaise,
+    upiPaise,
+    cardPaise,
+    bankPaise,
+    oldGoldVoucherTotalPaise: oldGoldPaise,
+    advanceAdjustedPaise: advancePaise,
+  });
+
+  const invoiceTotalRupees = Number(taxSummary.finalInvoiceTotalPaise) / 100;
+  const isHighValue = invoiceTotalRupees >= 200000;
+  const cashLimitViolation = tenderSplit.cashLimitExceeded;
+
+  // Auto-fill full payment with 1-click
+  const handleQuickPayFull = (mode: 'CASH' | 'UPI' | 'BANK') => {
+    const remRupees = (Number(taxSummary.finalInvoiceTotalPaise) - Number(oldGoldPaise + advancePaise)) / 100;
+    const cleanAmt = Math.max(0, remRupees).toString();
+
+    setCashTenderRupees('');
+    setUpiTenderRupees('');
+    setCardTenderRupees('');
+    setBankTenderRupees('');
+
+    if (mode === 'CASH') setCashTenderRupees(cleanAmt);
+    if (mode === 'UPI') setUpiTenderRupees(cleanAmt);
+    if (mode === 'BANK') setBankTenderRupees(cleanAmt);
+  };
+
+  // Submit Handler
+  const handleCheckoutSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (cashLimitViolation) {
+      alert('Section 269ST Violation: Cash receipt of ₹2,00,000 or more is barred. Please use UPI/Card/Bank.');
+      return;
+    }
+
+    if (isHighValue && !customerPanAadhaar.trim()) {
+      alert('PAN or Aadhaar is mandatory for invoices of ₹2,00,000 or more.');
+      return;
+    }
+
+    if (tenderSplit.promissoryCreditPaise > 0n && !selectedCustomer && !walkInPhone) {
+      alert('Customer mobile number is mandatory to extend promissory credit (Udhar).');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        customerId: selectedCustomer?.id || null,
+        customerName: selectedCustomer ? selectedCustomer.name : walkInName.trim() || 'Walk-in Customer',
+        customerPhone: selectedCustomer ? selectedCustomer.phone : walkInPhone.trim() || null,
+        customerPanAadhaar: customerPanAadhaar.trim() || null,
+        invoiceDate,
+        gstMode,
+        isInterState,
+        invoiceDiscountPaise: invoiceDiscountPaise.toString(),
+        oldGoldPurchaseCostPaise: oldGoldPurchaseCostPaise.toString(),
+        items: cartItems.map((it) => ({
+          ...it,
+          grossWeightMg: Math.round(Number(it.grossWeightMg)),
+          tareWeightMg: Math.round(Number(it.tareWeightMg || 0)),
+          stoneWeightMg: Math.round(Number(it.stoneWeightMg || 0)),
+          stoneCarats: Number(it.stoneCarats || 0),
+          ratePaisePerGram: it.ratePaisePerGram.toString(),
+          makingValuePaise: it.makingValuePaise?.toString() || '0',
+          hallmarkingFeePaise: it.hallmarkingFeePaise?.toString() || '4500',
+          discountPaise: it.discountPaise?.toString() || '0',
+        })),
+        cashPaise: cashPaise.toString(),
+        upiPaise: upiPaise.toString(),
+        upiUtr: upiUtr.trim() || undefined,
+        cardPaise: cardPaise.toString(),
+        cardLast4: cardLast4.trim() || undefined,
+        bankPaise: bankPaise.toString(),
+        bankRefNo: bankRefNo.trim() || undefined,
+        advanceAdjustedPaise: advancePaise.toString(),
+        promiseDate: tenderSplit.promissoryCreditPaise > 0n ? promiseDate : undefined,
+        gracePeriodDays,
+        chargeInterestIfOverdue,
+        ratePerMonthPct,
+        guarantorName: guarantorName.trim() || undefined,
+        guarantorPhone: guarantorPhone.trim() || undefined,
+        promissoryNoteSigned,
+      };
+
+      const res = await fetch('/api/v1/sales/pos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || 'Failed to complete sale transaction');
+      }
+
+      setCompletedSale(json.data);
+      // Reset cart
+      setCartItems([]);
+      setCashTenderRupees('');
+      setUpiTenderRupees('');
+      setCardTenderRupees('');
+      setBankTenderRupees('');
+      setOldGoldExchangeRupees('');
+      setAdvanceAdjustedRupees('');
+      setSelectedCustomer(null);
+      setWalkInName('');
+      setWalkInPhone('');
+      setCustomerPanAadhaar('');
+    } catch (err: any) {
+      alert(`Error: ${err.message}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+      {/* Top Header & Sarafa Live Rates Bar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <ShoppingCart className="w-6 h-6 text-primary" />
+            <h1 className="text-xl sm:text-2xl font-black text-text">Jewelry POS Billing Terminal</h1>
+            <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-primary/10 text-primary border border-primary/20">
+              Multi-Tender & Udhar Enabled
+            </span>
+          </div>
+          <p className="text-xs text-text-muted mt-1">
+            Real-time Sarafa jewelry cart, wastage allowances, HUID hallmarking, split payments & legal promissory notes.
+          </p>
+        </div>
+
+        {/* Live Locked Spot Rates Bar */}
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-mono">
+          <span className="text-[11px] font-bold text-text-muted uppercase">Today's Benchmark:</span>
+          <span className="text-amber-600 font-bold">24K: ₹{gold24Rate}/g</span>
+          <span className="text-border">|</span>
+          <span className="text-amber-500 font-bold">22K: ₹{gold22Rate}/g</span>
+          <span className="text-border">|</span>
+          <span className="text-amber-700 font-bold">18K: ₹{gold24Rate ? Math.round(gold24Rate * 0.75) : 5625}/g</span>
+          <span className="text-border">|</span>
+          <span className="text-slate-600 font-bold">Silver: ₹{silver999Rate}/g</span>
+          <Link
+            href="/sales"
+            className="ml-2 text-[11px] text-primary hover:underline font-bold flex items-center gap-1"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            Invoice History
+          </Link>
+        </div>
+      </div>
+
+      <form onSubmit={handleCheckoutSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT / CENTER PANE: Customer, Cart & Item Breakdown (8 cols) */}
+        <div className="lg:col-span-8 space-y-5">
+          {/* Invoice Header Settings Strip */}
+          <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1">Invoice Date</label>
+              <input
+                type="date"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1">GST Regime Mode</label>
+              <select
+                value={gstMode}
+                onChange={(e: any) => setGstMode(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
+              >
+                <option value="STANDARD_3PCT">Standard Jewelry GST (3%)</option>
+                <option value="MARGIN_SCHEME_RULE_32_5">Margin Scheme Rule 32(5)</option>
+                <option value="EXEMPT">Exempt (0% GST)</option>
+              </select>
+            </div>
+
+            {gstMode === 'MARGIN_SCHEME_RULE_32_5' && (
+              <div>
+                <label className="text-[11px] font-bold text-amber-600 block mb-1">Old Gold Cost (₹)</label>
+                <input
+                  type="number"
+                  placeholder="Cost price"
+                  value={oldGoldPurchaseCostRupees}
+                  onChange={(e) => setOldGoldPurchaseCostRupees(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-surface-2 border border-amber-500/40 rounded-xl font-bold text-text font-mono"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1">Delivery Destination</label>
+              <select
+                value={isInterState ? 'INTER' : 'INTRA'}
+                onChange={(e) => setIsInterState(e.target.value === 'INTER')}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
+              >
+                <option value="INTRA">Intra-State (CGST 1.5% + SGST 1.5%)</option>
+                <option value="INTER">Inter-State (IGST 3.0%)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1 flex items-center justify-between">
+                <span>Seller/Buyer PAN</span>
+                {isHighValue && <span className="text-[10px] text-red-500 font-bold">MANDATORY</span>}
+              </label>
+              <input
+                type="text"
+                placeholder={isHighValue ? 'Mandatory for >= ₹2L' : 'Optional (KYC)'}
+                value={customerPanAadhaar}
+                onChange={(e) => setCustomerPanAadhaar(e.target.value.toUpperCase())}
+                className={`w-full px-2.5 py-1.5 bg-surface-2 border rounded-xl font-mono text-xs font-bold ${
+                  isHighValue && !customerPanAadhaar.trim()
+                    ? 'border-red-500 bg-red-500/10 text-red-700'
+                    : 'border-border text-text'
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Customer Selection Card */}
+          <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted">Customer / Buyer Dossier</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <CustomerOmniSelector
+                selectedCustomer={selectedCustomer}
+                onSelectCustomer={(c) => {
+                  setSelectedCustomer(c);
+                  if (c && (c as any).panNo) {
+                    setCustomerPanAadhaar((c as any).panNo);
+                  }
+                }}
+                required={false}
+                title="Search Customer Dossier"
+              />
+
+              {!selectedCustomer && (
+                <div className="p-3 bg-surface-2 border border-border rounded-xl space-y-2">
+                  <span className="text-xs font-bold text-text block">Fast Counter Walk-In:</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Buyer Name"
+                      value={walkInName}
+                      onChange={(e) => setWalkInName(e.target.value)}
+                      className="px-2.5 py-1.5 bg-surface border border-border rounded-lg text-xs font-medium text-text"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Mobile Phone"
+                      value={walkInPhone}
+                      onChange={(e) => setWalkInPhone(e.target.value)}
+                      className="px-2.5 py-1.5 bg-surface border border-border rounded-lg text-xs font-medium text-text font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Quick Barcode / Stock Ingestion Strip */}
+          <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 absolute left-3 top-2.5 text-text-muted" />
+                <input
+                  type="text"
+                  placeholder="Scan tag barcode or search inventory stock (e.g. RING-001, Bangle)..."
+                  value={stockSearchQuery}
+                  onChange={(e) => setStockSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-medium text-text"
+                />
+                {stockSearching && (
+                  <RefreshCw className="w-4 h-4 absolute right-3 top-2.5 text-primary animate-spin" />
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleAddBlankItem('GOLD')}
+                  className="px-3 py-2 bg-amber-500/10 text-amber-700 border border-amber-500/30 hover:bg-amber-500/20 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  + Custom Gold Item
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddBlankItem('SILVER')}
+                  className="px-3 py-2 bg-slate-500/10 text-slate-700 border border-slate-500/30 hover:bg-slate-500/20 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  + Silver Article
+                </button>
+              </div>
+            </div>
+
+            {/* In-Stock Autocomplete Results */}
+            {stockResults.length > 0 && (
+              <div className="border border-border rounded-xl overflow-hidden max-h-48 overflow-y-auto divide-y divide-border bg-surface-2 text-xs">
+                {stockResults.map((s) => (
+                  <div
+                    key={s.id}
+                    onClick={() => handleAddStockItemToCart(s)}
+                    className="p-2.5 flex items-center justify-between hover:bg-primary/10 cursor-pointer transition-colors"
+                  >
+                    <div>
+                      <strong className="font-bold text-text">{s.name}</strong> •{' '}
+                      <span className="font-mono text-primary font-bold">{s.tagNo}</span>
+                      <div className="text-[10px] text-text-muted">
+                        Gross: {s.grossWeightGrams}g • Net: {s.netWeightGrams}g • Purity: {s.purityPpt || 916} • HUID:{' '}
+                        {s.huid || 'None'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="px-2 py-1 bg-primary text-white font-bold text-[10px] rounded-lg"
+                    >
+                      + Add to Cart
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Cart Items List */}
+          <div className="space-y-4">
+            {computedLineItems.map(({ it, calc }, idx) => (
+              <div
+                key={it.clientItemId}
+                className={`bg-surface border rounded-2xl p-4 shadow-xs space-y-3 transition-all ${
+                  it.metal === 'GOLD' ? 'border-amber-500/20' : 'border-slate-500/20'
+                }`}
+              >
+                {/* Item Card Header */}
+                <div className="flex items-center justify-between border-b border-border pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                        it.metal === 'GOLD' ? 'bg-amber-500 text-white' : 'bg-slate-600 text-white'
+                      }`}
+                    >
+                      #{idx + 1} • {it.metal}
+                    </span>
+                    <input
+                      type="text"
+                      value={it.name}
+                      onChange={(e) => handleUpdateCartItem(it.clientItemId, 'name', e.target.value)}
+                      className="px-2 py-1 bg-surface-2 border border-border rounded-lg text-xs font-bold text-text w-48 sm:w-64"
+                      placeholder="Item Name (e.g. 22K Bridal Necklace)"
+                      required
+                    />
+                    {it.tagNo && (
+                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-surface-2 border border-border rounded">
+                        🏷️ {it.tagNo}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-black text-primary">
+                      ₹{(Number(calc.itemTaxablePaise) / 100).toLocaleString('en-IN')}
+                    </span>
+                    {cartItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCartItem(it.clientItemId)}
+                        className="p-1 text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
+                        title="Remove Item"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sarafa Item Inputs Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 text-xs">
+                  {/* Gross Weight */}
+                  <div>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label className="text-[10px] font-bold text-text-muted">Gross Wt (g) *</label>
+                      <button
+                        type="button"
+                        onClick={() => openScaleModal(it)}
+                        className="text-[9px] font-extrabold px-1.5 py-0.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 rounded flex items-center gap-1"
+                        title="Precision Scale Check (±20mg)"
+                      >
+                        <Scale className="w-2.5 h-2.5" />
+                        <span>Scale</span>
+                      </button>
+                    </div>
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={(it.grossWeightMg / 1000).toString()}
+                      onChange={(e) =>
+                        handleUpdateCartItem(it.clientItemId, 'grossWeightMg', Math.round(parseFloat(e.target.value || '0') * 1000))
+                      }
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-bold font-mono text-text"
+                      required
+                    />
+                  </div>
+
+                  {/* Tare / Thread Weight */}
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Tare/Lac (g)</label>
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={((it.tareWeightMg || 0) / 1000).toString()}
+                      onChange={(e) =>
+                        handleUpdateCartItem(it.clientItemId, 'tareWeightMg', Math.round(parseFloat(e.target.value || '0') * 1000))
+                      }
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-mono text-text"
+                    />
+                  </div>
+
+                  {/* Assayed Purity */}
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Purity Touch</label>
+                    <select
+                      value={it.purityPpt}
+                      onChange={(e) => handleUpdateCartItem(it.clientItemId, 'purityPpt', parseInt(e.target.value, 10))}
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-bold text-text"
+                    >
+                      <option value={999}>24K (999 Fine)</option>
+                      <option value={916}>22K (916 Hallmark)</option>
+                      <option value={750}>18K (750 Hallmark)</option>
+                      <option value={585}>14K (585 Hallmark)</option>
+                      <option value={925}>Silver (925 Sterling)</option>
+                      <option value={800}>Silver (800 Touch)</option>
+                    </select>
+                  </div>
+
+                  {/* Locked Metal Rate */}
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Rate (₹/g) *</label>
+                    <input
+                      type="number"
+                      value={(Number(it.ratePaisePerGram) / 100).toString()}
+                      onChange={(e) =>
+                        handleUpdateCartItem(it.clientItemId, 'ratePaisePerGram', BigInt(Math.round(parseFloat(e.target.value || '0') * 100)))
+                      }
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-bold font-mono text-text"
+                      required
+                    />
+                  </div>
+
+                  {/* Wastage / Khad % */}
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Wastage %</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={(it.wastagePercent || 0).toString()}
+                      onChange={(e) => handleUpdateCartItem(it.clientItemId, 'wastagePercent', parseFloat(e.target.value || '0'))}
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-mono text-text"
+                    />
+                  </div>
+
+                  {/* Making Type & Charge */}
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Making (₹/g)</label>
+                    <input
+                      type="number"
+                      value={(Number(it.makingValuePaise || 0n) / 100).toString()}
+                      onChange={(e) =>
+                        handleUpdateCartItem(it.clientItemId, 'makingValuePaise', BigInt(Math.round(parseFloat(e.target.value || '0') * 100)))
+                      }
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-bold font-mono text-text"
+                    />
+                  </div>
+                </div>
+
+                {/* Secondary Row: Stones, HUID, Line Discount */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">HUID (6-Char)</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      placeholder="e.g. 8AB3K9"
+                      value={it.huid || ''}
+                      onChange={(e) => handleUpdateCartItem(it.clientItemId, 'huid', e.target.value.toUpperCase())}
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-mono font-bold text-text uppercase"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Stone Carats</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="0.00 ct"
+                      value={(it.stoneCarats || 0).toString()}
+                      onChange={(e) => handleUpdateCartItem(it.clientItemId, 'stoneCarats', parseFloat(e.target.value || '0'))}
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-mono text-text"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">BIS Hallmarking Fee (₹)</label>
+                    <input
+                      type="number"
+                      value={(Number(it.hallmarkingFeePaise || 4500n) / 100).toString()}
+                      onChange={(e) =>
+                        handleUpdateCartItem(it.clientItemId, 'hallmarkingFeePaise', BigInt(Math.round(parseFloat(e.target.value || '0') * 100)))
+                      }
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-mono text-text"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Line Discount (₹)</label>
+                    <input
+                      type="number"
+                      placeholder="₹0"
+                      value={(Number(it.discountPaise || 0n) / 100).toString()}
+                      onChange={(e) =>
+                        handleUpdateCartItem(it.clientItemId, 'discountPaise', BigInt(Math.round(parseFloat(e.target.value || '0') * 100)))
+                      }
+                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-mono text-text"
+                    />
+                  </div>
+                </div>
+
+                {/* Subtotal Formula Breakdown Ribbon */}
+                <div className="bg-surface-2 px-3 py-1.5 rounded-xl border border-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-text-muted">
+                  <span>
+                    Net: <strong className="text-text font-bold">{(calc.netWeightMg / 1000).toFixed(3)}g</strong>
+                  </span>
+                  <span>
+                    Metal: <strong className="text-text font-bold">₹{Number(calc.metalValuePaise) / 100}</strong>
+                  </span>
+                  <span>
+                    Wastage: <strong className="text-text font-bold">+₹{Number(calc.wastageValuePaise) / 100}</strong>
+                  </span>
+                  <span>
+                    Making: <strong className="text-text font-bold">+₹{Number(calc.makingChargePaise) / 100}</strong>
+                  </span>
+                  {calc.stoneValuePaise > 0n && (
+                    <span>
+                      Stones: <strong className="text-text font-bold">+₹{Number(calc.stoneValuePaise) / 100}</strong>
+                    </span>
+                  )}
+                  <span>
+                    Pre-Tax:{' '}
+                    <strong className="text-primary font-bold">
+                      ₹{(Number(calc.itemTaxablePaise) / 100).toLocaleString('en-IN')}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* RIGHT PANE: Invoice Summary & Split Tender Settlement (4 cols) */}
+        <div className="lg:col-span-4 space-y-5">
+          {/* Invoice Summary Card */}
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-xs space-y-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center justify-between">
+              <span>Invoice Aggregation</span>
+              <span className="font-mono text-primary font-bold">{cartItems.length} Item(s)</span>
+            </h2>
+
+            <div className="space-y-2 text-xs divide-y divide-border/60">
+              <div className="flex justify-between pt-1">
+                <span className="text-text-muted">Gross Ornaments Value:</span>
+                <span className="font-bold font-mono">₹{(Number(taxSummary.grossItemsPaise) / 100).toLocaleString('en-IN')}</span>
+              </div>
+
+              {taxSummary.totalDiscountPaise > 0n && (
+                <div className="flex justify-between pt-2 text-emerald-600">
+                  <span>Discounts Applied:</span>
+                  <span className="font-bold font-mono">-₹{(Number(taxSummary.totalDiscountPaise) / 100).toLocaleString('en-IN')}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between pt-2">
+                <span className="text-text-muted">Taxable Base Amount:</span>
+                <span className="font-bold font-mono">₹{(Number(taxSummary.taxableValuePaise) / 100).toLocaleString('en-IN')}</span>
+              </div>
+
+              {taxSummary.gstMode === 'STANDARD_3PCT' && (
+                <>
+                  {!isInterState ? (
+                    <>
+                      <div className="flex justify-between pt-2 text-text-muted">
+                        <span>CGST (1.5%):</span>
+                        <span className="font-mono">₹{(Number(taxSummary.cgstPaise) / 100).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between pt-2 text-text-muted">
+                        <span>SGST (1.5%):</span>
+                        <span className="font-mono">₹{(Number(taxSummary.sgstPaise) / 100).toFixed(2)}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex justify-between pt-2 text-text-muted">
+                      <span>IGST (3.0%):</span>
+                      <span className="font-mono">₹{(Number(taxSummary.igstPaise) / 100).toFixed(2)}</span>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {taxSummary.gstMode === 'MARGIN_SCHEME_RULE_32_5' && (
+                <div className="flex justify-between pt-2 text-amber-600">
+                  <span>Rule 32(5) Margin GST:</span>
+                  <span className="font-mono font-bold">₹{(Number(taxSummary.totalGstPaise) / 100).toFixed(2)}</span>
+                </div>
+              )}
+
+              {taxSummary.roundOffPaise !== 0n && (
+                <div className="flex justify-between pt-2 text-text-muted text-[11px]">
+                  <span>Round-off:</span>
+                  <span className="font-mono">
+                    {taxSummary.roundOffPaise > 0n ? '+' : ''}₹{(Number(taxSummary.roundOffPaise) / 100).toFixed(2)}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex justify-between pt-3 text-base font-black text-text">
+                <span>Final Payable:</span>
+                <span className="text-primary font-mono text-lg">
+                  ₹{invoiceTotalRupees.toLocaleString('en-IN')}
+                </span>
+              </div>
+            </div>
+
+            {/* Quick 1-Click Pay Buttons */}
+            <div className="grid grid-cols-3 gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => handleQuickPayFull('CASH')}
+                className="py-1.5 px-2 bg-surface-2 hover:bg-border text-text text-[11px] font-bold rounded-lg border border-border"
+              >
+                💵 Full Cash
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickPayFull('UPI')}
+                className="py-1.5 px-2 bg-surface-2 hover:bg-border text-text text-[11px] font-bold rounded-lg border border-border"
+              >
+                📱 Full UPI
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickPayFull('BANK')}
+                className="py-1.5 px-2 bg-surface-2 hover:bg-border text-text text-[11px] font-bold rounded-lg border border-border"
+              >
+                🏦 Full Bank
+              </button>
+            </div>
+          </div>
+
+          {/* Multi-Tender Split Payment Inputs */}
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-xs space-y-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted">Split Tender Settlement</h2>
+
+            <div className="space-y-3 text-xs">
+              {/* Cash Tender */}
+              <div>
+                <label className="font-bold text-text-muted block mb-1 flex justify-between">
+                  <span>Cash Payment (₹)</span>
+                  <span className="text-[10px] font-mono text-text-muted">Limit: &lt; ₹2,00,000</span>
+                </label>
+                <input
+                  type="number"
+                  placeholder="₹0"
+                  value={cashTenderRupees}
+                  onChange={(e) => setCashTenderRupees(e.target.value)}
+                  className={`w-full px-3 py-2 bg-surface-2 border rounded-xl font-bold font-mono text-text ${
+                    cashLimitViolation ? 'border-red-500 bg-red-500/10 text-red-700' : 'border-border'
+                  }`}
+                />
+              </div>
+
+              {/* UPI Tender */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-text-muted block mb-1">UPI Payment (₹)</label>
+                  <input
+                    type="number"
+                    placeholder="₹0"
+                    value={upiTenderRupees}
+                    onChange={(e) => setUpiTenderRupees(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-bold font-mono text-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-text-muted block mb-1">UPI UTR Ref</label>
+                  <input
+                    type="text"
+                    placeholder="12-digit UTR"
+                    value={upiUtr}
+                    onChange={(e) => setUpiUtr(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-mono text-text"
+                  />
+                </div>
+              </div>
+
+              {/* Card / Bank */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-text-muted block mb-1">Card Swipe (₹)</label>
+                  <input
+                    type="number"
+                    placeholder="₹0"
+                    value={cardTenderRupees}
+                    onChange={(e) => setCardTenderRupees(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-bold font-mono text-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-text-muted block mb-1">Bank / NEFT (₹)</label>
+                  <input
+                    type="number"
+                    placeholder="₹0"
+                    value={bankTenderRupees}
+                    onChange={(e) => setBankTenderRupees(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-bold font-mono text-text"
+                  />
+                </div>
+              </div>
+
+              {/* Old Gold & Advance Adjustment */}
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-border/50">
+                <div>
+                  <label className="font-bold text-text-muted block mb-1">Old Gold Exch (₹)</label>
+                  <input
+                    type="number"
+                    placeholder="Voucher amount"
+                    value={oldGoldExchangeRupees}
+                    onChange={(e) => setOldGoldExchangeRupees(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-bold font-mono text-amber-700"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-text-muted block mb-1">Advance Booking (₹)</label>
+                  <input
+                    type="number"
+                    placeholder="Adjusted advance"
+                    value={advanceAdjustedRupees}
+                    onChange={(e) => setAdvanceAdjustedRupees(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-bold font-mono text-text"
+                  />
+                </div>
+              </div>
+
+              {/* Paid vs Balance Strip */}
+              <div className="p-3 bg-surface-2 rounded-xl border border-border space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-text-muted">Total Paid Upfront:</span>
+                  <span className="font-bold font-mono">
+                    ₹{(Number(tenderSplit.totalPaidUpfrontPaise) / 100).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm font-black">
+                  <span>{tenderSplit.promissoryCreditPaise > 0n ? 'Udhar / Credit Balance:' : 'Status:'}</span>
+                  <span
+                    className={`font-mono ${
+                      tenderSplit.promissoryCreditPaise > 0n ? 'text-amber-600' : 'text-emerald-600'
+                    }`}
+                  >
+                    {tenderSplit.promissoryCreditPaise > 0n
+                      ? `₹${(Number(tenderSplit.promissoryCreditPaise) / 100).toLocaleString('en-IN')}`
+                      : 'Fully Settled'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Promissory Credit Terms (Auto-expands if balance > 0) */}
+            {tenderSplit.promissoryCreditPaise > 0n && (
+              <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-3 text-xs text-amber-900">
+                <h3 className="font-black flex items-center gap-1.5 uppercase text-[11px] tracking-wider text-amber-800">
+                  <FileCheck className="w-4 h-4 text-amber-600" />
+                  Promissory Credit Agreement (Khata / Udhar)
+                </h3>
+
+                <div>
+                  <label className="font-bold block mb-1">Repayment Promise Date (Vaada) *</label>
+                  <input
+                    type="date"
+                    value={promiseDate}
+                    onChange={(e) => setPromiseDate(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-surface border border-amber-500/40 rounded-lg font-bold text-text"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-bold block mb-1">Monthly Int %</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={ratePerMonthPct}
+                      onChange={(e) => setRatePerMonthPct(parseFloat(e.target.value) || 0)}
+                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg font-mono font-bold text-text"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold block mb-1">Grace Days</label>
+                    <input
+                      type="number"
+                      value={gracePeriodDays}
+                      onChange={(e) => setGracePeriodDays(parseInt(e.target.value, 10) || 0)}
+                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg font-mono text-text"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-bold block mb-1">Guarantor Name</label>
+                    <input
+                      type="text"
+                      placeholder="Jamandar"
+                      value={guarantorName}
+                      onChange={(e) => setGuarantorName(e.target.value)}
+                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg text-text"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold block mb-1">Guarantor Phone</label>
+                    <input
+                      type="text"
+                      placeholder="Mobile"
+                      value={guarantorPhone}
+                      onChange={(e) => setGuarantorPhone(e.target.value)}
+                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg text-text font-mono"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 font-bold cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={promissoryNoteSigned}
+                    onChange={(e) => setPromissoryNoteSigned(e.target.checked)}
+                    className="w-4 h-4 rounded text-primary"
+                  />
+                  <span>Physical Promissory Slip Signed by Customer</span>
+                </label>
+              </div>
+            )}
+
+            {/* Submit Checkout Button */}
+            <button
+              type="submit"
+              disabled={submitting || cartItems.length === 0 || cashLimitViolation}
+              className="w-full py-3.5 bg-primary text-white font-black text-sm rounded-xl hover:bg-primary/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-lg"
+            >
+              {submitting ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  Generating GST Tax Invoice...
+                </>
+              ) : (
+                <>
+                  <Receipt className="w-4 h-4" />
+                  Generate Invoice & Bill (₹{invoiceTotalRupees.toLocaleString('en-IN')})
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      {/* Complete Invoice Modal with Print Options */}
+      {completedSale && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setCompletedSale(null)}
+        >
+          <div
+            className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 text-xs max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                <h3 className="text-base font-black text-text">Tax Invoice #{completedSale.sale.invoiceNo}</h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setPrintFormat(printFormat === 'A4' ? 'THERMAL' : 'A4')}
+                  className="px-2.5 py-1 rounded-lg bg-surface-2 border border-border text-[11px] font-bold text-text"
+                >
+                  Mode: {printFormat === 'A4' ? 'A4 Invoice' : '80mm Thermal'}
+                </button>
+                <button onClick={() => setCompletedSale(null)} className="p-1 rounded-lg text-text-muted hover:text-text">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Printable Area */}
+            <div id="invoice-print-area" className="p-5 bg-surface-2 border border-border rounded-xl space-y-4 font-mono">
+              <div className="text-center pb-3 border-b border-border">
+                <h2 className="text-base font-black text-text uppercase">Narayan Jewellers</h2>
+                <p className="text-[10px] text-text-muted">Sarafa Bazaar • GSTIN: 23AAAAA0000A1Z5</p>
+                <h4 className="text-xs font-bold mt-1 uppercase tracking-wider text-primary">Tax Invoice (Bijak)</h4>
+                <div className="text-[10px] text-text-muted mt-1">
+                  Invoice No: <strong>{completedSale.sale.invoiceNo}</strong> • Date:{' '}
+                  {new Date(completedSale.sale.date).toLocaleDateString('en-IN')}
+                </div>
+              </div>
+
+              {/* Customer Block */}
+              <div className="flex justify-between text-[11px] pb-2 border-b border-border">
+                <div>
+                  <span className="text-text-muted block">Billed To:</span>
+                  <strong className="text-text font-bold text-xs">{completedSale.sale.customer?.name || 'Walk-in'}</strong>
+                  {completedSale.sale.customer?.phone && (
+                    <div className="text-text-muted">Phone: {completedSale.sale.customer.phone}</div>
+                  )}
+                </div>
+                <div className="text-right">
+                  <span className="text-text-muted block">Regime:</span>
+                  <span className="font-bold text-text">{completedSale.sale.gstMode}</span>
+                  {completedSale.sale.customer?.panNo && (
+                    <div className="text-text-muted">PAN: {completedSale.sale.customer.panNo}</div>
+                  )}
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <div className="space-y-2 py-2">
+                <table className="w-full text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-border text-[10px] text-text-muted uppercase">
+                      <th className="py-1">Description</th>
+                      <th className="py-1">HUID</th>
+                      <th className="py-1">Gr. Wt</th>
+                      <th className="py-1">Net Wt</th>
+                      <th className="py-1 text-right">Amount (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {completedSale.sale.items?.map((it: any, i: number) => (
+                      <tr key={i}>
+                        <td className="py-1.5 font-bold">
+                          {it.name} ({it.purityPpt})
+                        </td>
+                        <td className="py-1.5 font-bold">{it.huid || '-'}</td>
+                        <td className="py-1.5 font-mono">{(it.grossWeightMg / 1000).toFixed(3)}g</td>
+                        <td className="py-1.5 font-mono">{(it.netWeightMg / 1000).toFixed(3)}g</td>
+                        <td className="py-1.5 text-right font-mono font-bold">
+                          ₹{(Number(it.totalPaise) / 100).toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Tax & Grand Total */}
+              <div className="pt-2 border-t border-border space-y-1 text-xs">
+                <div className="flex justify-between text-text-muted">
+                  <span>Taxable Base Value:</span>
+                  <span>₹{(Number(completedSale.taxSummary.taxableValuePaise) / 100).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-text-muted">
+                  <span>GST Total:</span>
+                  <span>₹{(Number(completedSale.taxSummary.totalGstPaise) / 100).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-sm font-black text-primary pt-1 border-t border-border">
+                  <span>Invoice Total:</span>
+                  <span>₹{(Number(completedSale.taxSummary.finalInvoiceTotalPaise) / 100).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-xs font-bold text-emerald-700">
+                  <span>Paid Upfront:</span>
+                  <span>₹{(Number(completedSale.tenderSplit.totalPaidUpfrontPaise) / 100).toLocaleString('en-IN')}</span>
+                </div>
+                {completedSale.customerCredit && (
+                  <div className="flex justify-between text-xs font-bold text-amber-700">
+                    <span>Udhar Credit Promissory:</span>
+                    <span>
+                      ₹{(Number(completedSale.customerCredit.principalPaise) / 100).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* BIS Hallmark Legal Statement */}
+              <div className="pt-3 border-t border-border text-[9px] text-text-muted space-y-1">
+                <p>
+                  <strong>BIS Hallmarking Declaration:</strong> Gold & Silver jewelry sold is hallmarked in compliance with
+                  BIS standards with stamped HUID markings. Weights measured on certified scales.
+                </p>
+                {completedSale.customerCredit && (
+                  <p className="p-2 bg-amber-500/10 border border-amber-500/30 rounded text-amber-900 font-bold">
+                    Promissory Undertaking: Customer promises repayment of balance by{' '}
+                    {new Date(completedSale.customerCredit.promiseDate).toLocaleDateString('en-IN')}.
+                  </p>
+                )}
+              </div>
+
+              {/* Signatures */}
+              <div className="pt-6 flex justify-between text-[10px] text-text-muted">
+                <div className="text-center">
+                  <div className="border-t border-border pt-1 w-28">Customer Signature</div>
+                </div>
+                <div className="text-center">
+                  <div className="border-t border-border pt-1 w-28">Authorised Signatory</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex gap-2">
+              <button
+                onClick={() => setCompletedSale(null)}
+                className="flex-1 py-2.5 bg-surface-2 border border-border rounded-xl font-bold text-text hover:bg-border"
+              >
+                Close Terminal
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 py-2.5 bg-primary text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-primary/90"
+              >
+                <Printer className="w-4 h-4" />
+                Print GST Invoice
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Digital Precision Scale Verification Modal */}
+      {scaleModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-surface border border-border rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-amber-500/10 text-amber-600 rounded-xl">
+                  <Scale className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-text">Digital Scale Verification</h3>
+                  <p className="text-[11px] text-text-muted">Sarafa ±20mg Tolerance Guard</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setScaleModalItem(null)}
+                className="p-1 rounded-lg text-text-muted hover:text-text hover:bg-surface-2"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-surface-2/50 rounded-xl space-y-1 text-xs">
+              <div className="flex justify-between">
+                <span className="text-text-muted">Ornament:</span>
+                <span className="font-bold text-text">{scaleModalItem.name}</span>
+              </div>
+              {scaleModalItem.tagNo && (
+                <div className="flex justify-between">
+                  <span className="text-text-muted">Tag / Barcode:</span>
+                  <span className="font-mono font-bold text-primary">{scaleModalItem.tagNo}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-text-muted">Expected Gross Weight:</span>
+                <span className="font-mono font-bold text-text">
+                  {(scaleModalItem.grossWeightMg / 1000).toFixed(3)}g ({scaleModalItem.grossWeightMg}mg)
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold text-text uppercase">Live Scale Reading (Grams)</label>
+                <button
+                  type="button"
+                  onClick={handleConnectWebSerialScale}
+                  disabled={scaleIsPolling}
+                  className="text-[10px] font-bold text-primary hover:underline flex items-center gap-1"
+                >
+                  <RefreshCw className={`w-3 h-3 ${scaleIsPolling ? 'animate-spin' : ''}`} />
+                  <span>Poll USB / Serial Scale</span>
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type="number"
+                  step="0.001"
+                  value={scaleLiveWeight}
+                  onChange={(e) => {
+                    setScaleLiveWeight(e.target.value);
+                    setScaleStatus(null);
+                  }}
+                  className="w-full bg-surface-2 border border-border rounded-xl px-4 py-2.5 text-base font-black font-mono text-text focus:outline-none focus:border-amber-500"
+                  placeholder="0.000"
+                />
+                <span className="absolute right-4 top-2.5 font-bold text-text-muted text-sm">g</span>
+              </div>
+            </div>
+
+            {/* Status Feedback */}
+            {scaleStatus && (
+              <div
+                className={`p-3 rounded-xl border text-xs space-y-1 ${
+                  scaleStatus.isWithinTolerance
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-bold">
+                  {scaleStatus.isWithinTolerance ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      <span>Weight Verified Passed (±20mg Limit)</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="w-4 h-4 text-rose-500" />
+                      <span>Tolerance Check Failed!</span>
+                    </>
+                  )}
+                </div>
+                <div className="font-mono text-[11px]">
+                  Variance: {scaleStatus.varianceMg > 0 ? `+${scaleStatus.varianceMg}` : scaleStatus.varianceMg}mg
+                  {scaleStatus.overridden && ' • Overridden by Manager PIN'}
+                </div>
+                {scaleStatus.error && <div className="text-[11px]">{scaleStatus.error}</div>}
+              </div>
+            )}
+
+            {/* Manager PIN input if tolerance exceeded */}
+            {scaleStatus && !scaleStatus.isWithinTolerance && scaleStatus.requiresPin && (
+              <div className="space-y-1 pt-1">
+                <label className="text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase">
+                  Manager PIN Authorization Override
+                </label>
+                <input
+                  type="password"
+                  maxLength={6}
+                  value={scaleManagerPin}
+                  onChange={(e) => setScaleManagerPin(e.target.value)}
+                  placeholder="Enter Manager PIN"
+                  className="w-full bg-surface-2 border border-rose-500/50 rounded-xl px-3 py-2 text-xs font-mono font-bold text-text focus:outline-none focus:border-rose-500"
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button
+                onClick={() => setScaleModalItem(null)}
+                className="px-4 py-2 text-xs font-bold text-text-muted hover:text-text"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={handleVerifyScaleWeight}
+                className="px-4 py-2 bg-surface-2 hover:bg-border text-text font-bold text-xs rounded-xl border border-border"
+              >
+                Verify Scale Weight
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyScaleWeightToCart}
+                disabled={Boolean(scaleStatus && !scaleStatus.isWithinTolerance && !scaleStatus.overridden)}
+                className="px-4 py-2 bg-primary text-white font-bold text-xs rounded-xl hover:bg-primary/90 disabled:opacity-40"
+              >
+                Apply Weight to Item
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

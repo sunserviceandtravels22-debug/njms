@@ -95,7 +95,12 @@ export async function GET(req: NextRequest) {
         principalRupees: paiseToRupees(l.principalPaise),
         principalPaise: l.principalPaise.toString(),
         interestRatePerMonthPct: Number(l.interestRatePerMonthPct),
+        interestMode: l.interestMode,
+        partialMonthRule: l.partialMonthRule,
+        minMonths: l.minMonths,
+        gracePeriodDays: l.gracePeriodDays,
         status: l.status,
+        handoverState: l.handoverState,
         notes: l.notes || '',
         totalGrossWeightGrams: mgToGrams(totalGrossWeightMg),
         totalNetWeightGrams: mgToGrams(totalNetWeightMg),
@@ -129,6 +134,11 @@ export async function POST(req: NextRequest) {
       customer,
       principalRupees,
       interestRatePerMonthPct = 1.5,
+      interestMode = 'SIMPLE',
+      partialMonthRule = 'PRORATA_DAYS',
+      minMonths = 1,
+      gracePeriodDays = 0,
+      disbursementMode = 'CASH',
       loanDate,
       dueDate,
       items = [],
@@ -201,7 +211,12 @@ export async function POST(req: NextRequest) {
           dueDate: dueDate ? new Date(dueDate) : null,
           principalPaise,
           interestRatePerMonthPct: parseFloat(interestRatePerMonthPct) || 1.5,
+          interestMode: (interestMode || 'SIMPLE').toString(),
+          partialMonthRule: (partialMonthRule || 'PRORATA_DAYS').toString(),
+          minMonths: parseInt(minMonths, 10) || 1,
+          gracePeriodDays: parseInt(gracePeriodDays, 10) || 0,
           status: GirviStatus.ACTIVE,
+          handoverState: 'ACTIVE',
           notes: notes?.trim() || null,
           createdById: user.id,
         },
@@ -234,7 +249,14 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // 3. Post Cash Payout in Payment Ledger
+      // 3. Post Cash/Bank Payout in Payment Ledger
+      const payModeEnum =
+        disbursementMode === 'UPI'
+          ? PayMode.UPI
+          : disbursementMode === 'BANK'
+          ? PayMode.BANK
+          : PayMode.CASH;
+
       const p = await tx.payment.create({
         data: {
           businessDate: lDate,
@@ -242,7 +264,7 @@ export async function POST(req: NextRequest) {
           refId: newLoan.loanNo,
           direction: Direction.OUT,
           flowKind: FlowKind.GIRVI_LOAN_OUT,
-          mode: PayMode.CASH,
+          mode: payModeEnum,
           amountPaise: principalPaise,
           createdById: user.id,
         },

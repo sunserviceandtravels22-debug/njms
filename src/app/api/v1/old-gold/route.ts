@@ -1,112 +1,164 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
-import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
-import { calculateOldGoldValuation } from '@/domain/oldgold/valuation';
-import { Direction, PayRefType, FlowKind, PayMode } from '@prisma/client';
-import { rupeesToPaise } from '@/domain/money';
+import { safeJsonResponse } from '@/lib/json';
+import { POST as batchPost } from './batch/route';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
       return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await req.json();
-    const {
-      customerId,
-      sellerName,
-      sellerPhone,
-      grossWeightGrams,
-      stoneDeductionGrams = 0,
-      otherDeductionGrams = 0,
-      testedPurityPpt = 900,
-      deductionBp = 200,
-      fineRateRupeesPerGram = 7000,
-      paymentMode = 'CASH',
-      notes,
-    } = body;
+    const { searchParams } = new URL(req.url);
+    const startDate = searchParams.get('startDate');
+    const endDate = searchParams.get('endDate');
+    const customerId = searchParams.get('customerId');
+    const disposition = searchParams.get('disposition');
+    const search = searchParams.get('search')?.trim();
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));
+    const skip = (page - 1) * limit;
 
-    // Resolve display name from customer record if customerId provided
-    let resolvedSellerName = sellerName?.trim() || 'Walk-in Customer';
-    let resolvedSellerPhone = sellerPhone?.replace(/\D/g, '') || null;
+    const where: any = {};
+
+    if (startDate || endDate) {
+      where.voucherDate = {};
+      if (startDate) {
+        where.voucherDate.gte = new Date(startDate);
+      }
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        where.voucherDate.lte = end;
+      }
+    }
+
     if (customerId) {
-      const cust = await db.customer.findUnique({ where: { id: customerId } });
-      if (cust) {
-        resolvedSellerName = cust.name;
-        resolvedSellerPhone = cust.phone || resolvedSellerPhone;
-      }
+      where.customerId = customerId;
     }
 
-    if (!resolvedSellerName || resolvedSellerName === 'Walk-in Customer') {
-      // Allow walk-in without name when customerId is provided
-      if (!customerId) {
-        return NextResponse.json({ ok: false, error: 'Seller name or customer selection is required' }, { status: 400 });
-      }
+    if (disposition && disposition !== 'ALL') {
+      where.disposition = disposition;
     }
 
-    const gGrams = parseFloat(grossWeightGrams);
-    if (!gGrams || gGrams <= 0) {
-      return NextResponse.json({ ok: false, error: 'Gross weight in Grams (g) is required' }, { status: 400 });
+    if (search) {
+      where.OR = [
+        { voucherNo: { contains: search } },
+        { customerName: { contains: search } },
+        { customerPhone: { contains: search } },
+      ];
     }
 
-    // 1. Calculate valuation using pure domain engine
-    const valResult = calculateOldGoldValuation({
-      grossWeightGrams: gGrams,
-      stoneDeductionGrams: parseFloat(stoneDeductionGrams) || 0,
-      otherDeductionGrams: parseFloat(otherDeductionGrams) || 0,
-      testedPurityPpt: parseInt(testedPurityPpt, 10) || 900,
-      deductionBp: parseInt(deductionBp, 10) || 200,
-      fineRateRupeesPerGram: parseFloat(fineRateRupeesPerGram) || 7000,
-    });
+    const [vouchers, totalCount, aggregations] = await Promise.all([
+      db.oldGoldVoucher.findMany({
+        where,
+        include: {
+          items: true,
+          customer: {
+            select: { id: true, name: true, phone: true },
+          },
+        },
+        orderBy: [{ voucherDate: 'desc' }, { createdAt: 'desc' }],
+        skip,
+        take: limit,
+      }),
+      db.oldGoldVoucher.count({ where }),
+      db.oldGoldVoucher.aggregate({
+        where,
+        _sum: {
+          totalGoldGrossMg: true,
+          totalSilverGrossMg: true,
+          totalSuggestedPaise: true,
+          totalAgreedPaise: true,
+          variancePaise: true,
+        },
+      }),
+    ]);
 
-    const voucherNo = `OGV-${Date.now().toString().slice(-6)}`;
-
-    // 2. Post Cash Payout Ledger Entry (Money paid to Seller)
-    const payment = await db.payment.create({
-      data: {
-        businessDate: new Date(),
-        refType: PayRefType.OLD_GOLD,
-        refId: voucherNo,
-        direction: Direction.OUT,
-        flowKind: FlowKind.OLD_GOLD_PAYOUT,
-        mode: (paymentMode as PayMode) || PayMode.CASH,
-        amountPaise: valResult.payablePaise,
-        createdById: user.id,
-      },
-    });
-
-    await writeAuditLog({
-      userId: user.id,
-      action: 'CREATE_OLD_GOLD_VOUCHER',
-      entity: 'Payment',
-      entityId: payment.id,
-      after: {
-        voucherNo,
-        customerId: customerId || null,
-        sellerName: resolvedSellerName,
-        sellerPhone: resolvedSellerPhone,
-        grossWeightGrams: gGrams,
-        payableRupees: valResult.payableRupees,
-      },
-    });
-
-    return NextResponse.json({
+    return safeJsonResponse({
       ok: true,
-      data: {
-        voucherNo,
-        sellerName: resolvedSellerName,
-        sellerPhone: resolvedSellerPhone,
-        customerId: customerId || null,
-        valuation: valResult,
-        paymentId: payment.id,
+      data: vouchers,
+      pagination: {
+        page,
+        limit,
+        total: totalCount,
+        totalPages: Math.ceil(totalCount / limit),
+      },
+      summary: {
+        totalGoldGrossMg: aggregations._sum.totalGoldGrossMg || 0,
+        totalSilverGrossMg: aggregations._sum.totalSilverGrossMg || 0,
+        totalSuggestedPaise: aggregations._sum.totalSuggestedPaise || 0n,
+        totalAgreedPaise: aggregations._sum.totalAgreedPaise || 0n,
+        variancePaise: aggregations._sum.variancePaise || 0n,
       },
     });
   } catch (error: any) {
-    console.error('Old gold valuation error:', error);
-    return NextResponse.json({ ok: false, error: error.message || 'Failed to process old gold purchase' }, { status: 500 });
+    console.error('Failed to get old gold vouchers:', error);
+    return NextResponse.json(
+      { ok: false, error: error.message || 'Failed to list old gold vouchers' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  // If request contains body with "items" array, delegate to batchPost
+  // If request contains legacy single-item format (grossWeightGrams), adapt it to items array
+  try {
+    const rawBody = await req.json();
+    if (rawBody.items && Array.isArray(rawBody.items)) {
+      const clonedReq = new NextRequest(req.url, {
+        method: 'POST',
+        headers: req.headers,
+        body: JSON.stringify(rawBody),
+      });
+      return batchPost(clonedReq);
+    }
+
+    // Convert legacy format to batch format
+    const grossGrams = parseFloat(rawBody.grossWeightGrams || '0');
+    const stoneGrams = parseFloat(rawBody.stoneDeductionGrams || '0');
+    const otherGrams = parseFloat(rawBody.otherDeductionGrams || '0');
+    const purityPpt = parseInt(rawBody.testedPurityPpt || '916', 10);
+    const deductionBp = parseInt(rawBody.deductionBp || '150', 10);
+    const rateRupeesPerGram = parseFloat(rawBody.fineRateRupeesPerGram || '7000');
+    const ratePaisePerGram = BigInt(Math.round(rateRupeesPerGram * 100));
+
+    const adaptedPayload = {
+      voucherDate: rawBody.voucherDate || new Date().toISOString(),
+      customerId: rawBody.customerId,
+      customerName: rawBody.sellerName,
+      customerPhone: rawBody.sellerPhone,
+      disposition: 'CASH_PAYOUT',
+      paymentMode: rawBody.paymentMode || 'CASH',
+      notes: rawBody.notes,
+      items: [
+        {
+          metal: 'GOLD',
+          category: 'Old Gold Scrap',
+          grossWeightMg: Math.round(grossGrams * 1000),
+          stoneWeightMg: Math.round(stoneGrams * 1000),
+          otherDeductionMg: Math.round(otherGrams * 1000),
+          purityLabel: `${purityPpt} Touch`,
+          testedPurityPpt: purityPpt,
+          meltLossBp: deductionBp,
+          benchmarkRatePaisePerGram: ratePaisePerGram,
+        },
+      ],
+    };
+
+    const adaptedReq = new NextRequest(req.url, {
+      method: 'POST',
+      headers: req.headers,
+      body: JSON.stringify(adaptedPayload),
+    });
+
+    return batchPost(adaptedReq);
+  } catch (error: any) {
+    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 }

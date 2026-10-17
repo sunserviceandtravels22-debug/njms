@@ -524,6 +524,11 @@ model Customer {
   updatedAt           DateTime     @updatedAt
   sales               Sale[]
   girviLoans          GirviLoan[]
+  oldGoldVouchers     OldGoldVoucher[]
+  customerCredits     CustomerCredit[]
+  jangadVouchers      JangadVoucher[]
+  contactLogs         CustomerContactLog[]
+  customOrders        CustomOrder[]
 
   @@index([phone])
   @@index([name])
@@ -610,6 +615,7 @@ model InventoryItem {
   // ── D12-WHS-04 (Sprint 7) ──
   ownership        ItemOwnership @default(OWNED)
   memoInLineId     String?       // FK set when ownership=MEMO_IN
+  jangadItems      JangadItem[]
 
   @@index([tagNo])
   @@index([status, metal])
@@ -634,6 +640,13 @@ model Sale {
   totalPaise      BigInt
   paidPaise       BigInt
   creditId        String?
+  oldGoldVoucherId String?    @db.VarChar(40)
+  advanceAdjustedPaise BigInt @default(0)
+  promissoryCreditPaise BigInt @default(0)
+  gstMode         String     @default("STANDARD_3PCT") @db.VarChar(30)
+  cgstPaise       BigInt     @default(0)
+  sgstPaise       BigInt     @default(0)
+  igstPaise       BigInt     @default(0)
   status          SaleStatus @default(COMPLETED)
   idempotencyKey  String     @unique @db.VarChar(64)
   createdById     String
@@ -655,6 +668,16 @@ model SaleItem {
   netWeightMg      Int
   ratePaisePerGram BigInt
   metalValuePaise  BigInt
+  tareWeightMg     Int           @default(0)
+  stoneWeightMg    Int           @default(0)
+  stoneCarats      Decimal?      @db.Decimal(8, 3)
+  stoneValuePaise  BigInt        @default(0)
+  wastagePercent   Decimal       @default(0.00) @db.Decimal(5, 2)
+  wastageValuePaise BigInt       @default(0)
+  hallmarkingFeePaise BigInt     @default(0)
+  discountPaise    BigInt        @default(0)
+  huid             String?       @db.VarChar(30)
+  hsn              String        @default("7113") @db.VarChar(20)
   makingType       MakingType    @default(PER_GRAM)
   makingValuePaise BigInt        @default(0)
   makingChargePaise BigInt       @default(0)
@@ -674,31 +697,67 @@ model GirviLoan {
   dueDate                 DateTime?    @db.Date
   principalPaise          BigInt
   interestRatePerMonthPct Decimal      @default(1.50) @db.Decimal(5, 2)
+  interestMode            String       @default("SIMPLE") @db.VarChar(24)
+  partialMonthRule        String       @default("PRORATA_DAYS") @db.VarChar(20)
+  minMonths               Int          @default(1)
+  gracePeriodDays         Int          @default(0)
+  lateFeePercentOfInt     Int          @default(0)
   status                  GirviStatus  @default(ACTIVE)
+  handoverState           String       @default("ACTIVE") @db.VarChar(30)
+  settledAt               DateTime?
+  handedOverAt            DateTime?
+  handedOverById          String?
   notes                   String?      @db.Text
   createdById             String
   createdAt               DateTime     @default(now())
   items                   GirviItem[]
 
   @@index([customerId, status])
+  @@index([handoverState])
 }
 
 model GirviItem {
-  id             String           @id @default(cuid())
-  girviLoanId    String
-  ornamentType   String           @db.VarChar(80)
-  metal          Metal            @default(GOLD)
-  purity         String           @default("22K") @db.VarChar(20)
-  grossWeightMg  Int
-  stoneWeightMg  Int              @default(0)
-  netWeightMg    Int
-  valuationPaise BigInt
-  locationId     String?
-  location       StorageLocation? @relation(fields: [locationId], references: [id])
-  girviLoan      GirviLoan        @relation(fields: [girviLoanId], references: [id], onDelete: Cascade)
+  id                      String           @id @default(cuid())
+  girviLoanId             String
+  ornamentType            String           @db.VarChar(80)
+  metal                   Metal            @default(GOLD)
+  purity                  String           @default("22K") @db.VarChar(20)
+  grossWeightMg           Int
+  stoneWeightMg           Int              @default(0)
+  netWeightMg             Int
+  valuationPaise          BigInt
+  isReleased              Boolean          @default(false)
+  releasedAt              DateTime?
+  releasedBatchId         String?          @db.VarChar(40)
+  releaseSealPhoto        String?          @db.VarChar(255)
+  currentMarketValuePaise BigInt?
+  locationId              String?
+  location                StorageLocation? @relation(fields: [locationId], references: [id])
+  girviLoan               GirviLoan        @relation(fields: [girviLoanId], references: [id], onDelete: Cascade)
 
   @@index([girviLoanId])
   @@index([locationId])
+  @@index([isReleased])
+}
+
+model GirviInterestLedger {
+  id                    String   @id @default(cuid())
+  girviId               String   @db.VarChar(40)
+  periodStart           DateTime @db.Date
+  periodEnd             DateTime @db.Date
+  openingPrincipalPaise BigInt
+  interestMode          String   @db.VarChar(24)
+  ratePerMonthPct       Decimal  @db.Decimal(5, 2)
+  accruedInterestPaise  BigInt
+  paidInterestPaise     BigInt   @default(0)
+  waivedInterestPaise   BigInt   @default(0)
+  waivedByUserId        String?
+  waivedReason          String?  @db.VarChar(255)
+  closingPrincipalPaise BigInt
+  paymentId             String?  @db.VarChar(40)
+  createdAt             DateTime @default(now())
+
+  @@index([girviId, periodStart])
 }
 
 // ───────── Cash Flow (M18 & M19) ─────────
@@ -1415,4 +1474,301 @@ model HealthProbe {
   note        String   @db.VarChar(200)
   amountPaise BigInt
   createdAt   DateTime @default(now())
+}
+
+// ───────── Old Gold Voucher & Items (Sprint 3) ─────────
+model OldGoldVoucher {
+  id                   String        @id @default(cuid())
+  voucherNo            String        @unique @db.VarChar(24) // OGV-2026-0042
+  voucherDate          DateTime      @db.Date
+  customerId           String?
+  customer             Customer?     @relation(fields: [customerId], references: [id])
+  customerName         String        @db.VarChar(120)
+  customerPhone        String?       @db.VarChar(15)
+  customerPanAadhaar   String?       @db.VarChar(30) // Mandatory for cash >= ₹2L
+  
+  // Totals
+  totalGoldGrossMg     Int           @default(0)
+  totalSilverGrossMg   Int           @default(0)
+  totalSuggestedPaise  BigInt        @default(0)
+  totalAgreedPaise     BigInt        @default(0)
+  variancePaise        BigInt        @default(0)
+  
+  disposition          String        @default("CASH_PAYOUT") @db.VarChar(20)
+  // CASH_PAYOUT | SALE_EXCHANGE | KHATA_CREDIT | MELT_STOCK
+  
+  linkedSaleId         String?       @db.VarChar(40)
+  paymentMode          PayMode       @default(CASH)
+  fundAccountId        String?       @db.VarChar(40)
+  rateSnapshotId       String?       @db.VarChar(40)
+  notes                String?       @db.Text
+  createdById          String        @db.VarChar(40)
+  createdAt            DateTime      @default(now())
+  items                OldGoldItem[]
+
+  @@index([voucherDate])
+  @@index([customerId])
+}
+
+model OldGoldItem {
+  id                        String         @id @default(cuid())
+  voucherId                 String
+  voucher                   OldGoldVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  
+  metal                     Metal          @default(GOLD)
+  category                  String         @db.VarChar(60) // Bangle, Kangan, Chain, Ring, Payal, Coin, Bar, Silver Utensil
+  description               String?        @db.VarChar(120)
+  
+  grossWeightMg             Int
+  stoneWeightMg             Int            @default(0)
+  otherDeductionMg          Int            @default(0) // Enamel, wax, solder
+  netWeightMg               Int
+  
+  purityLabel               String         @db.VarChar(20) // "22K/916", "18K/750", "80% Silver"
+  testedPurityPpt           Int // 916, 750, 800 etc.
+  meltLossBp                Int            @default(150) // 150bp = 1.5% dross loss
+  fineWeightMg              Int // netWeight * purity * (1 - meltLoss)
+  
+  benchmarkRatePaisePerGram BigInt // Live spot rate at time of valuation
+  suggestedValuePaise       BigInt // Formula computed
+  agreedPricePaise          BigInt // Negotiated custom price
+  
+  status                    String         @default("IN_SCRAP_LOCKER") @db.VarChar(20)
+  // IN_SCRAP_LOCKER | SENT_TO_REFINERY | MELTED_BAR | RETURNED_TO_CUSTOMER
+
+  @@index([voucherId])
+}
+
+// ───────── Customer Udhar / Khata Promissory Credit (Sprint 4 & 5) ─────────
+model CustomerCredit {
+  id                        String          @id @default(cuid())
+  creditNo                  String          @unique @db.VarChar(24) // CR-2026-0042
+  saleId                    String?         @db.VarChar(40)
+  customerId                String
+  customer                  Customer        @relation(fields: [customerId], references: [id])
+  principalPaise            BigInt
+  agreementDate             DateTime        @db.Date
+  promiseDate               DateTime        @db.Date
+  gracePeriodDays           Int             @default(7)
+  
+  chargeInterestIfOverdue   Boolean         @default(true)
+  interestPolicy            String          @default("INTEREST_FREE_IF_ON_TIME") @db.VarChar(30)
+  ratePerMonthPct           Decimal         @default(1.50) @db.Decimal(5, 2)
+  compoundingMode           String          @default("SIMPLE") @db.VarChar(20)
+  allocationOrder           String          @default("INTEREST_FIRST") @db.VarChar(20)
+  
+  status                    CreditStatus    @default(OPEN)
+  paidPrincipalPaise        BigInt          @default(0)
+  paidInterestPaise         BigInt          @default(0)
+  outstandingPrincipalPaise BigInt
+  
+  guarantorName             String?         @db.VarChar(120)
+  guarantorPhone            String?         @db.VarChar(15)
+  guarantorRelation         String?         @db.VarChar(40)
+  promissoryNoteSigned      Boolean         @default(false)
+  notes                     String?         @db.Text
+  createdById               String          @db.VarChar(40)
+  createdAt                 DateTime        @default(now())
+  payments                  CreditPayment[]
+
+  @@index([customerId, status])
+  @@index([promiseDate, status])
+}
+
+model CreditPayment {
+  id             String         @id @default(cuid())
+  creditId       String
+  credit         CustomerCredit @relation(fields: [creditId], references: [id], onDelete: Cascade)
+  paymentDate    DateTime       @db.Date
+  amountPaise    BigInt
+  principalPaise BigInt
+  interestPaise  BigInt
+  paymentMode    PayMode        @default(CASH)
+  fundAccountId  String?        @db.VarChar(40)
+  receiptNo      String?        @db.VarChar(30)
+  notes          String?        @db.Text
+  byUserId       String         @db.VarChar(40)
+  createdAt      DateTime       @default(now())
+
+  @@index([creditId, paymentDate])
+}
+
+// ───────── Jangad / Approval Delivery Challan (Ghar Dikhana - Sprint 6) ─────────
+model JangadVoucher {
+  id                   String        @id @default(cuid())
+  voucherNo            String        @unique @db.VarChar(24) // JNG-2026-0001
+  customerId           String
+  customer             Customer      @relation(fields: [customerId], references: [id])
+  issuedDate           DateTime      @db.Date
+  returnDeadline       DateTime      @db.Date
+  securityDepositPaise BigInt        @default(0)
+  status               String        @default("OPEN") @db.VarChar(30) // OPEN | PARTIALLY_SETTLED | CLOSED | OVERDUE
+  notes                String?       @db.Text
+  createdById          String        @db.VarChar(40)
+  createdAt            DateTime      @default(now())
+  items                JangadItem[]
+
+  @@index([customerId, status])
+  @@index([returnDeadline, status])
+}
+
+model JangadItem {
+  id                    String        @id @default(cuid())
+  voucherId             String
+  inventoryItemId       String
+  inventoryItem         InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  grossWeightMg         Int
+  netWeightMg           Int
+  provisionalValuePaise BigInt
+  status                String        @default("WITH_CUSTOMER") @db.VarChar(30) // WITH_CUSTOMER | RETURNED_TO_STOCK | BOUGHT_IN_SALE
+  returnedAt            DateTime?
+  returnedScaleWeightMg Int?
+  weightCheckPassed     Boolean?
+  convertedSaleId       String?       @db.VarChar(40)
+  voucher               JangadVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+
+  @@index([voucherId])
+  @@index([inventoryItemId])
+}
+
+// ───────── 2-Phase Zero-Data-Loss Backup Audit Log (Sprint 7) ─────────
+model BackupAuditLog {
+  id             String    @id @default(cuid())
+  backupType     String    @db.VarChar(24) // DAILY_SERVER_DUMP | EOD_ARCHIVE_ZIP | LOCAL_JOURNAL_BLOCK
+  destination    String    @db.VarChar(120) // LOCAL_SERVER_STORAGE | DIRECT_BROWSER_DOWNLOAD | USB_COUNTER_VAULT
+  fileName       String    @db.VarChar(120)
+  fileSizeBytes  BigInt
+  checksumSha256 String    @db.VarChar(64)
+  encryptionAlgo String    @default("AES-256-GCM") @db.VarChar(20)
+  status         String    @default("SUCCESS") @db.VarChar(16) // SUCCESS | VERIFIED | FAILED
+  recordsCount   Int?
+  verifiedAt     DateTime?
+  createdById    String    @db.VarChar(40)
+  createdAt      DateTime  @default(now())
+
+  @@index([createdAt, backupType])
+}
+
+// ───────── In-House Customer Phone Call & Contact Action Log (Sprint 8) ─────────
+model CustomerContactLog {
+  id                 String       @id @default(cuid())
+  customerId         String
+  customOrderId      String?
+  calledAt           DateTime     @default(now())
+  callerUserId       String       @db.VarChar(40)
+  phoneDialed        String       @db.VarChar(20)
+  callOutcome        String       @db.VarChar(40) // SPOKE_WITH_CUSTOMER | RINGING_NO_ANSWER | BUSY_CALL_LATER | FAMILY_MEMBER_ATTENDED | NUMBER_UNREACHABLE
+  promisedVisitDate  DateTime?    @db.Date
+  notes              String?      @db.Text
+  createdAt          DateTime     @default(now())
+
+  customer           Customer     @relation(fields: [customerId], references: [id])
+  customOrder        CustomOrder? @relation(fields: [customOrderId], references: [id])
+
+  @@index([customerId, calledAt])
+  @@index([customOrderId])
+}
+
+// ───────── Custom Made-on-Demand Orders & Karigar Workshop (Sprint 8) ─────────
+model CustomOrder {
+  id                            String               @id @default(cuid())
+  orderNo                       String               @unique @db.VarChar(24) // ORD-2026-0042
+  customerId                    String
+  customer                      Customer             @relation(fields: [customerId], references: [id])
+  category                      String               @db.VarChar(40) // NECKLACE, BANGLE, JHUMKA, KADA, RING
+  ornamentTitle                 String               @db.VarChar(120)
+  metal                         Metal                @default(GOLD)
+  targetPurityPpt               Int                  @default(916)
+  targetGrossWeightMg           Int
+  minAcceptableWeightMg         Int
+  maxAcceptableWeightMg         Int
+  sizeDimension                 String?              @db.VarChar(80) // "Size 2.6", "Ring 14"
+  stoneRequirements             String?              @db.Text
+  enamelMeenaDetails            String?              @db.VarChar(120)
+  finishType                    String               @default("YELLOW_GLOSS") @db.VarChar(30)
+  samplePhotoUrls               Json?
+  
+  ratePolicy                    String               @default("RATE_LOCKED_ON_ORDER") @db.VarChar(30)
+  lockedRatePaisePerGram        BigInt?
+  
+  // Suggestion vs Custom Override: Making Charges
+  makingChargeType              MakingType           @default(PER_GRAM)
+  suggestedMakingRatePaise      BigInt               @default(0)
+  customAgreedMakingRatePaise   BigInt               @default(0)
+  
+  // Suggestion vs Custom Override: Wastage (Khad)
+  suggestedWastagePercent       Decimal              @default(6.50) @db.Decimal(5, 2)
+  customAgreedWastagePercent    Decimal              @default(6.50) @db.Decimal(5, 2)
+  
+  // Suggestion vs Custom Override: Total Order Value
+  systemCalculatedEstimatePaise BigInt               @default(0)
+  customAgreedQuotedPricePaise  BigInt               @default(0)
+  isQuotedPriceCustomOverridden Boolean              @default(false)
+  
+  orderDate                     DateTime             @db.Date
+  customerPromiseDate           DateTime             @db.Date
+  karigarTargetDate             DateTime             @db.Date
+  advanceDepositPaise           BigInt               @default(0)
+  customerMetalDepositedMg      Int                  @default(0)
+  customerMetalTouchPpt         Int                  @default(916)
+  
+  status                        String               @default("BOOKED") @db.VarChar(30) // BOOKED | METAL_ISSUED | IN_PRODUCTION | HALLMARKING | READY_IN_SHOP | DELIVERED | CANCELLED
+  convertedSaleId               String?              @db.VarChar(40)
+  createdById                   String               @db.VarChar(40)
+  createdAt                     DateTime             @default(now())
+  updatedAt                     DateTime             @updatedAt
+  
+  jobCards                      KarigarJobCard[]
+  contactLogs                   CustomerContactLog[]
+
+  @@index([customerId, status])
+  @@index([customerPromiseDate, status])
+}
+
+model KarigarJobCard {
+  id                   String             @id @default(cuid())
+  cardNo               String             @unique @db.VarChar(24) // JOB-2026-0042
+  customOrderId        String
+  karigarVendorId      String             @db.VarChar(40)
+  issuedDate           DateTime           @db.Date
+  targetCompletionDate DateTime           @db.Date
+  
+  // Metal Reconciliations (Karigar Hisab)
+  metalIssuedMg        Int                // Pure/Alloyed metal issued to Karigar
+  metalIssuedFineMg    Int
+  finishedGrossMg      Int?
+  finishedNetMg        Int?
+  scrapReturnedMg      Int?
+  actualLossMg         Int?
+  lossVariancePassed   Boolean?
+  
+  // Financials
+  makingLaborRatePaise BigInt
+  totalLaborPaidPaise  BigInt             @default(0)
+  status               String             @default("ISSUED") @db.VarChar(20) // ISSUED | IN_FABRICATION | FINISHED | RECONCILED
+  reconciledAt         DateTime?
+  byUserId             String             @db.VarChar(40)
+  createdAt            DateTime           @default(now())
+  
+  customOrder          CustomOrder        @relation(fields: [customOrderId], references: [id])
+  metalIssues          MetalIssueLedger[]
+
+  @@index([customOrderId])
+  @@index([karigarVendorId, status])
+}
+
+model MetalIssueLedger {
+  id             String         @id @default(cuid())
+  jobCardId      String
+  direction      Direction      @default(OUT) // OUT (Vault to Karigar), IN (Karigar scrap/finished return)
+  metal          Metal          @default(GOLD)
+  purityPpt      Int            @default(916)
+  weightMg       Int
+  fineWeightMg   Int
+  issuedAt       DateTime       @default(now())
+  scaleVerified  Boolean        @default(true)
+  byUserId       String         @db.VarChar(40)
+  jobCard        KarigarJobCard @relation(fields: [jobCardId], references: [id])
+
+  @@index([jobCardId])
 }

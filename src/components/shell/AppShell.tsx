@@ -31,6 +31,9 @@ import {
   Clock,
   Layers,
   Bell,
+  Sparkles,
+  Send,
+  Database,
 } from 'lucide-react';
 import { SaveIndicator } from '../ui/SaveIndicator';
 import { AlertBell } from '../AlertBell';
@@ -83,6 +86,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       items: [
         { label: 'Home Dashboard', href: '/dashboard', icon: Home },
         { label: 'Sell (POS Terminal)', href: '/pos', icon: ShoppingBag, highlight: true },
+        { label: 'Custom Orders & Karigar', href: '/orders/custom', icon: Sparkles },
         { label: 'Customers & Khata', href: '/customers', icon: Users },
         { label: 'Old Metal Exchange', href: '/old-gold', icon: Coins },
         { label: 'Sales History', href: '/sales', icon: Receipt },
@@ -100,6 +104,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       title: 'Stock & Wholesaler',
       items: [
         { label: 'Inventory Master', href: '/inventory', icon: Package },
+        { label: 'Jangad (Approval Out)', href: '/inventory/jangad', icon: Send },
         { label: 'Barcode Studio', href: '/barcode', icon: Barcode },
         { label: 'Wholesaler Approval', href: '/memo-in', icon: Layers },
         { label: 'Settlement Queue', href: '/settlement-queue', icon: Clock },
@@ -110,6 +115,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       items: [
         { label: 'Cash Flow (Galla)', href: '/cashbook', icon: Wallet },
         { label: 'Credit (Udhaar)', href: '/credit', icon: CreditCard },
+        { label: 'Pure Metal & Backup', href: '/analytics/pure-metal', icon: Database },
         { label: 'Alerts & Reminders', href: '/alerts', icon: Bell },
         { label: 'Tamper Audit Log', href: '/audit-log', icon: ScrollText },
         { label: 'Reports & P&L', href: '/reports', icon: FileText },

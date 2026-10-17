@@ -29,11 +29,11 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
-  // Rate editor
+  // Rate editor state with benchmark purity support
   const [showRateEditor, setShowRateEditor] = useState(false);
-  const [newGoldRate, setNewGoldRate] = useState('');     // 24K ₹/10g
-  const [newGold22Rate, setNewGold22Rate] = useState(''); // 22K ₹/10g
-  const [newSilverRate, setNewSilverRate] = useState(''); // Silver ₹/1kg
+  const [benchmarkPurity, setBenchmarkPurity] = useState<'999' | '916' | '750'>('999');
+  const [benchmarkRate10g, setBenchmarkRate10g] = useState(''); // Rate per 10g for selected benchmark
+  const [silverRate1kgInput, setSilverRate1kgInput] = useState(''); // Silver ₹/1kg
   const [rateSaving, setRateSaving] = useState(false);
   const [rateSaved, setRateSaved] = useState(false);
 
@@ -49,19 +49,13 @@ export default function DashboardPage() {
         setLastRefresh(new Date());
         // Pre-fill rate editor from DB rates
         const gold24 = json.data.rates?.find((r: any) => r.metal === 'GOLD' && r.purityPpt >= 999);
-        const gold22 = json.data.rates?.find((r: any) => r.metal === 'GOLD' && r.purityPpt === 916);
         const silver = json.data.rates?.find((r: any) => r.metal === 'SILVER');
 
         if (gold24) {
-          setNewGoldRate(String(Math.round(gold24.rateRupeesPerGram * 10)));
-        }
-        if (gold22) {
-          setNewGold22Rate(String(Math.round(gold22.rateRupeesPerGram * 10)));
-        } else if (gold24) {
-          setNewGold22Rate(String(Math.round(gold24.rateRupeesPerGram * 9.16)));
+          setBenchmarkRate10g(String(Math.round(gold24.rateRupeesPerGram * 10)));
         }
         if (silver) {
-          setNewSilverRate(String(Math.round(silver.rateRupeesPerGram * 1000)));
+          setSilverRate1kgInput(String(Math.round(silver.rateRupeesPerGram * 1000)));
         }
       } else {
         setError(json.error || 'Failed to load dashboard data');
@@ -80,43 +74,51 @@ export default function DashboardPage() {
     return () => window.removeEventListener('njms-rates-updated', handleRateUpdate);
   }, [fetchDashboard]);
 
-  const handleGold24Change = (val: string) => {
-    setNewGoldRate(val);
-    const num = parseFloat(val);
-    if (num && num > 0) {
-      setNewGold22Rate(String(Math.round(num * 0.916)));
-    }
-  };
+  // Derived calculation for live editor preview
+  const parsedBenchmarkRate = parseFloat(benchmarkRate10g) || 0;
+  const parsedSilverKg = parseFloat(silverRate1kgInput) || 0;
+
+  const finePerGram = parsedBenchmarkRate > 0
+    ? benchmarkPurity === '750'
+      ? (parsedBenchmarkRate / 10) / 0.75
+      : benchmarkPurity === '916'
+        ? (parsedBenchmarkRate / 10) / 0.916
+        : parsedBenchmarkRate / 10
+    : 0;
+
+  const preview24k10g = Math.round(finePerGram * 10);
+  const preview22k10g = Math.round(finePerGram * 9.16);
+  const preview18k10g = Math.round(finePerGram * 7.50);
+  const preview14k10g = Math.round(finePerGram * 5.85);
+  const previewTouch83_10g = Math.round(finePerGram * 8.30);
+  const previewSilver999PerGram = parsedSilverKg > 0 ? (parsedSilverKg / 1000) : 0;
+  const previewSilver925PerGram = previewSilver999PerGram * 0.925;
 
   const handleUpdateRates = async () => {
-    const g24Val = parseFloat(newGoldRate) / 10;     // ₹/g
-    const g22Val = parseFloat(newGold22Rate) / 10;   // ₹/g
-    const sVal = parseFloat(newSilverRate) / 1000;   // ₹/g
-    if (!g24Val || !sVal || g24Val <= 0 || sVal <= 0) return;
+    if (!parsedBenchmarkRate || !parsedSilverKg || parsedBenchmarkRate <= 0 || parsedSilverKg <= 0) return;
 
     setRateSaving(true);
     try {
-      const res = await fetch('/api/v1/rates', {
+      const res = await fetch('/api/v1/rates/benchmark', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          rates: [
-            { metal: 'GOLD', purityPpt: 999, rateRupeesPerGram: g24Val },
-            { metal: 'GOLD', purityPpt: 916, rateRupeesPerGram: g22Val > 0 ? g22Val : Math.round(g24Val * 0.916) },
-            { metal: 'SILVER', purityPpt: 999, rateRupeesPerGram: sVal },
-          ],
+          benchmarkPurityPpt: parseInt(benchmarkPurity, 10),
+          rateRupeesPer10g: parsedBenchmarkRate,
+          silverRupeesPerKg: parsedSilverKg,
         }),
       });
 
       const resJson = await res.json();
       if (!resJson.ok) {
-        throw new Error(resJson.error || 'Failed to save rates');
+        throw new Error(resJson.error || 'Failed to save benchmark rates');
       }
 
       setRateSaved(true);
       setShowRateEditor(false);
-      await fetchDashboard(); // Refresh all data from DB
+      window.dispatchEvent(new CustomEvent('njms-rates-updated'));
+      await fetchDashboard();
       setTimeout(() => setRateSaved(false), 3000);
     } catch (e: any) {
       console.error('Rate update failed', e);
@@ -129,7 +131,9 @@ export default function DashboardPage() {
   // Derived display values from DB rates
   const gold24Row = data?.rates?.find((r: any) => r.metal === 'GOLD' && r.purityPpt >= 999);
   const gold22Row = data?.rates?.find((r: any) => r.metal === 'GOLD' && r.purityPpt === 916);
-  const silverRow = data?.rates?.find((r: any) => r.metal === 'SILVER');
+  const gold18Row = data?.rates?.find((r: any) => r.metal === 'GOLD' && r.purityPpt === 750);
+  const gold14Row = data?.rates?.find((r: any) => r.metal === 'GOLD' && r.purityPpt === 585);
+  const silverRow = data?.rates?.find((r: any) => r.metal === 'SILVER' && r.purityPpt >= 999) || data?.rates?.find((r: any) => r.metal === 'SILVER');
 
   const goldRate10g = gold24Row?.rateRupeesPerGram
     ? Math.round(gold24Row.rateRupeesPerGram * 10)
@@ -137,7 +141,15 @@ export default function DashboardPage() {
 
   const gold22Rate10g = gold22Row?.rateRupeesPerGram
     ? Math.round(gold22Row.rateRupeesPerGram * 10)
-    : (gold24Row?.rateRupeesPerGram ? Math.round(gold24Row.rateRupeesPerGram * 9.16) : null);
+    : (goldRate10g ? Math.round(goldRate10g * 0.916) : null);
+
+  const gold18Rate10g = gold18Row?.rateRupeesPerGram
+    ? Math.round(gold18Row.rateRupeesPerGram * 10)
+    : (goldRate10g ? Math.round(goldRate10g * 0.750) : null);
+
+  const gold14Rate10g = gold14Row?.rateRupeesPerGram
+    ? Math.round(gold14Row.rateRupeesPerGram * 10)
+    : (goldRate10g ? Math.round(goldRate10g * 0.585) : null);
 
   const silverRate1kg = silverRow?.rateRupeesPerGram
     ? Math.round(silverRow.rateRupeesPerGram * 1000)
@@ -191,22 +203,39 @@ export default function DashboardPage() {
                   {data?.isRatesSetToday ? 'Today' : 'Needs Today Update'}
                 </span>
               </div>
-              <div className="flex items-baseline gap-3 mt-1">
+              <div className="flex flex-wrap items-baseline gap-3 mt-1">
                 <div>
                   <span className="text-xs font-bold text-text-muted uppercase">24K Fine</span>
-                  <h3 className="text-3xl font-extrabold text-text tracking-tight">
+                  <h3 className="text-2xl font-extrabold text-text tracking-tight">
                     {goldRate10g != null
                       ? `₹${goldRate10g.toLocaleString('en-IN')}`
                       : <span className="text-text-muted text-lg">Not set</span>}
-                    {goldRate10g != null && <span className="text-xs font-semibold text-text-muted ml-1">/ 10g</span>}
+                    {goldRate10g != null && <span className="text-[11px] font-semibold text-text-muted ml-1">/ 10g</span>}
                   </h3>
                 </div>
                 {gold22Rate10g != null && (
                   <div className="border-l border-border pl-3">
                     <span className="text-xs font-bold text-text-muted uppercase">22K (916)</span>
-                    <h4 className="text-xl font-bold text-text tracking-tight">
+                    <h4 className="text-lg font-bold text-text tracking-tight">
                       ₹{gold22Rate10g.toLocaleString('en-IN')}
-                      <span className="text-[11px] font-semibold text-text-muted ml-1">/ 10g</span>
+                      <span className="text-[10px] font-semibold text-text-muted ml-1">/ 10g</span>
+                    </h4>
+                  </div>
+                )}
+                {gold18Rate10g != null && (
+                  <div className="border-l border-border pl-3">
+                    <span className="text-xs font-bold text-amber-700 uppercase">18K (750)</span>
+                    <h4 className="text-lg font-bold text-text tracking-tight">
+                      ₹{gold18Rate10g.toLocaleString('en-IN')}
+                      <span className="text-[10px] font-semibold text-text-muted ml-1">/ 10g</span>
+                    </h4>
+                  </div>
+                )}
+                {gold14Rate10g != null && (
+                  <div className="border-l border-border pl-3">
+                    <span className="text-xs font-bold text-text-muted uppercase">14K</span>
+                    <h4 className="text-base font-bold text-text tracking-tight">
+                      ₹{gold14Rate10g.toLocaleString('en-IN')}
                     </h4>
                   </div>
                 )}
@@ -464,15 +493,43 @@ export default function DashboardPage() {
             </div>
 
             <div className="space-y-4">
-              {/* 24K Gold */}
+              {/* Benchmark Purity Selector */}
+              <div>
+                <label className="text-xs font-bold text-text block mb-1">
+                  Benchmark Gold Purity
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: '999', label: '24K Fine', ppt: '999' },
+                    { id: '916', label: '22K Hallmark', ppt: '916' },
+                    { id: '750', label: '18K Hallmark', ppt: '750' },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setBenchmarkPurity(p.id as any)}
+                      className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-all text-center ${
+                        benchmarkPurity === p.id
+                          ? 'bg-primary text-white border-primary shadow-xs'
+                          : 'bg-surface-2 text-text border-border hover:border-border-focus'
+                      }`}
+                    >
+                      <span className="block">{p.label}</span>
+                      <span className="text-[10px] opacity-80">({p.ppt} ppt)</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Benchmark Gold Rate Input */}
               <div>
                 <div className="flex justify-between items-center mb-1.5">
                   <label className="text-xs font-bold text-text">
-                    Gold 24K Fine (₹ per 10 grams)
+                    Rate for {benchmarkPurity === '999' ? '24K Fine' : benchmarkPurity === '916' ? '22K (916)' : '18K (750)'} (₹ / 10g)
                   </label>
-                  {newGoldRate && (
+                  {parsedBenchmarkRate > 0 && (
                     <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                      ₹{(parseFloat(newGoldRate) / 10).toFixed(2)} / g
+                      ₹{(parsedBenchmarkRate / 10).toFixed(2)} / g
                     </span>
                   )}
                 </div>
@@ -480,45 +537,22 @@ export default function DashboardPage() {
                   type="number"
                   min="1000"
                   step="100"
-                  value={newGoldRate}
-                  onChange={(e) => handleGold24Change(e.target.value)}
-                  placeholder="e.g. 74000"
+                  value={benchmarkRate10g}
+                  onChange={(e) => setBenchmarkRate10g(e.target.value)}
+                  placeholder="e.g. 75000"
                   className="w-full p-3 bg-surface-2 border border-border rounded-xl text-base font-bold text-text focus:ring-2 focus:ring-primary focus:outline-none"
                 />
               </div>
 
-              {/* 22K Gold */}
+              {/* Silver Rate Input */}
               <div>
                 <div className="flex justify-between items-center mb-1.5">
                   <label className="text-xs font-bold text-text">
-                    Gold 22K (916 Hallmarked) (₹ per 10 grams)
+                    Silver 999 Fine (₹ / 1 kg)
                   </label>
-                  {newGold22Rate && (
-                    <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                      ₹{(parseFloat(newGold22Rate) / 10).toFixed(2)} / g
-                    </span>
-                  )}
-                </div>
-                <input
-                  type="number"
-                  min="1000"
-                  step="100"
-                  value={newGold22Rate}
-                  onChange={(e) => setNewGold22Rate(e.target.value)}
-                  placeholder="e.g. 67780"
-                  className="w-full p-3 bg-surface-2 border border-border rounded-xl text-base font-bold text-text focus:ring-2 focus:ring-primary focus:outline-none"
-                />
-              </div>
-
-              {/* Silver */}
-              <div>
-                <div className="flex justify-between items-center mb-1.5">
-                  <label className="text-xs font-bold text-text">
-                    Silver Rate (₹ per 1 kg)
-                  </label>
-                  {newSilverRate && (
+                  {parsedSilverKg > 0 && (
                     <span className="text-[11px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                      ₹{(parseFloat(newSilverRate) / 1000).toFixed(2)} / g
+                      ₹{(parsedSilverKg / 1000).toFixed(2)} / g
                     </span>
                   )}
                 </div>
@@ -526,12 +560,47 @@ export default function DashboardPage() {
                   type="number"
                   min="500"
                   step="100"
-                  value={newSilverRate}
-                  onChange={(e) => setNewSilverRate(e.target.value)}
-                  placeholder="e.g. 88000"
+                  value={silverRate1kgInput}
+                  onChange={(e) => setSilverRate1kgInput(e.target.value)}
+                  placeholder="e.g. 90000"
                   className="w-full p-3 bg-surface-2 border border-border rounded-xl text-base font-bold text-text focus:ring-2 focus:ring-primary focus:outline-none"
                 />
               </div>
+
+              {/* Real-time Derived Purity Matrix */}
+              {parsedBenchmarkRate > 0 && (
+                <div className="p-3 bg-surface-2 rounded-xl border border-border space-y-2">
+                  <span className="text-[10px] font-bold text-text-muted uppercase tracking-wider block">
+                    Auto-Derived Sarafa Rates (Instant Preview)
+                  </span>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                    <div className="flex justify-between py-0.5 border-b border-border/50">
+                      <span className="text-text-muted">24K Fine:</span>
+                      <span className="font-bold text-text">₹{preview24k10g.toLocaleString('en-IN')}/10g</span>
+                    </div>
+                    <div className="flex justify-between py-0.5 border-b border-border/50">
+                      <span className="text-text-muted">22K (916):</span>
+                      <span className="font-bold text-text">₹{preview22k10g.toLocaleString('en-IN')}/10g</span>
+                    </div>
+                    <div className="flex justify-between py-0.5 border-b border-border/50">
+                      <span className="text-text-muted">18K (750):</span>
+                      <span className="font-bold text-amber-700">₹{preview18k10g.toLocaleString('en-IN')}/10g</span>
+                    </div>
+                    <div className="flex justify-between py-0.5 border-b border-border/50">
+                      <span className="text-text-muted">14K (585):</span>
+                      <span className="font-bold text-text">₹{preview14k10g.toLocaleString('en-IN')}/10g</span>
+                    </div>
+                    <div className="flex justify-between py-0.5">
+                      <span className="text-text-muted">Touch 83%:</span>
+                      <span className="font-bold text-purple-700">₹{previewTouch83_10g.toLocaleString('en-IN')}/10g</span>
+                    </div>
+                    <div className="flex justify-between py-0.5">
+                      <span className="text-text-muted">Silver 925:</span>
+                      <span className="font-bold text-slate-700">₹{previewSilver925PerGram.toFixed(1)}/g</span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex gap-3 pt-2">
@@ -544,10 +613,10 @@ export default function DashboardPage() {
               </button>
               <button
                 onClick={handleUpdateRates}
-                disabled={rateSaving || !newGoldRate || !newSilverRate}
+                disabled={rateSaving || !parsedBenchmarkRate || !parsedSilverKg}
                 className="flex-1 py-3 bg-primary hover:bg-primary/90 text-white rounded-xl font-bold text-xs shadow-md transition-all disabled:opacity-50"
               >
-                {rateSaving ? 'Saving to DB…' : 'Save Rates to DB'}
+                {rateSaving ? 'Syncing to DB…' : 'Save All Derived Rates'}
               </button>
             </div>
           </div>

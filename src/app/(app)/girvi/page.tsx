@@ -111,6 +111,15 @@ export default function GirviPage() {
 
   const [principalInput, setPrincipalInput] = useState('');
   const [interestPct, setInterestPct] = useState('1.5');
+  const [loanDateInput, setLoanDateInput] = useState(new Date().toISOString().split('T')[0]);
+  const [dueDateInput, setDueDateInput] = useState(() => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() + 1);
+    return d.toISOString().split('T')[0];
+  });
+  const [interestModeInput, setInterestModeInput] = useState<'SIMPLE' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY'>('SIMPLE');
+  const [minMonthsInput, setMinMonthsInput] = useState('1');
+  const [disbursementModeInput, setDisbursementModeInput] = useState('CASH');
   const [selectedLocationId, setSelectedLocationId] = useState('');
   const [ornaments, setOrnaments] = useState<OrnamentRow[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -206,6 +215,11 @@ export default function GirviPage() {
           },
           principalRupees: pAmt,
           interestRatePerMonthPct: parseFloat(interestPct) || 1.5,
+          loanDate: loanDateInput,
+          dueDate: dueDateInput || undefined,
+          interestMode: interestModeInput,
+          minMonths: parseInt(minMonthsInput, 10) || 1,
+          disbursementMode: disbursementModeInput,
           defaultLocationId: selectedLocationId || undefined,
           items: validRows.map((r) => ({
             ornamentType: r.ornamentType.trim(),
@@ -228,6 +242,7 @@ export default function GirviPage() {
       setIsAddOpen(false);
       setSelectedCustomer(null);
       setPrincipalInput('');
+      setLoanDateInput(new Date().toISOString().split('T')[0]);
       setOrnaments([newRow(selectedLocationId)]);
       fetchLoans();
     } catch (err: any) {
@@ -573,7 +588,7 @@ export default function GirviPage() {
                 )}
               </div>
 
-              {/* ── Section 3: Loan Terms ── */}
+              {/* ── Section 3: Loan Terms & Dates ── */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-xs font-semibold text-text-muted block mb-1">Principal Amount (₹) *</label>
@@ -595,6 +610,85 @@ export default function GirviPage() {
                     onChange={(e) => setInterestPct(e.target.value)}
                     className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-black text-amber-700 focus:outline-none focus:border-amber-400"
                   />
+                </div>
+              </div>
+
+              {/* Adjustable Pledge Date & Due Date */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-text-muted block mb-1">Pledge Date (Adjustable) *</label>
+                  <input
+                    type="date"
+                    required
+                    value={loanDateInput}
+                    onChange={(e) => {
+                      setLoanDateInput(e.target.value);
+                      if (e.target.value) {
+                        const d = new Date(e.target.value);
+                        d.setFullYear(d.getFullYear() + 1);
+                        setDueDateInput(d.toISOString().split('T')[0]);
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text focus:outline-none focus:border-primary"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-text-muted block mb-1">Due Date</label>
+                  <input
+                    type="date"
+                    value={dueDateInput}
+                    onChange={(e) => setDueDateInput(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text focus:outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              {/* Interest Mode & Min Duration */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="text-xs font-semibold text-text-muted block mb-1">Interest Convention</label>
+                  <select
+                    value={interestModeInput}
+                    onChange={(e) => setInterestModeInput(e.target.value as any)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text focus:outline-none focus:border-primary"
+                  >
+                    <option value="SIMPLE">Simple Interest (Sadharan)</option>
+                    <option value="COMPOUND_YEARLY">Annual Compound (Chakravriddhi)</option>
+                    <option value="COMPOUND_MONTHLY">Monthly Compounding</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-text-muted block mb-1">Min Charge</label>
+                  <select
+                    value={minMonthsInput}
+                    onChange={(e) => setMinMonthsInput(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text focus:outline-none focus:border-primary"
+                  >
+                    <option value="1">1 Month</option>
+                    <option value="2">2 Months</option>
+                    <option value="3">3 Months</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Disbursement Mode */}
+              <div>
+                <label className="text-xs font-semibold text-text-muted block mb-1">Disbursement Payment Mode</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {['CASH', 'UPI', 'BANK'].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDisbursementModeInput(m)}
+                      className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                        disbursementModeInput === m
+                          ? 'bg-primary text-white border-primary shadow-xs'
+                          : 'bg-surface-2 text-text border-border hover:border-border-focus'
+                      }`}
+                    >
+                      {m === 'CASH' ? 'Cash Drawer' : m === 'UPI' ? 'Shop UPI' : 'Bank Transfer'}
+                    </button>
+                  ))}
                 </div>
               </div>
 

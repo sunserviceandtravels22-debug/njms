@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { Metal, GirviStatus } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
+import { calculateGirviInterest, compareSimpleVsCompound } from '@/domain/interest/girviInterest';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,13 +63,30 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       };
     });
 
-    // Calculate accrued interest estimate
-    const loanDate = new Date(loan.date);
-    const now = new Date();
-    const monthsElapsed = Math.max(1, (now.getFullYear() - loanDate.getFullYear()) * 12 + (now.getMonth() - loanDate.getMonth()));
+    // Calculate exact interest & duration using the Sarafa Girvi interest engine
+    const { searchParams } = new URL(req.url);
+    const asOfDateParam = searchParams.get('asOfDate') || new Date().toISOString().split('T')[0];
+    const interestModeParam = (searchParams.get('interestMode') as any) || 'SIMPLE';
+
+    const interestResult = calculateGirviInterest({
+      principalPaise: loan.principalPaise,
+      ratePerMonthPct: Number(loan.interestRatePerMonthPct),
+      pledgeDate: loan.date,
+      asOfDate: asOfDateParam,
+      interestMode: interestModeParam,
+    });
+
+    const comparison = compareSimpleVsCompound({
+      principalPaise: loan.principalPaise,
+      ratePerMonthPct: Number(loan.interestRatePerMonthPct),
+      pledgeDate: loan.date,
+      asOfDate: asOfDateParam,
+    });
+
     const principalRupees = paiseToRupees(loan.principalPaise);
     const monthlyRate = Number(loan.interestRatePerMonthPct);
-    const estimatedInterestRupees = Math.round(principalRupees * (monthlyRate / 100) * monthsElapsed);
+    const estimatedInterestRupees = paiseToRupees(interestResult.suggestedInterestPaise);
+    const totalPayableRupees = paiseToRupees(interestResult.suggestedTotalPayablePaise);
 
     return NextResponse.json({
       ok: true,
@@ -101,7 +119,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         totalNetWeightGrams: mgToGrams(totalNetMg),
         totalValuationRupees: paiseToRupees(totalValuationPaise),
         estimatedInterestRupees,
-        totalPayableRupees: principalRupees + estimatedInterestRupees,
+        totalPayableRupees,
+        asOfDate: asOfDateParam,
+        interestMode: interestResult.interestMode,
+        effectiveMonths: interestResult.effectiveMonths,
+        duration: interestResult.duration,
+        comparison: {
+          simpleInterestRupees: paiseToRupees(comparison.simple.suggestedInterestPaise),
+          compoundYearlyInterestRupees: paiseToRupees(comparison.compoundYearly.suggestedInterestPaise),
+          differenceRupees: paiseToRupees(comparison.differencePaise),
+          savingsPercentage: comparison.savingsPercentage,
+        },
         isRepledged: repledgeLinks.some((rl) => rl.loan.status === 'ACTIVE' && rl.returnedOn === null),
         repledgeInfo: repledgeLinks.map((rl) => ({
           repledgeLoanNo: rl.loan.loanNo,

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Receipt,
   Search,
@@ -20,7 +21,8 @@ import {
   ChevronDown,
   Layers,
   ArrowRight,
-  Filter
+  Filter,
+  Download
 } from 'lucide-react';
 
 interface SaleItem {
@@ -277,14 +279,31 @@ export default function SalesHistoryPage() {
           </div>
         </div>
 
-        <button
-          onClick={fetchSales}
-          disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700 rounded-xl transition text-sm font-medium shadow-sm self-start md:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Refresh Records
-        </button>
+        <div className="flex items-center gap-2 self-start md:self-auto">
+          <Link
+            href="/sales/pos"
+            className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl transition text-sm font-bold shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            + New POS Billing Terminal
+          </Link>
+          <a
+            href="/api/v1/export/excel/sales"
+            download
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-950/40 hover:bg-emerald-900/50 text-emerald-300 border border-emerald-800/60 rounded-xl transition text-sm font-bold shadow-sm"
+          >
+            <Download className="w-4 h-4 text-emerald-400" />
+            Export Real Excel
+          </a>
+          <button
+            onClick={fetchSales}
+            disabled={loading}
+            className="flex items-center gap-2 px-4 py-2 bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700 rounded-xl transition text-sm font-medium shadow-sm"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh Records
+          </button>
+        </div>
       </div>
 
       {actionMessage && (

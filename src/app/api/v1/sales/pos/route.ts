@@ -1,0 +1,427 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSessionUser } from '@/server/auth';
+import { db } from '@/server/db';
+import { writeAuditLog } from '@/server/audit';
+import { safeJsonResponse } from '@/lib/json';
+import {
+  computeSarafaSaleItem,
+  computeSaleTaxSummary,
+  computeSaleTenderSplit,
+  SarafaSaleItemInput,
+  GstRegimeMode,
+} from '@/domain/sales/sarafaSaleCalc';
+import {
+  PayMode,
+  Direction,
+  PayRefType,
+  FlowKind,
+  CustomerTag,
+  RelationType,
+  ItemStatus,
+  CreditStatus,
+  Metal,
+  MakingType,
+} from '@prisma/client';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(req: NextRequest) {
+  try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const {
+      customerId,
+      customerName,
+      customerPhone,
+      customerPanAadhaar,
+      invoiceDate,
+      gstMode = 'STANDARD_3PCT',
+      isInterState = false,
+      invoiceDiscountPaise = 0,
+      oldGoldPurchaseCostPaise = 0,
+      items = [],
+      // Split Tenders
+      cashPaise = 0,
+      upiPaise = 0,
+      upiUtr,
+      cardPaise = 0,
+      cardLast4,
+      bankPaise = 0,
+      bankRefNo,
+      oldGoldVoucherIds = [],
+      advanceAdjustedPaise = 0,
+      fundAccountId,
+      // Promissory Udhar terms (if balance remains)
+      promiseDate,
+      gracePeriodDays = 7,
+      chargeInterestIfOverdue = true,
+      interestPolicy = 'INTEREST_FREE_IF_ON_TIME',
+      ratePerMonthPct = 1.5,
+      compoundingMode = 'SIMPLE',
+      guarantorName,
+      guarantorPhone,
+      promissoryNoteSigned = false,
+      notes,
+    } = body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: 'At least one jewelry item is required in the sale cart' },
+        { status: 400 }
+      );
+    }
+
+    // 1. Compute each line item with strict Sarafa mathematical formulas
+    const computedItems = items.map((it: SarafaSaleItemInput, idx: number) => {
+      const grossMg = Math.round(Number(it.grossWeightMg) || 0);
+      if (grossMg <= 0) {
+        throw new Error(`Item ${idx + 1} (${it.name || 'Ornaments'}): Gross weight must be greater than zero`);
+      }
+      return {
+        raw: it,
+        calc: computeSarafaSaleItem({
+          ...it,
+          grossWeightMg: grossMg,
+          tareWeightMg: Math.round(Number(it.tareWeightMg) || 0),
+          stoneWeightMg: Math.round(Number(it.stoneWeightMg) || 0),
+          ratePaisePerGram: BigInt(it.ratePaisePerGram || 0),
+          makingValuePaise: BigInt(it.makingValuePaise || 0),
+          stoneRatePerCaratPaise: it.stoneRatePerCaratPaise ? BigInt(it.stoneRatePerCaratPaise) : undefined,
+          stoneCertificationPaise: it.stoneCertificationPaise ? BigInt(it.stoneCertificationPaise) : undefined,
+          discountPaise: it.discountPaise ? BigInt(it.discountPaise) : undefined,
+          hallmarkingFeePaise: it.hallmarkingFeePaise !== undefined ? BigInt(it.hallmarkingFeePaise) : undefined,
+        }),
+      };
+    });
+
+    // 2. Compute Invoice Tax Summary (Standard 3% vs Margin Scheme Rule 32(5))
+    const taxSummary = computeSaleTaxSummary({
+      items: computedItems.map((c) => c.calc),
+      invoiceDiscountPaise: BigInt(invoiceDiscountPaise || 0),
+      gstMode: gstMode as GstRegimeMode,
+      isInterState: Boolean(isInterState),
+      oldGoldPurchaseCostPaise: BigInt(oldGoldPurchaseCostPaise || 0),
+    });
+
+    // 3. Resolve Old Gold Voucher values if attached
+    let oldGoldTotalPaise = 0n;
+    let oldGoldVouchersList: any[] = [];
+    if (Array.isArray(oldGoldVoucherIds) && oldGoldVoucherIds.length > 0) {
+      oldGoldVouchersList = await db.oldGoldVoucher.findMany({
+        where: { id: { in: oldGoldVoucherIds } },
+      });
+      oldGoldTotalPaise = oldGoldVouchersList.reduce(
+        (sum, v) => sum + (v.totalAgreedPaise || 0n),
+        0n
+      );
+    }
+
+    // 4. Compute Split Tenders
+    const cashInPaise = BigInt(cashPaise || 0);
+    const upiInPaise = BigInt(upiPaise || 0);
+    const cardInPaise = BigInt(cardPaise || 0);
+    const bankInPaise = BigInt(bankPaise || 0);
+    const advanceInPaise = BigInt(advanceAdjustedPaise || 0);
+
+    const tenderSplit = computeSaleTenderSplit({
+      finalInvoiceTotalPaise: taxSummary.finalInvoiceTotalPaise,
+      cashPaise: cashInPaise,
+      upiPaise: upiInPaise,
+      cardPaise: cardInPaise,
+      bankPaise: bankInPaise,
+      oldGoldVoucherTotalPaise: oldGoldTotalPaise,
+      advanceAdjustedPaise: advanceInPaise,
+    });
+
+    // 5. Statutory Section 269ST & Income Tax PAN Compliance
+    // Rule: Cash receipt >= ₹2,00,000 in a single day is barred under 269ST.
+    // Also, bills > ₹2,00,000 mandate customer PAN / Aadhaar documentation.
+    if (tenderSplit.cashLimitExceeded) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Income Tax Rule 269ST Violation: Cash receipt of ₹2,00,000 or more in a single day is prohibited by law. Please split into digital tenders (UPI/Bank/Card).',
+        },
+        { status: 400 }
+      );
+    }
+
+    const isHighValueInvoice = taxSummary.finalInvoiceTotalPaise >= 20000000n; // >= ₹2,00,000
+    let finalPan = customerPanAadhaar?.trim() || null;
+
+    // Resolve or Auto-Create Customer
+    let finalCustomerId = customerId || null;
+    let finalCustomerName = customerName?.trim() || 'Walk-in Customer';
+    let finalCustomerPhone = customerPhone?.replace(/\D/g, '') || null;
+
+    if (finalCustomerId) {
+      const existingCust = await db.customer.findUnique({ where: { id: finalCustomerId } });
+      if (existingCust) {
+        finalCustomerName = existingCust.name;
+        finalCustomerPhone = existingCust.phone || finalCustomerPhone;
+        if (!finalPan && (existingCust as any).panNo) {
+          finalPan = (existingCust as any).panNo;
+        }
+      }
+    } else if (finalCustomerPhone && finalCustomerPhone.length >= 10) {
+      let existingCust = await db.customer.findFirst({ where: { phone: finalCustomerPhone } });
+      if (existingCust) {
+        finalCustomerId = existingCust.id;
+        finalCustomerName = existingCust.name;
+      } else {
+        const createdCust = await db.customer.create({
+          data: {
+            name: finalCustomerName,
+            phone: finalCustomerPhone,
+            relationType: RelationType.FATHER,
+            tag: CustomerTag.STANDARD,
+            createdById: user.id,
+          },
+        });
+        finalCustomerId = createdCust.id;
+      }
+    }
+
+    if (isHighValueInvoice && !finalPan) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Income Tax Compliance: PAN or Aadhaar number is mandatory for jewelry invoices of ₹2,00,000 or above.',
+        },
+        { status: 400 }
+      );
+    }
+
+    // 6. If promissory udhar remaining, ensure a customer is linked and promise date is provided
+    if (tenderSplit.promissoryCreditPaise > 0n) {
+      if (!finalCustomerId) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              'Customer dossier with mobile number is required to extend promissory credit (Udhar/Khata).',
+          },
+          { status: 400 }
+        );
+      }
+      if (!promiseDate) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: 'Repayment promise date (Vaada Tareekh) is required for unpaid credit balance.',
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    const saleDate = invoiceDate ? new Date(invoiceDate) : new Date();
+    const datePrefix = saleDate.toISOString().slice(2, 10).replace(/-/g, '');
+    const invoiceNo = `INV-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const idempotencyKey = `POS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    // 7. Atomic Database Execution
+    const result = await db.$transaction(async (tx) => {
+      // Step A: Create Sale Invoice
+      const sale = await tx.sale.create({
+        data: {
+          invoiceNo,
+          customerId: finalCustomerId,
+          date: saleDate,
+          gstEnabled: gstMode !== 'EXEMPT',
+          subtotalPaise: taxSummary.grossItemsPaise,
+          discountPaise: taxSummary.totalDiscountPaise,
+          taxablePaise: taxSummary.taxableValuePaise,
+          gstPaise: taxSummary.totalGstPaise,
+          roundOffPaise: taxSummary.roundOffPaise,
+          oldGoldAdjPaise: oldGoldTotalPaise,
+          advanceAdjustedPaise: advanceInPaise,
+          promissoryCreditPaise: tenderSplit.promissoryCreditPaise,
+          gstMode,
+          cgstPaise: taxSummary.cgstPaise,
+          sgstPaise: taxSummary.sgstPaise,
+          igstPaise: taxSummary.igstPaise,
+          totalPaise: taxSummary.finalInvoiceTotalPaise,
+          paidPaise: tenderSplit.totalPaidUpfrontPaise,
+          oldGoldVoucherId: oldGoldVouchersList[0]?.id || null,
+          idempotencyKey,
+          createdById: user.id,
+          items: {
+            create: computedItems.map((ci) => ({
+              inventoryItemId: ci.raw.inventoryItemId || null,
+              tagNo: ci.raw.tagNo || null,
+              name: ci.raw.name,
+              metal: ci.raw.metal === 'SILVER' ? Metal.SILVER : Metal.GOLD,
+              purityPpt: ci.raw.purityPpt,
+              grossWeightMg: ci.raw.grossWeightMg,
+              tareWeightMg: ci.calc.netWeightMg < ci.raw.grossWeightMg ? ci.raw.grossWeightMg - ci.calc.netWeightMg : 0,
+              stoneWeightMg: ci.raw.stoneWeightMg || 0,
+              stoneCarats: ci.calc.stoneCaratsComputed ? ci.calc.stoneCaratsComputed : null,
+              stoneValuePaise: ci.calc.stoneValuePaise,
+              netWeightMg: ci.calc.netWeightMg,
+              ratePaisePerGram: ci.raw.ratePaisePerGram,
+              metalValuePaise: ci.calc.metalValuePaise,
+              wastagePercent: ci.raw.wastagePercent || 0,
+              wastageValuePaise: ci.calc.wastageValuePaise,
+              hallmarkingFeePaise: ci.calc.hallmarkingFeePaise,
+              discountPaise: ci.calc.discountPaise,
+              huid: ci.raw.huid || null,
+              hsn: ci.raw.hsn || (ci.raw.metal === 'SILVER' ? '7114' : '7113'),
+              makingType:
+                ci.raw.makingType === 'PERCENT'
+                  ? MakingType.PERCENT
+                  : ci.raw.makingType === 'FLAT'
+                  ? MakingType.FLAT
+                  : MakingType.PER_GRAM,
+              makingValuePaise: ci.raw.makingValuePaise || 0n,
+              makingChargePaise: ci.calc.makingChargePaise,
+              totalPaise: ci.calc.itemSubtotalPaise,
+            })),
+          },
+        },
+        include: {
+          items: true,
+          customer: true,
+        },
+      });
+
+      // Step B: Mark Inventory Items SOLD & Log Custody Movement
+      for (const ci of computedItems) {
+        if (ci.raw.inventoryItemId) {
+          await tx.inventoryItem.update({
+            where: { id: ci.raw.inventoryItemId },
+            data: { status: ItemStatus.SOLD },
+          });
+
+          await tx.custodyMovement.create({
+            data: {
+              girviId: 'INVENTORY_SALE',
+              itemIds: [ci.raw.inventoryItemId],
+              toLocationId: 'CUSTOMER_POS_SALE',
+              businessDate: saleDate,
+              reasonCode: 'SALE_DISPATCH',
+              byUserId: user.id,
+              note: `Sold on Invoice #${invoiceNo} to ${finalCustomerName}`,
+            },
+          });
+        }
+      }
+
+      // Step C: Link Old Gold Vouchers to Sale
+      if (oldGoldVouchersList.length > 0) {
+        for (const ogv of oldGoldVouchersList) {
+          await tx.oldGoldVoucher.update({
+            where: { id: ogv.id },
+            data: {
+              disposition: 'SALE_EXCHANGE',
+              linkedSaleId: sale.id,
+            },
+          });
+        }
+      }
+
+      // Step D: Record Tender Payments in Cashbook
+      const createdPayments: any[] = [];
+      const tendersToRecord = [
+        { amount: cashInPaise, mode: PayMode.CASH, label: 'Cash Tender' },
+        { amount: upiInPaise, mode: PayMode.UPI, label: `UPI Tender ${upiUtr ? `(UTR: ${upiUtr})` : ''}` },
+        { amount: cardInPaise, mode: PayMode.CARD, label: `Card Tender ${cardLast4 ? `(Last4: ${cardLast4})` : ''}` },
+        { amount: bankInPaise, mode: PayMode.BANK, label: `Bank Transfer ${bankRefNo ? `(Ref: ${bankRefNo})` : ''}` },
+      ];
+
+      for (const t of tendersToRecord) {
+        if (t.amount > 0n) {
+          const p = await tx.payment.create({
+            data: {
+              businessDate: saleDate,
+              refType: PayRefType.SALE,
+              refId: sale.id,
+              direction: Direction.IN,
+              flowKind: FlowKind.SALE_RECEIPT,
+              mode: t.mode,
+              amountPaise: t.amount,
+              fundAccountId: fundAccountId || null,
+              createdById: user.id,
+            },
+          });
+          createdPayments.push(p);
+        }
+      }
+
+      // Step E: Promissory Udhar / CustomerCredit Scaffolding
+      let customerCreditRecord = null;
+      if (tenderSplit.promissoryCreditPaise > 0n && finalCustomerId) {
+        const creditNo = `CR-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+        customerCreditRecord = await tx.customerCredit.create({
+          data: {
+            creditNo,
+            saleId: sale.id,
+            customerId: finalCustomerId,
+            principalPaise: tenderSplit.promissoryCreditPaise,
+            agreementDate: saleDate,
+            promiseDate: new Date(promiseDate),
+            gracePeriodDays: Number(gracePeriodDays) || 7,
+            chargeInterestIfOverdue: Boolean(chargeInterestIfOverdue),
+            interestPolicy,
+            ratePerMonthPct,
+            compoundingMode,
+            status: CreditStatus.OPEN,
+            outstandingPrincipalPaise: tenderSplit.promissoryCreditPaise,
+            guarantorName: guarantorName || null,
+            guarantorPhone: guarantorPhone || null,
+            promissoryNoteSigned: Boolean(promissoryNoteSigned),
+            notes: notes || `Udhar balance from Sale #${invoiceNo}`,
+            createdById: user.id,
+          },
+        });
+
+        // Link creditId back on Sale
+        await tx.sale.update({
+          where: { id: sale.id },
+          data: { creditId: customerCreditRecord.id },
+        });
+      }
+
+      return {
+        sale,
+        taxSummary,
+        tenderSplit,
+        payments: createdPayments,
+        customerCredit: customerCreditRecord,
+      };
+    });
+
+    await writeAuditLog({
+      userId: user.id,
+      action: 'POS_SALE_COMPLETED',
+      entity: 'Sale',
+      entityId: result.sale.id,
+      after: {
+        invoiceNo: result.sale.invoiceNo,
+        customerName: finalCustomerName,
+        totalPaise: taxSummary.finalInvoiceTotalPaise.toString(),
+        paidPaise: tenderSplit.totalPaidUpfrontPaise.toString(),
+        promissoryCreditPaise: tenderSplit.promissoryCreditPaise.toString(),
+        itemCount: computedItems.length,
+        gstMode,
+      },
+    });
+
+    return safeJsonResponse({
+      ok: true,
+      data: result,
+    });
+  } catch (error: any) {
+    console.error('POS sale execution error:', error);
+    return NextResponse.json(
+      { ok: false, error: error.message || 'Failed to complete POS sale transaction' },
+      { status: 500 }
+    );
+  }
+}

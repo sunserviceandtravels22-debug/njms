@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { Plus, ShoppingBag, ShieldCheck, Coins, Layers, Clock, X } from 'lucide-react';
+import { Plus, ShoppingBag, ShieldCheck, Coins, Layers, Clock, X, Sparkles, Send } from 'lucide-react';
 
 export function QuickActionMenu() {
   const [isOpen, setIsOpen] = useState(false);
@@ -25,6 +25,20 @@ export function QuickActionMenu() {
       href: '/pos',
       icon: ShoppingBag,
       color: 'text-primary bg-primary/10',
+    },
+    {
+      label: 'Custom Made Order',
+      description: 'Take bespoke order & Karigar job card',
+      href: '/orders/custom',
+      icon: Sparkles,
+      color: 'text-indigo-700 bg-indigo-500/10',
+    },
+    {
+      label: 'Jangad Approval Out',
+      description: 'Ghar Dikhana / approval voucher',
+      href: '/inventory/jangad',
+      icon: Send,
+      color: 'text-cyan-700 bg-cyan-500/10',
     },
     {
       label: 'New Girvi Loan',
