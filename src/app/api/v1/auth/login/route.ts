@@ -37,7 +37,14 @@ export async function POST(request: Request) {
       }
     }
 
-    const sessionToken = await createSession(user.id);
+    const forwardedProto = request.headers.get('x-forwarded-proto');
+    const isHttps = forwardedProto
+      ? forwardedProto.split(',')[0].trim() === 'https'
+      : request.url.startsWith('https://');
+    const userAgent = request.headers.get('user-agent') || 'Web Browser';
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || '127.0.0.1';
+
+    const sessionToken = await createSession(user.id, userAgent.slice(0, 250), ip.slice(0, 45), isHttps);
 
     await writeAuditLog({
       userId: user.id,

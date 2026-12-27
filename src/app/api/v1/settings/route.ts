@@ -18,25 +18,50 @@ export async function GET() {
     settingsMap[s.key] = s.value;
   }
 
-  return NextResponse.json({ settings: settingsMap });
+  return NextResponse.json({ ok: true, data: settingsMap, settings: settingsMap });
 }
 
 export async function PUT(request: Request) {
   const user = await getSessionUser();
   if (!user) {
-    return NextResponse.json({ code: 'UNAUTHORIZED', message: 'Not authenticated' }, { status: 401 });
+    return NextResponse.json({ ok: false, code: 'UNAUTHORIZED', error: 'Not authenticated', message: 'Not authenticated' }, { status: 401 });
   }
 
   try {
     assertCapability(user.role, 'EDIT_RATES_SETTINGS');
   } catch {
-    return NextResponse.json({ code: 'FORBIDDEN', message: 'Only Owner can edit settings' }, { status: 403 });
+    return NextResponse.json({ ok: false, code: 'FORBIDDEN', error: 'Only Owner can edit settings', message: 'Only Owner can edit settings' }, { status: 403 });
   }
 
   try {
-    const { key, value } = await request.json();
+    const body = await request.json();
+
+    // Support batch updates ({ updates: { key: value, ... } })
+    if (body.updates && typeof body.updates === 'object' && !Array.isArray(body.updates)) {
+      const results: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(body.updates)) {
+        const before = await db.setting.findUnique({ where: { key: k } });
+        const updated = await db.setting.upsert({
+          where: { key: k },
+          update: { value: v as any, updatedById: user.id },
+          create: { key: k, value: v as any, updatedById: user.id },
+        });
+        await writeAuditLog({
+          userId: user.id,
+          action: 'UPDATE_SETTING',
+          entity: 'Setting',
+          entityId: k,
+          before: before?.value,
+          after: v,
+        });
+        results[k] = updated.value;
+      }
+      return NextResponse.json({ ok: true, data: results });
+    }
+
+    const { key, value } = body;
     if (!key || value === undefined) {
-      return NextResponse.json({ code: 'VALIDATION_ERROR', message: 'Key and value required' }, { status: 400 });
+      return NextResponse.json({ ok: false, code: 'VALIDATION_ERROR', error: 'Key and value required', message: 'Key and value required' }, { status: 400 });
     }
 
     const before = await db.setting.findUnique({ where: { key } });
@@ -56,8 +81,8 @@ export async function PUT(request: Request) {
       after: value,
     });
 
-    return NextResponse.json({ key: updated.key, value: updated.value });
-  } catch (error) {
-    return NextResponse.json({ code: 'SERVER_ERROR', message: 'Failed to update setting' }, { status: 500 });
+    return NextResponse.json({ ok: true, key: updated.key, value: updated.value });
+  } catch (error: any) {
+    return NextResponse.json({ ok: false, code: 'SERVER_ERROR', error: error.message || 'Failed to update setting', message: 'Failed to update setting' }, { status: 500 });
   }
 }

@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const {
       direction,
       mode = 'CASH',
-      flowKind = 'OPERATIONAL',
+      flowKind,
       amountPaise,
       businessDate,
       categoryId,
@@ -76,6 +76,13 @@ export async function POST(req: NextRequest) {
 
     const refId = `CB-${Date.now()}`;
 
+    const resolvedFlowKind: FlowKind =
+      flowKind && Object.values(FlowKind).includes(flowKind as FlowKind)
+        ? (flowKind as FlowKind)
+        : direction === 'IN'
+        ? FlowKind.OTHER_INCOME
+        : FlowKind.EXPENSE;
+
     // Create payment entry in core payment ledger
     const newPayment = await db.payment.create({
       data: {
@@ -83,7 +90,7 @@ export async function POST(req: NextRequest) {
         refType: PayRefType.CASHBOOK,
         refId: refId,
         direction: direction as Direction,
-        flowKind: (flowKind as FlowKind) || FlowKind.EXPENSE,
+        flowKind: resolvedFlowKind,
         mode: mode as PayMode,
         amountPaise: amount,
         categoryId: categoryId || null,

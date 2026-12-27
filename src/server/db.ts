@@ -38,6 +38,10 @@ export const db =
     datasources: {
       db: { url: dbUrl },
     },
+    transactionOptions: {
+      maxWait: 10000,
+      timeout: 30000,
+    },
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   });
 

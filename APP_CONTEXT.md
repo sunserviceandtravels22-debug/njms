@@ -1,6 +1,6 @@
 # Narayan Jewellers Management System (NJMS) — Full Application Context
 
-> **Last Updated:** 2026-12-27T15:07:30Z  
+> **Last Updated:** 2026-12-27T17:04:46Z  
 > **Purpose of this file:** A complete, codebase-accurate technical and functional overview of the NJMS web application (`njms/`). Share or attach this file when explaining the app to an AI assistant or asking for architectural, bug-fix, UX, or feature suggestions.
 
 ---
@@ -61,7 +61,7 @@ njms/
 ├── next.config.mjs                # Standalone build config (strict TypeScript checks enabled; eslint ignoreDuringBuilds still true)
 └── src/
     ├── env.ts                     # Zod env schema
-    ├── middleware.ts              # Edge cookie gate redirecting unauthenticated users to /login
+    ├── middleware.ts              # Edge cookie gate returning 401 JSON for /api/* and redirecting unauthenticated pages to /login
     ├── messages/                  # en.json, hi.json (English / Hindi dictionaries)
     ├── domain/                    # Pure business logic & Vitest unit tests
     │   ├── accounting/            # openingBalance.ts (trial balance & opening entry validation)
@@ -172,6 +172,13 @@ The **Girvi** module was recently rebuilt around an explicit Sarafa pure-metal a
 6. **M2 Girvi Core, Top-up/Renewal, Claims, Compliance & Bilingual Prints:** Hardened `girvi/route.ts`, `redeem`, `part-payment`, `part-release`, `waive-interest` (Owner PIN), and `liquidate` (GL accounts `1006`/`2008`/`3003`); added compliance hardening (`girviCompliance.ts`, `complianceEngine.ts`); blocked release while ornaments are with a vendor; built `/api/v1/girvi/[id]/tranche`, `/api/v1/girvi/[id]/special-claim`, `/api/v1/girvi/[id]/print-log`, and bilingual `A5` (2-copy) / `80mm` `GirviPrintTemplates.tsx`.
 7. **M3/M15 Vendor Girvi & Waiting Queue:** Renamed UI/terminology to Vendor Girvi across `/repledge`; enforced Indian Contract Act `s.179` check (`vendorLoan <= customerDues`); posted balanced GL entries; built `/api/v1/repledge/waiting-queue` (8-stage board + "One-Trip Vendor Pickup" grouping) and `/api/v1/repledge/verify-return` (seal + scale weight check before unlocking customer waapsi).
 8. **M5 Udhari, M7 Old Gold, M11 Cashbook Reconciliation & M13/M14 Checklist/Templates:** Added Limitation Act 3-year expiry + balance confirmation + Owner-PIN write-off on `/credit`; added Income-tax `s.36(4)` ₹10k cash cap + under-18/ownership checks + melt hold lock on `/old-gold`; added UPI/Card settlement + NI Act `s.138` Cheque Register on `/cashbook` (`/api/v1/cashbook/reconcile`); built `HOM-04` Opening & Closing Checklist (`/daily-close` + `/api/v1/daily-close`) and `SET-04` Print & WhatsApp Templates (`/settings/templates`).
+9. **Auth Cookie, Middleware, Settings Batch & Customer Selector Fixes:**
+   - **Protocol-aware session cookies & expired-session handling:** Updated `createSession()` (`src/server/auth.ts`) and `POST /api/v1/auth/login` to set the cookie `Secure` flag based on incoming HTTPS (`x-forwarded-proto` / `request.url`, overridable with `COOKIE_SECURE=false`) so HTTP/LAN production servers do not drop session cookies; updated `src/middleware.ts` to return `401` JSON on unauthenticated `/api/` requests instead of redirecting to `/login`; updated `src/app/(app)/layout.tsx` to `redirect('/login')` when DB session validation returns `null`.
+   - **Nested form & batch settings fixes:** Converted the inline customer creation panel in `src/components/customers/CustomerOmniSelector.tsx` from a nested `<form>` to a `<div>` with an explicit `type="button"` handler (`handleCreateNewCustomer`) so inline customer enrollment works inside parent Girvi/POS forms; enhanced `GET`/`PUT /api/v1/settings` with `{ ok, data }` envelopes and `{ updates: { ... } }` batch setting upserts with per-key audit logging; synced the Hostinger MariaDB schema via `prisma db push` (adding `Customer.pan` and GL/Compliance/Girvi tables).
+10. **Prisma Transaction Timeout, Cashbook FlowKind & Live HTTP Verification:**
+   - **GL & DB transaction timeouts (`src/server/services/glPosting.ts`, `src/server/db.ts`):** Replaced sequential per-account `upsert` loop in `GlPostingService.ensureChartOfAccounts()` with a single `findMany` + `createMany({ skipDuplicates: true })` batch check cached via `coaReady`, and increased Prisma `transactionOptions` in `src/server/db.ts` to `{ maxWait: 10000, timeout: 30000 }`.
+   - **Cashbook `FlowKind` validation (`src/app/api/v1/cash-txns/route.ts`):** Replaced the invalid `'OPERATIONAL'` default with validated `FlowKind` fallback (`FlowKind.OTHER_INCOME` for `IN` or `FlowKind.EXPENSE` for `OUT`).
+   - **Live DB verification:** Verified live HTTP saves for Customer, Girvi, Cashbook, Inventory, Settings, Old Gold, and POS Sale against the synced Hostinger MariaDB.
 
 ### Known Tech Debt & External Actions Still Required
 - **ESLint during builds:** `eslint.ignoreDuringBuilds: true` is still enabled in `next.config.mjs`.

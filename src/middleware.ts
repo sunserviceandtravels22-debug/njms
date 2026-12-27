@@ -27,6 +27,9 @@ export function middleware(req: NextRequest) {
   // Check for session cookie
   const sessionCookie = req.cookies.get(SESSION_COOKIE);
   if (!sessionCookie?.value) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ ok: false, error: 'Unauthorized: Please log in again' }, { status: 401 });
+    }
     // Redirect to login, preserving the intended destination
     const loginUrl = new URL('/login', req.url);
     loginUrl.searchParams.set('next', pathname);

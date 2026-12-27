@@ -63,29 +63,38 @@ export const STANDARD_SARAFA_ACCOUNTS = [
   { code: '4007', name: 'Cash Shortage / Rounding Diff', type: 'EXPENSE', normalBalance: 'DEBIT' },
 ] as const;
 
+let coaReady = false;
+
 export const GlPostingService = {
   /**
-   * Seed/ensure all standard Sarafa Double-Entry Chart of Accounts exist.
+   * Seed/ensure all standard Sarafa Double-Entry Chart of Accounts exist in a single fast check.
    */
   async ensureChartOfAccounts(tx?: Prisma.TransactionClient) {
+    if (coaReady) return;
     const client = (tx ?? db) as any;
     if (!client.glAccount) return;
 
-    for (const acc of STANDARD_SARAFA_ACCOUNTS) {
+    const existing = await client.glAccount.findMany({
+      select: { code: true },
+    });
+    const existingCodes = new Set<string>(existing.map((a: any) => a.code));
+    const missing = STANDARD_SARAFA_ACCOUNTS.filter((acc) => !existingCodes.has(acc.code));
+
+    if (missing.length > 0) {
       await client.glAccount
-        .upsert({
-          where: { code: acc.code },
-          update: {},
-          create: {
+        .createMany({
+          data: missing.map((acc) => ({
             code: acc.code,
             name: acc.name,
             type: acc.type,
             normalBalance: acc.normalBalance,
             active: true,
-          },
+          })),
+          skipDuplicates: true,
         })
         .catch(() => null);
     }
+    coaReady = true;
   },
 
   /**

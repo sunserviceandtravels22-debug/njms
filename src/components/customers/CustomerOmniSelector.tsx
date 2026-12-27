@@ -107,8 +107,9 @@ export function CustomerOmniSelector({
     setIsNewMode(false);
   };
 
-  const handleCreateNewCustomer = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateNewCustomer = async (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
+    e?.stopPropagation();
     setCreateError(null);
 
     const cleanName = newName.trim();
@@ -257,8 +258,8 @@ export function CustomerOmniSelector({
           </div>
         </div>
       ) : isNewMode ? (
-        /* Inline New Customer Enrollment Form */
-        <form onSubmit={handleCreateNewCustomer} className="p-4 rounded-xl bg-surface-2 border border-border space-y-3">
+        /* Inline New Customer Enrollment Panel (div avoids nested <form> inside parent forms) */
+        <div className="p-4 rounded-xl bg-surface-2 border border-border space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-border">
             <span className="text-xs font-bold text-text flex items-center gap-1.5">
               <UserPlus className="w-4 h-4 text-primary" />
@@ -384,7 +385,8 @@ export function CustomerOmniSelector({
               Cancel
             </button>
             <button
-              type="submit"
+              type="button"
+              onClick={() => handleCreateNewCustomer()}
               disabled={creating}
               className="flex-1 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5"
             >
@@ -398,7 +400,7 @@ export function CustomerOmniSelector({
               )}
             </button>
           </div>
-        </form>
+        </div>
       ) : (
         /* Omnisearch Input Field */
         <div className="relative">
