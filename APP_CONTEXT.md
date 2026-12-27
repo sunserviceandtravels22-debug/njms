@@ -1,6 +1,6 @@
 # Narayan Jewellers Management System (NJMS) — Full Application Context
 
-> **Last Updated:** 2026-12-27T17:04:46Z  
+> **Last Updated:** 2026-12-27T17:07:03Z  
 > **Purpose of this file:** A complete, codebase-accurate technical and functional overview of the NJMS web application (`njms/`). Share or attach this file when explaining the app to an AI assistant or asking for architectural, bug-fix, UX, or feature suggestions.
 
 ---
