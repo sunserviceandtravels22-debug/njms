@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic';
 const bulkSettleSchema = z.object({
   lotIds: z.array(z.string()).min(1),
   settlementRatePaisePerGram: z.union([z.string(), z.number(), z.bigint()]).transform((v) => BigInt(v)),
+  fineMgToFix: z.number().positive().optional(),
+  settlementMode: z.enum(['CASH_BANK', 'LAGDI_BARTER', 'SCRAP_OFFSET']).default('CASH_BANK'),
   reason: z.string().optional(),
   overrideVarianceWarning: z.boolean().default(false),
 });

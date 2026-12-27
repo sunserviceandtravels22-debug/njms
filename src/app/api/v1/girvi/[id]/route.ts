@@ -6,6 +6,8 @@ import { Metal, GirviStatus } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
 import { calculateGirviInterest, compareSimpleVsCompound } from '@/domain/interest/girviInterest';
+import { getLiveDashboardRates } from '@/server/services/dailyRates';
+import { parsePurityToPctAndPpt, calculateGirviItemValuation } from '@/domain/girvi/girviValuation';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,34 +32,74 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     // Fetch payments associated with this loan
     const payments = await db.payment.findMany({
-      where: { refType: 'GIRVI', refId: loan.id },
+      where: { refType: 'GIRVI', refId: { in: [loan.id, loan.loanNo] } },
       orderBy: { createdAt: 'desc' },
     });
 
-    // Fetch repledges associated with this loan
+    // Fetch tranches, notices, interest ledger & repledges associated with this loan
+    const [tranches, notices, interestLedger, printCount] = await Promise.all([
+      db.girviTranche.findMany({ where: { girviId: loan.id }, orderBy: { seqNo: 'asc' } }),
+      db.girviNotice.findMany({ where: { loanId: loan.id }, orderBy: { sentDate: 'asc' } }),
+      db.girviInterestLedger.findMany({ where: { girviId: loan.id }, orderBy: { createdAt: 'desc' } }),
+      db.activityLog.count({
+        where: { entityType: 'GIRVI_LOAN', entityId: loan.id, action: { startsWith: 'PRINT_' } },
+      }),
+    ]);
+
     const repledgeLinks = await db.repledgeLink.findMany({
       where: { girviId: loan.id },
       include: { loan: true },
     });
 
+    const liveRates = await getLiveDashboardRates();
+
     let totalGrossMg = 0;
     let totalNetMg = 0;
     let totalValuationPaise = BigInt(0);
+    let totalLiveValuationRupees = 0;
+    let totalPureGoldGrams = 0;
+    let totalPureSilverGrams = 0;
 
     const itemsFormatted = loan.items.map((i) => {
       totalGrossMg += i.grossWeightMg;
       totalNetMg += i.netWeightMg;
       totalValuationPaise += i.valuationPaise;
 
+      const metalKind = i.metal === 'SILVER' ? 'SILVER' : 'GOLD';
+      const parsedPurity = parsePurityToPctAndPpt(i.purity, metalKind);
+      const ratePerGram = metalKind === 'SILVER' ? liveRates.silver999PerGram : liveRates.gold24PerGram;
+      const liveCalc = calculateGirviItemValuation({
+        metal: metalKind,
+        grossWeightGrams: mgToGrams(i.grossWeightMg),
+        stoneDeductionGrams: mgToGrams(i.stoneWeightMg),
+        purityPct: parsedPurity.purityPct,
+        fineRateRupeesPerGram: ratePerGram,
+      });
+
+      totalLiveValuationRupees += liveCalc.fullMetalValueRupees;
+      if (metalKind === 'SILVER') {
+        totalPureSilverGrams += liveCalc.actualPureMetalGrams;
+      } else {
+        totalPureGoldGrams += liveCalc.actualPureMetalGrams;
+      }
+
       return {
         id: i.id,
         ornamentType: i.ornamentType,
         metal: i.metal,
         purity: i.purity,
+        purityPct: parsedPurity.purityPct,
+        impurityDeductionPct: parsedPurity.minusPct,
+        fineWeightGrams: liveCalc.actualPureMetalGrams,
+        rateRupeesPerGram: ratePerGram,
         grossWeightGrams: mgToGrams(i.grossWeightMg),
         stoneWeightGrams: mgToGrams(i.stoneWeightMg),
         netWeightGrams: mgToGrams(i.netWeightMg),
         valuationRupees: paiseToRupees(i.valuationPaise),
+        liveValuationRupees: liveCalc.fullMetalValueRupees,
+        loanAt25SecurityRupees: liveCalc.loanAt25SecurityRupees,
+        loanAt50SecurityRupees: liveCalc.loanAt50SecurityRupees,
+        isReleased: i.isReleased,
         locationId: i.locationId,
         locationName: i.location?.name || 'Main Vault',
       };
@@ -117,7 +159,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         items: itemsFormatted,
         totalGrossWeightGrams: mgToGrams(totalGrossMg),
         totalNetWeightGrams: mgToGrams(totalNetMg),
+        totalPureGoldGrams: Math.round(totalPureGoldGrams * 1000) / 1000,
+        totalPureSilverGrams: Math.round(totalPureSilverGrams * 1000) / 1000,
         totalValuationRupees: paiseToRupees(totalValuationPaise),
+        totalLiveValuationRupees,
+        loanAt25SecurityRupees: Math.round(totalLiveValuationRupees * 0.75),
+        loanAt50SecurityRupees: Math.round(totalLiveValuationRupees * 0.5),
+        ltvPct:
+          totalLiveValuationRupees > 0
+            ? Math.round((principalRupees / totalLiveValuationRupees) * 1000) / 10
+            : 0,
+        liveRates,
         estimatedInterestRupees,
         totalPayableRupees,
         asOfDate: asOfDateParam,
@@ -130,12 +182,44 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
           differenceRupees: paiseToRupees(comparison.differencePaise),
           savingsPercentage: comparison.savingsPercentage,
         },
-        isRepledged: repledgeLinks.some((rl) => rl.loan.status === 'ACTIVE' && rl.returnedOn === null),
+        isRepledged: repledgeLinks.some(
+          (rl) => rl.returnedOn === null && ['PLANNED', 'ACTIVE', 'PARTIAL'].includes(rl.loan.status)
+        ),
         repledgeInfo: repledgeLinks.map((rl) => ({
+          repledgeLoanId: rl.loan.id,
           repledgeLoanNo: rl.loan.loanNo,
+          vendorId: rl.loan.vendorId,
           status: rl.loan.status,
+          recallStatus: rl.recallStatus,
           isReturned: rl.returnedOn !== null,
         })),
+        tranches: tranches.map((t) => ({
+          id: t.id,
+          seqNo: t.seqNo,
+          kind: t.kind,
+          principalRupees: paiseToRupees(t.principalOpenPaise),
+          ratePerMonthPct: Number(t.ratePerMonthPct),
+          interestType: t.interestType,
+          startDate: t.startDate.toISOString().split('T')[0],
+          dueDate: t.dueDate ? t.dueDate.toISOString().split('T')[0] : null,
+          status: t.status,
+        })),
+        notices: notices.map((n) => ({
+          id: n.id,
+          noticeType: n.noticeType,
+          sentDate: n.sentDate.toISOString().split('T')[0],
+          trackingNo: n.trackingNo,
+          slaBreachDate: n.slaBreachDate ? n.slaBreachDate.toISOString().split('T')[0] : null,
+        })),
+        waivers: interestLedger
+          .filter((w) => w.waivedInterestPaise > 0n)
+          .map((w) => ({
+            id: w.id,
+            waivedRupees: paiseToRupees(w.waivedInterestPaise),
+            reason: w.waivedReason,
+            at: w.createdAt.toISOString(),
+          })),
+        printCount,
         payments: payments.map((p) => ({
           id: p.id,
           direction: p.direction,

@@ -22,6 +22,25 @@ export default function AuditLogPage() {
   const [filterModule, setFilterModule] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(null);
+  const [verifyingChain, setVerifyingChain] = useState(false);
+  const [chainResult, setChainResult] = useState<{ valid: boolean; message: string; brokenAtId?: string | null } | null>(null);
+
+  const handleVerifyChain = async () => {
+    setVerifyingChain(true);
+    try {
+      const res = await fetch('/api/v1/audit/verify', { method: 'POST', credentials: 'include' });
+      const data = await res.json();
+      if (data.ok && data.data) {
+        setChainResult(data.data);
+      } else {
+        setChainResult({ valid: false, message: data.error || 'Chain verification failed' });
+      }
+    } catch (e: any) {
+      setChainResult({ valid: false, message: e.message || 'Network error verifying chain' });
+    } finally {
+      setVerifyingChain(false);
+    }
+  };
 
   const loadLogs = async () => {
     setLoading(true);
@@ -76,13 +95,50 @@ export default function AuditLogPage() {
           </div>
         </div>
 
-        <button
-          onClick={loadLogs}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-2 hover:bg-border text-xs font-bold text-text border border-border transition-all"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh Trace
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleVerifyChain}
+            disabled={verifyingChain}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-700 border border-amber-500/30 transition-all disabled:opacity-50"
+          >
+            <ShieldCheck className={`w-4 h-4 ${verifyingChain ? 'animate-spin' : ''}`} />
+            {verifyingChain ? 'Verifying Chain...' : 'Verify Cryptographic Chain'}
+          </button>
+          <button
+            onClick={loadLogs}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-2 hover:bg-border text-xs font-bold text-text border border-border transition-all"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh Trace
+          </button>
+        </div>
       </div>
+
+      {/* Cryptographic Chain Integrity Banner */}
+      {chainResult && (
+        <div
+          className={`p-4 rounded-2xl border text-xs flex items-center justify-between gap-4 transition-all shadow-xs ${
+            chainResult.valid
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-800'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="text-base">{chainResult.valid ? '🔒' : '🚨'}</span>
+            <div>
+              <p className="font-bold">
+                {chainResult.valid ? 'Cryptographic Audit Integrity: VERIFIED' : 'SECURITY BREACH DETECTED: CHAIN TAMPERED'}
+              </p>
+              <p className="text-[11px] opacity-90">{chainResult.message}</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setChainResult(null)}
+            className="text-[10px] font-bold uppercase underline opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Control Filter & Search Bar */}
       <div className="bg-surface p-4 rounded-2xl border border-border space-y-3">

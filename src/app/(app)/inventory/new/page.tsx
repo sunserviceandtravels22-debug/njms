@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Check, Sparkles, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
+import { JewelleryComboBox } from '@/components/ui/JewelleryComboBox';
 
 export default function InventoryIngestionPage() {
   const [metalType, setMetalType] = useState<'GOLD' | 'SILVER'>('GOLD');
@@ -155,7 +156,7 @@ export default function InventoryIngestionPage() {
       <form onSubmit={handleSubmit} className="bg-surface border border-border p-6 sm:p-8 rounded-2xl shadow-xs space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {/* SKU Code */}
-          <div className="lg:col-span-2 relative">
+          <div className="relative">
             <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">SKU Master Protocol *</label>
             <input
               type="text"
@@ -180,6 +181,18 @@ export default function InventoryIngestionPage() {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Jewellery Category / Ornament */}
+          <div>
+            <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">Jewellery Category / Ornament *</label>
+            <JewelleryComboBox
+              value={category}
+              onChange={setCategory}
+              metal={metalType}
+              placeholder="e.g. Ring, अंगूठी, हार..."
+              className="w-full text-xs"
+            />
           </div>
 
           {/* Asset Tag / Barcode */}

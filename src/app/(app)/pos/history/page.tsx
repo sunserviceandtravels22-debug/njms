@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Printer, ArrowLeft, Trash2, RotateCcw } from 'lucide-react';
+import { Search, Printer, ArrowLeft, Trash2, RotateCcw, FileText, Receipt } from 'lucide-react';
 import Link from 'next/link';
+import { InvoiceViewerModal } from '@/components/sales/InvoiceViewerModal';
 
 interface SaleRecord {
   id: string;
@@ -30,6 +31,7 @@ export default function SalesHistoryPage() {
   const [filterPayment, setFilterPayment] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'revenue' | 'profit'>('date');
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
 
   const loadSales = async () => {
     try {
@@ -102,7 +104,7 @@ export default function SalesHistoryPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-surface border border-border p-6 rounded-2xl shadow-xs">
         <div className="flex items-center gap-3">
-          <Link href="/pos" className="p-2 bg-surface-2 rounded-xl border border-border hover:bg-border text-text transition-colors">
+          <Link href="/sales/pos" className="p-2 bg-surface-2 rounded-xl border border-border hover:bg-border text-text transition-colors">
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
@@ -201,8 +203,17 @@ export default function SalesHistoryPage() {
                   }`}
                 >
                   <td className="px-6 py-4">
-                    <span className="font-extrabold text-primary font-mono block">{sale.invoiceNo}</span>
-                    <span className="text-xs text-text-muted">{new Date(sale.saleDate).toLocaleDateString()}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedInvoiceId(sale.id)}
+                      className="text-left group"
+                    >
+                      <span className="font-extrabold text-primary font-mono block group-hover:underline flex items-center gap-1">
+                        <FileText className="w-3.5 h-3.5" />
+                        {sale.invoiceNo}
+                      </span>
+                      <span className="text-xs text-text-muted">{new Date(sale.saleDate).toLocaleDateString()}</span>
+                    </button>
                   </td>
                   <td className="px-6 py-4">
                     <span className="font-bold text-text block">{sale.item?.sku || 'Item'}</span>
@@ -218,14 +229,25 @@ export default function SalesHistoryPage() {
                     ₹{sale.profit.toLocaleString('en-IN')}
                   </td>
                   <td className="px-6 py-4 text-center">
-                    {sale.saleStatus !== 'CANCELLED' && (
+                    <div className="flex items-center justify-center gap-1.5">
                       <button
-                        onClick={() => handleVoid(sale.id)}
-                        className="px-3 py-1 bg-surface-2 hover:bg-rose-500/10 hover:text-rose-500 text-text-muted rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 mx-auto"
+                        type="button"
+                        onClick={() => setSelectedInvoiceId(sale.id)}
+                        className="px-2.5 py-1 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg text-xs font-bold transition-all flex items-center gap-1"
+                        title="View Official Invoice"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" /> Void
+                        <Receipt className="w-3.5 h-3.5" /> View
                       </button>
-                    )}
+                      {sale.saleStatus !== 'CANCELLED' && (
+                        <button
+                          onClick={() => handleVoid(sale.id)}
+                          className="px-2.5 py-1 bg-surface-2 hover:bg-rose-500/10 hover:text-rose-500 text-text-muted rounded-lg text-xs font-bold transition-all flex items-center gap-1"
+                          title="Void transaction"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Void
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -233,6 +255,14 @@ export default function SalesHistoryPage() {
           </table>
         </div>
       </div>
+
+      {/* World-Class Invoice Viewer Modal */}
+      {selectedInvoiceId && (
+        <InvoiceViewerModal
+          saleId={selectedInvoiceId}
+          onClose={() => setSelectedInvoiceId(null)}
+        />
+      )}
     </div>
   );
 }

@@ -4,6 +4,11 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { Direction, FlowKind, GirviStatus, PayMode, PayRefType } from '@prisma/client';
 import { paiseToRupees, rupeesToPaise } from '@/domain/money';
+import { getLiveDashboardRates } from '@/server/services/dailyRates';
+import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
+import { findActiveVendorHolds, glAccountForPayMode } from '@/server/services/girviCompliance';
+import { GlPostingService } from '@/server/services/glPosting';
+import { writeLog } from '@/server/services/activityLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,6 +65,20 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       );
     }
 
+    // M2/M3 Hard Block: Cannot release items held with an external vendor
+    const vendorHolds = await findActiveVendorHolds(loan.id, itemIds);
+    if (vendorHolds.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'WITH_VENDOR',
+          error: `Selected ornament(s) are currently with Vendor (${vendorHolds.map((h) => h.repledgeLoanNo).join(', ')}). Request return in Vendor Waiting Queue first.`,
+          vendorHolds,
+        },
+        { status: 409 }
+      );
+    }
+
     const remainingItems = unreleasedItems.filter((i) => !itemIds.includes(i.id));
 
     // Financial reconciliation
@@ -69,26 +88,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const newPrincipalPaise =
       loan.principalPaise > principalPaidPaise ? loan.principalPaise - principalPaidPaise : 0n;
 
-    // LTV (Loan-To-Value) Verification on remaining collateral
-    const latestSnapshot = await db.rateSnapshot.findFirst({
-      orderBy: { effectiveAt: 'desc' },
-    });
-    const gold24PaisePerGram = latestSnapshot?.gold24Paise ?? BigInt(750_000);
-    const silverPaisePerGram = latestSnapshot?.silver999Paise ?? BigInt(90_000);
+    // LTV (Loan-To-Value) Verification on remaining collateral using live Dashboard rates
+    const liveRates = await getLiveDashboardRates();
+    const gold24PaisePerGram = rupeesToPaise(liveRates.gold24PerGram);
+    const silverPaisePerGram = rupeesToPaise(liveRates.silver999PerGram);
 
     let remainingCollateralMarketValuePaise = 0n;
     for (const item of remainingItems) {
       const isGold = item.metal === 'GOLD';
       const baseRate = isGold ? gold24PaisePerGram : silverPaisePerGram;
-      const purityMultiplier = item.purity.includes('18K')
-        ? 0.75
-        : item.purity.includes('14K')
-        ? 0.585
-        : item.purity.includes('24K')
-        ? 1.0
-        : 0.916; // default 22K
+      const parsedPurity = parsePurityToPctAndPpt(item.purity, isGold ? 'GOLD' : 'SILVER');
       const itemValuation =
-        (BigInt(item.netWeightMg) * baseRate * BigInt(Math.round(purityMultiplier * 1000))) /
+        (BigInt(item.netWeightMg) * baseRate * BigInt(parsedPurity.purityPpt)) /
         BigInt(1_000_000);
       remainingCollateralMarketValuePaise += itemValuation;
     }
@@ -208,6 +219,57 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           byUserId: user.id,
           note: notes || `Released batch ${newBatchId}`,
         },
+      });
+
+      // 6. Update open tranche & post balanced GL if payment received
+      const totalPaidPaise = principalPaidPaise + interestPaidPaise;
+      if (principalPaidPaise > 0n) {
+        const openTranches = await tx.girviTranche.findMany({
+          where: { girviId: loan.id, status: 'OPEN' },
+          orderBy: { seqNo: 'asc' },
+        });
+        let rem = principalPaidPaise;
+        for (const tr of openTranches) {
+          if (rem <= 0n) break;
+          const ded = rem >= tr.principalOpenPaise ? tr.principalOpenPaise : rem;
+          const nextOpen = tr.principalOpenPaise - ded;
+          await tx.girviTranche.update({
+            where: { id: tr.id },
+            data: {
+              principalOpenPaise: nextOpen,
+              status: nextOpen === 0n ? 'CLOSED' : 'OPEN',
+              closedAt: nextOpen === 0n ? relDate : null,
+            },
+          });
+          rem -= ded;
+        }
+      }
+
+      if (totalPaidPaise > 0n) {
+        const glLines: Array<{ accountCode: string; debitPaise: bigint; creditPaise: bigint }> = [
+          { accountCode: glAccountForPayMode(payModeEnum), debitPaise: totalPaidPaise, creditPaise: 0n },
+        ];
+        if (principalPaidPaise > 0n) glLines.push({ accountCode: '1006', debitPaise: 0n, creditPaise: principalPaidPaise });
+        if (interestPaidPaise > 0n) glLines.push({ accountCode: '3003', debitPaise: 0n, creditPaise: interestPaidPaise });
+
+        await GlPostingService.postJournalEntry(tx, {
+          journalDate: relDate,
+          refType: 'GIRVI_PART_RELEASE',
+          refId: newBatchId,
+          narration: `Part release ${validItemsToRelease.length} item(s) for #${loan.loanNo}`,
+          createdById: user.id,
+          lines: glLines,
+        });
+      }
+
+      await writeLog({
+        module: 'GIRVI',
+        entityType: 'GIRVI_LOAN',
+        entityId: loan.id,
+        action: isLastRelease ? 'GIRVI_FINAL_RELEASE' : 'GIRVI_PART_RELEASE',
+        after: { batchId: newBatchId, releasedCount: validItemsToRelease.length },
+        userId: user.id,
+        tx,
       });
     });
 

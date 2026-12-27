@@ -63,15 +63,21 @@ export default function MemoDetailPage() {
   const [lossRate, setLossRate] = useState('9400');
   const [lossReason, setLossReason] = useState('THEFT');
   const [actionBusy, setActionBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fetchMemo = async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
-      const res = await fetch(`/api/v1/memo-in/${memoId}`);
+      const res = await fetch(`/api/v1/memo-in/${memoId}`, { credentials: 'include' });
       const json = await res.json();
-      if (json.ok) setMemo(json.data);
-    } catch {
-      // ignore
+      if (json.ok) {
+        setMemo(json.data);
+      } else {
+        setErrorMsg(json.error || 'Failed to load memo consignment');
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Network error fetching memo');
     } finally {
       setLoading(false);
     }
@@ -81,12 +87,37 @@ export default function MemoDetailPage() {
     if (memoId) fetchMemo();
   }, [memoId]);
 
+  const handleToggleStatus = async () => {
+    if (!memo) return;
+    const nextStatus = memo.status === 'OPEN' ? 'CLOSED' : 'OPEN';
+    setActionBusy(true);
+    try {
+      const res = await fetch(`/api/v1/memo-in/${memoId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        setMemo(json.data);
+      } else {
+        alert(json.error || 'Failed to update memo status');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Error updating status');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleConvert = async (lineId: string) => {
     setActionBusy(true);
     try {
       const res = await fetch(`/api/v1/memo-in/${memoId}/lines/${lineId}/convert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           retailRatePaisePerGram: Math.round(parseFloat(retailRate) * 100),
           makingPercentBp: parseInt(makingBp, 10),
@@ -115,6 +146,7 @@ export default function MemoDetailPage() {
       const res = await fetch(`/api/v1/memo-in/${memoId}/lines/${lineId}/hold`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           customerId: customerId || undefined,
           expectedDecisionOn: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
@@ -138,6 +170,7 @@ export default function MemoDetailPage() {
       const res = await fetch(`/api/v1/memo-in/${memoId}/lines/${lineId}/return`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ reason: returnReason }),
       });
       const json = await res.json();
@@ -158,6 +191,7 @@ export default function MemoDetailPage() {
       const res = await fetch(`/api/v1/memo-in/${memoId}/lines/${lineId}/loss`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           settlementRatePaisePerGram: Math.round(parseFloat(lossRate) * 100),
           reasonCode: lossReason,
@@ -177,11 +211,39 @@ export default function MemoDetailPage() {
   };
 
   if (loading) {
-    return <div className="text-center py-12 text-text-muted">Loading memo details...</div>;
+    return (
+      <div className="text-center py-16 text-text-muted space-y-2">
+        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+        <p className="text-xs font-bold">Loading memo details...</p>
+      </div>
+    );
   }
 
-  if (!memo) {
-    return <div className="text-center py-12 text-error">Memo not found.</div>;
+  if (errorMsg || !memo) {
+    return (
+      <div className="max-w-md mx-auto text-center py-16 space-y-4">
+        <div className="p-4 rounded-2xl bg-error/10 border border-error/30 text-error space-y-2">
+          <p className="font-bold text-sm">{errorMsg || 'Memo consignment not found'}</p>
+          <p className="text-xs text-text-muted">
+            Check the memo reference number or ensure you have active session permissions.
+          </p>
+        </div>
+        <div className="flex justify-center gap-3">
+          <button
+            onClick={() => router.push('/memo-in')}
+            className="px-4 py-2 rounded-xl border border-border bg-surface text-xs font-bold hover:bg-surface-2"
+          >
+            Back to Consignments
+          </button>
+          <button
+            onClick={fetchMemo}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -197,8 +259,12 @@ export default function MemoDetailPage() {
           </button>
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold">{memo.shopMemoNo}</h1>
-              <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-primary/10 text-primary border border-primary/20">
+              <h1 className="text-xl font-bold font-mono">{memo.shopMemoNo}</h1>
+              <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${
+                memo.status === 'OPEN'
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                  : 'bg-surface-2 text-text-muted border-border'
+              }`}>
                 {memo.status}
               </span>
             </div>
@@ -207,6 +273,21 @@ export default function MemoDetailPage() {
               by: {new Date(memo.returnByDate).toLocaleDateString()}
             </p>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={handleToggleStatus}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              memo.status === 'OPEN'
+                ? 'bg-surface-2 hover:bg-amber-500/10 text-text hover:text-amber-700 border-border hover:border-amber-500/30'
+                : 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 hover:bg-emerald-500/20'
+            }`}
+          >
+            {memo.status === 'OPEN' ? 'Mark as Closed' : 'Reopen Consignment'}
+          </button>
         </div>
       </div>
 

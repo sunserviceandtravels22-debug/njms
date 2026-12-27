@@ -11,7 +11,12 @@
 
 export type InterestMode = 'SIMPLE' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY';
 
-export type PartialMonthRule = 'PRORATA_DAYS' | 'ROUND_UP_MONTH' | 'GRACE_5_DAYS_SLAB';
+export type PartialMonthRule =
+  | 'PRORATA_DAYS'
+  | 'ROUND_UP_MONTH'
+  | 'FULL_MONTH'
+  | 'HALF_AFTER_15'
+  | 'GRACE_5_DAYS_SLAB';
 
 export interface DurationBreakdown {
   totalDays: number;
@@ -122,7 +127,10 @@ export function applyPartialMonthRule(
     case 'PRORATA_DAYS':
       return fullMonths30 + remainingDays / 30;
     case 'ROUND_UP_MONTH':
+    case 'FULL_MONTH':
       return fullMonths30 + 1;
+    case 'HALF_AFTER_15':
+      return fullMonths30 + (remainingDays <= 15 ? 0.5 : 1);
     case 'GRACE_5_DAYS_SLAB':
       return remainingDays <= 5 ? fullMonths30 : fullMonths30 + 1;
     default:

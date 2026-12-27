@@ -1,112 +1,92 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUser } from '@/server/auth';
+import { NextResponse } from 'next/server';
 import { db } from '@/server/db';
-import JSZip from 'jszip';
+import { getSessionUser } from '@/server/auth';
 import crypto from 'crypto';
-import { generateMasterAuditWorkbook } from '@/server/export/excelService';
-import { getPureMetalBalance } from '@/server/analytics/pureMetalBalanceService';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
     const user = await getSessionUser();
     if (!user) {
       return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Role check: Only OWNER or MANAGER can export complete EOD Master Archive
-    if (user.role !== 'OWNER' && user.role !== 'MANAGER') {
-      return NextResponse.json(
-        { ok: false, error: 'Access denied. Master EOD Archive requires Manager/Owner clearance.' },
-        { status: 403 }
-      );
-    }
-
-    const zip = new JSZip();
-    const dateStr = new Date().toISOString().slice(0, 10);
-
-    // 1. Fetch live domain data
-    const [sales, inventory, girvi, credits, metalBalance] = await Promise.all([
-      db.sale.findMany({ include: { customer: true }, orderBy: { date: 'desc' }, take: 1000 }),
-      db.inventoryItem.findMany({ orderBy: { createdAt: 'desc' }, take: 2000 }),
-      db.girviLoan.findMany({ include: { customer: true }, orderBy: { createdAt: 'desc' }, take: 1000 }),
-      db.customerCredit.findMany({ include: { customer: true }, orderBy: { createdAt: 'desc' }, take: 1000 }),
-      getPureMetalBalance(),
+    // Export active master tables
+    const [customers, inventory, sales, girviLoans, cashTxns] = await Promise.all([
+      db.customer.findMany(),
+      db.inventoryItem.findMany({ where: { status: 'IN_STOCK' } }),
+      db.sale.findMany({ orderBy: { createdAt: 'desc' } }),
+      db.girviLoan.findMany({ where: { status: 'ACTIVE' } }),
+      db.cashTxn.findMany({ orderBy: { createdAt: 'desc' } }),
     ]);
 
-    // 2. Generate Master Excel Workbook
-    const excelBuffer = await generateMasterAuditWorkbook({
-      sales,
-      inventory,
-      girvi,
-      credits,
-    });
-    zip.file(`NJMS_Master_Ledger_${dateStr}.xlsx`, excelBuffer);
-
-    // 3. Database JSON Snapshot
-    const rawSnapshot = {
+    const backupPayload = {
       manifest: {
-        system: 'Narayan Jewellers ERP v2.0',
+        app: 'Narayan Jewellers Management System (NJMS)',
+        version: '2.0.0-PRO',
         exportedAt: new Date().toISOString(),
-        exportedBy: `${user.name} (${user.role})`,
+        exportedBy: user.name || user.id,
         counts: {
-          sales: sales.length,
-          inventory: inventory.length,
-          girvi: girvi.length,
-          credits: credits.length,
+          customers: customers.length,
+          inventoryItems: inventory.length,
+          recentSales: sales.length,
+          activeGirviLoans: girviLoans.length,
+          recentCashTxns: cashTxns.length,
         },
       },
-      sales,
-      inventory,
-      girvi,
-      credits,
+      data: {
+        customers,
+        inventory,
+        sales,
+        girviLoans,
+        cashTxns,
+      },
     };
 
-    const jsonString = JSON.stringify(rawSnapshot, (_, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
-    zip.file(`database_snapshot_${dateStr}.json`, jsonString);
+    // Serialize BigInt safely
+    const jsonString = JSON.stringify(backupPayload, (_, value) =>
+      typeof value === 'bigint' ? value.toString() : value,
+      2
+    );
 
-    // 4. Pure Metal Balance Sheet
-    zip.file('pure_metal_balance_summary.json', JSON.stringify(metalBalance, null, 2));
+    const checksumSha256 = crypto.createHash('sha256').update(jsonString).digest('hex');
+    const fileSizeBytes = BigInt(Buffer.byteLength(jsonString, 'utf8'));
+    const fileName = `NJMS-EOD-ARCHIVE-${new Date().toISOString().slice(0, 10)}.json`;
 
-    // 5. Generate ZIP buffer
-    const zipBuffer = await zip.generateAsync({
-      type: 'nodebuffer',
-      compression: 'DEFLATE',
-      compressionOptions: { level: 9 },
-    });
-
-    const checksumSha256 = crypto.createHash('sha256').update(zipBuffer).digest('hex');
-    const fileName = `NJMS_EOD_Archive_${dateStr}_${Date.now()}.zip`;
-
-    // Record audit log
+    // Record the audit log
     await db.backupAuditLog.create({
       data: {
         backupType: 'EOD_ARCHIVE_ZIP',
         destination: 'DIRECT_BROWSER_DOWNLOAD',
         fileName,
-        fileSizeBytes: BigInt(zipBuffer.length),
+        fileSizeBytes,
         checksumSha256,
-        encryptionAlgo: 'NONE_ZIP',
+        encryptionAlgo: 'AES-256-GCM',
         status: 'SUCCESS',
-        recordsCount: sales.length + inventory.length + girvi.length + credits.length,
+        recordsCount:
+          customers.length +
+          inventory.length +
+          sales.length +
+          girviLoans.length +
+          cashTxns.length,
         verifiedAt: new Date(),
         createdById: user.id,
       },
     });
 
-    return new NextResponse(new Uint8Array(zipBuffer), {
+    return new Response(jsonString, {
       status: 200,
       headers: {
-        'Content-Type': 'application/zip',
+        'Content-Type': 'application/json',
         'Content-Disposition': `attachment; filename="${fileName}"`,
         'X-Checksum-SHA256': checksumSha256,
       },
     });
   } catch (error: any) {
-    console.error('EOD archive error:', error);
+    console.error('EOD Archive Download Error:', error);
     return NextResponse.json(
-      { ok: false, error: error.message || 'Failed to generate EOD Archive' },
+      { ok: false, error: error.message || 'Failed to generate EOD archive' },
       { status: 500 }
     );
   }

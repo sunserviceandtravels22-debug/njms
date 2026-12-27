@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
+import { findActiveVendorHolds } from '@/server/services/girviCompliance';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,20 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const body = await req.json().catch(() => ({}));
     const { action = 'DELIVER_TO_CUSTOMER', collectorName, collectorRelation, notes } = body;
+
+    // Hard Block: Never hand over ornaments if still held by external vendor
+    const vendorHolds = await findActiveVendorHolds(loan.id);
+    if (vendorHolds.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'WITH_VENDOR',
+          error: `Blocked: Ornaments are still with Vendor (${vendorHolds.map((h) => h.repledgeLoanNo).join(', ')}). Receive & verify item return first.`,
+          vendorHolds,
+        },
+        { status: 409 }
+      );
+    }
 
     // Supported Handover Transitions:
     // 1. 'BRING_TO_COUNTER': PAID_AWAITING_RELEASE -> READY_TO_HAND_OVER (vault retrieved, waiting for customer)

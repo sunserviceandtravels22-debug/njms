@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   CheckCircle2,
 } from 'lucide-react';
+import { JewelleryComboBox } from '@/components/ui/JewelleryComboBox';
 
 interface LineItemForm {
   category: string;
@@ -221,11 +222,12 @@ export default function ReceiveMemoInPage() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
                   <label className="block font-medium mb-1">Category</label>
-                  <input
-                    type="text"
+                  <JewelleryComboBox
                     value={l.category}
-                    onChange={(e) => updateLine(idx, { category: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border border-border bg-surface text-text"
+                    onChange={(val) => updateLine(idx, { category: val })}
+                    metal={l.metal}
+                    placeholder="e.g. Bangle, हार, Payal..."
+                    className="w-full text-xs"
                   />
                 </div>
 

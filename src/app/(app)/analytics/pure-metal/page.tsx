@@ -33,17 +33,23 @@ interface MetalLocation {
 
 interface MetalReport {
   asOfDate: string;
+  appliedGoldRateRupees: number;
+  appliedSilverRateRupees: number;
+  isLiveBenchmarkRate: boolean;
   totalPureGoldGrams: number;
   totalPureSilverGrams: number;
   estimatedGoldValueRupees: number;
   estimatedSilverValueRupees: number;
   totalAssetValueRupees: number;
+  netOpenPositionGoldGrams: number;
+  netOpenPositionValueRupees: number;
   locations: {
     vaultStock: MetalLocation;
     onApprovalJangad: MetalLocation;
     girviCollateral: MetalLocation;
     scrapRefineryLocker: MetalLocation;
     withKarigarsWorkshop: MetalLocation;
+    memoInWholesaler?: MetalLocation;
   };
 }
 
@@ -59,15 +65,20 @@ export default function PureMetalAnalyticsPage() {
   const [backupRunning, setBackupRunning] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ text: string; error?: boolean } | null>(null);
 
-  const fetchReport = async () => {
+  const fetchReport = async (overrideRates?: boolean) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/analytics/pure-metal-balance?goldRate=${goldRate}&silverRate=${silverRate}`, {
-        credentials: 'include',
-      });
+      const url = overrideRates
+        ? `/api/v1/analytics/pure-metal-balance?goldRate=${goldRate}&silverRate=${silverRate}`
+        : `/api/v1/analytics/pure-metal-balance`;
+      const res = await fetch(url, { credentials: 'include' });
       const data = await res.json();
-      if (data.ok) {
+      if (data.ok && data.report) {
         setReport(data.report);
+        if (!overrideRates) {
+          if (data.report.appliedGoldRateRupees) setGoldRate(data.report.appliedGoldRateRupees);
+          if (data.report.appliedSilverRateRupees) setSilverRate(data.report.appliedSilverRateRupees);
+        }
       }
     } catch (err) {
       console.error('Failed to load pure metal report', err);
@@ -205,21 +216,28 @@ export default function PureMetalAnalyticsPage() {
           </div>
         </div>
 
-        <button
-          onClick={fetchReport}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold rounded-lg border border-amber-500/30 hover:bg-amber-500/20"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Recalculate Valuations</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {report?.isLiveBenchmarkRate && (
+            <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold text-xs rounded-lg border border-emerald-500/30 flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5" /> Live Benchmark Rates
+            </span>
+          )}
+          <button
+            onClick={() => fetchReport(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold rounded-lg border border-amber-500/30 hover:bg-amber-500/20"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Recalculate Valuations</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Matrix */}
       {report && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
           <div className="bg-surface p-5 rounded-2xl border border-amber-500/30 shadow-xs">
             <div className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-              Grand Total Pure Gold (Fine)
+              Total Pure Gold (Fine)
             </div>
             <div className="text-3xl font-black text-text mt-1">{report.totalPureGoldGrams.toFixed(3)}g</div>
             <div className="text-xs text-emerald-600 dark:text-emerald-400 font-bold mt-1">
@@ -228,27 +246,40 @@ export default function PureMetalAnalyticsPage() {
           </div>
 
           <div className="bg-surface p-5 rounded-2xl border border-border shadow-xs">
-            <div className="text-xs font-bold text-text-muted uppercase tracking-wider">Grand Total Pure Silver</div>
+            <div className="text-xs font-bold text-text-muted uppercase tracking-wider">Total Pure Silver</div>
             <div className="text-3xl font-black text-text mt-1">{report.totalPureSilverGrams.toFixed(3)}g</div>
             <div className="text-xs text-text-muted font-bold mt-1">
               ≈ ₹{report.estimatedSilverValueRupees.toLocaleString('en-IN')} (@ ₹{silverRate}/g)
             </div>
           </div>
 
+          <div className="bg-surface p-5 rounded-2xl border border-indigo-500/30 shadow-xs">
+            <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center justify-between">
+              <span>Net Open Position (NOP)</span>
+              <TrendingUp className="w-4 h-4 text-indigo-500" />
+            </div>
+            <div className="text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
+              {report.netOpenPositionGoldGrams.toFixed(3)}g
+            </div>
+            <div className="text-xs text-text-muted font-bold mt-1">
+              ≈ ₹{report.netOpenPositionValueRupees.toLocaleString('en-IN')} (Price Risk Exposure)
+            </div>
+          </div>
+
           <div className="bg-surface p-5 rounded-2xl border border-emerald-500/30 shadow-xs">
             <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-              Total Pure Metal Valuation
+              Total Pure Valuation
             </div>
             <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
               ₹{report.totalAssetValueRupees.toLocaleString('en-IN')}
             </div>
-            <div className="text-xs text-text-muted mt-1">Combined physical liquid metal backing</div>
+            <div className="text-xs text-text-muted mt-1">Liquid metal backing across 6 nodes</div>
           </div>
 
           {/* Backup Health Card */}
           <div className="bg-surface p-5 rounded-2xl border border-border shadow-xs">
             <div className="text-xs font-bold text-text-muted uppercase tracking-wider flex items-center justify-between">
-              <span>Zero-Data-Loss Status</span>
+              <span>Backup Health Status</span>
               {backupHealth?.isHealthy ? (
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
               ) : (

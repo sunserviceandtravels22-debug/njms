@@ -423,6 +423,8 @@ model ActivityLog {
   @@index([userId, at])
   @@index([correlationId])
   @@index([module, at])
+  @@index([hash])
+  @@index([module, at, hash])
 }
 
 // ── Alert System (D12-ALT-01) — Sprint 3 ──
@@ -522,6 +524,7 @@ model Customer {
   createdById         String
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
+  pan                 String?      @db.VarChar(20)
   sales               Sale[]
   girviLoans          GirviLoan[]
   oldGoldVouchers     OldGoldVoucher[]
@@ -529,6 +532,9 @@ model Customer {
   jangadVouchers      JangadVoucher[]
   contactLogs         CustomerContactLog[]
   customOrders        CustomOrder[]
+  metalCredits        CustomerMetalCredit[]
+  consents            ConsentRecord[]
+  commLogs            CommunicationLog[]
 
   @@index([phone])
   @@index([name])
@@ -1772,3 +1778,624 @@ model MetalIssueLedger {
 
   @@index([jobCardId])
 }
+
+// ───────── Sprint 1: Five-Ledger Core & Taxonomy Models ─────────
+
+model MetalLedgerEntry {
+  id              String    @id @default(cuid())
+  shopId          String    @default("main")
+  businessDate    DateTime  @db.Date
+  metal           Metal
+  purityPpt       Int
+  ownershipClass  String    @db.VarChar(20) // OWNED | HELD_FOR_OTHERS | BORROWED
+  locationId      String?   @db.VarChar(60)
+  direction       Direction
+  fineWeightMg    Int
+  grossWeightMg   Int
+  refType         String    @db.VarChar(30) // SALE | GIRVI | REPLEDGE | OLD_GOLD | PURCHASE | MEMO_IN | ADJUSTMENT | KARIGAR
+  refId           String    @db.VarChar(40)
+  rateSnapshotId  String?   @db.VarChar(40)
+  byUserId        String    @db.VarChar(40)
+  reversedOfId    String?   @db.VarChar(40)
+  createdAt       DateTime  @default(now())
+
+  @@index([shopId, businessDate, metal])
+  @@index([refType, refId])
+}
+
+model MetalCloseSession {
+  id               String           @id @default(cuid())
+  shopId           String           @default("main")
+  businessDate     DateTime         @db.Date @unique
+  status           String           @default("OPEN") @db.VarChar(20) // OPEN | BALANCED | APPROVED_VARIANCE
+  openedByUserId   String           @db.VarChar(40)
+  closedByUserId   String?          @db.VarChar(40)
+  approvedByUserId String?          @db.VarChar(40)
+  note             String?          @db.VarChar(255)
+  lines            MetalCloseLine[]
+  createdAt        DateTime         @default(now())
+}
+
+model MetalCloseLine {
+  id                   String            @id @default(cuid())
+  sessionId            String            @db.VarChar(40)
+  metal                Metal
+  purityPpt            Int
+  locationId           String?           @db.VarChar(60)
+  bookFineWeightMg     Int
+  physicalFineWeightMg Int?
+  varianceMg           Int?
+  varianceApproved     Boolean           @default(false)
+  approvedByUserId     String?           @db.VarChar(40)
+  session              MetalCloseSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+model OutboxEvent {
+  id          BigInt    @id @default(autoincrement())
+  eventType   String    @db.VarChar(60) // SALE_COMPLETED | GIRVI_OPENED | METAL_MOVED | etc.
+  entityType  String    @db.VarChar(60)
+  entityId    String    @db.VarChar(40)
+  payload     Json
+  status      String    @default("PENDING") @db.VarChar(10) // PENDING | DELIVERED | FAILED
+  createdAt   DateTime  @default(now())
+  deliveredAt DateTime?
+  failCount   Int       @default(0)
+
+  @@index([status, createdAt])
+}
+
+model JewelleryTaxonomy {
+  id                 String   @id @default(cuid())
+  metal              Metal    // GOLD | SILVER
+  name               String   @db.VarChar(100) // e.g. "Mangalsutra / मंगलसूत्र"
+  nameHi             String?  @db.VarChar(100)
+  defaultPurityPpt   Int?     @default(916)
+  hsnCode            String   @default("7113") @db.VarChar(10)
+  standardWastagePct Float?   @default(0.0)
+  usageCount         Int      @default(1)
+  isCustom           Boolean  @default(false)
+  shopId             String   @default("main")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([shopId, metal, name])
+  @@index([metal, usageCount(sort: Desc)])
+}
+
+// ─── Sprint 2: Maker-Checker / ApprovalRequest (M21) ─────────────────────────
+
+/// Tracks supervisor/owner approval requests for high-risk actions.
+model ApprovalRequest {
+  id                  String   @id @default(cuid())
+  requestedByUserId   String
+  approvedByUserId    String?
+  rejectedByUserId    String?
+  /// WRITE_OFF | LTV_EXCEPTION | LARGE_PAYOUT | KARIGAR_LOSS_OVERRIDE | RATE_OVERRIDE | VOID_SALE
+  action              String   @db.VarChar(60)
+  entityType          String   @db.VarChar(60)
+  entityId            String   @db.VarChar(40)
+  payload             Json
+  reason              String   @db.VarChar(255)
+  /// PENDING | APPROVED | REJECTED
+  status              String   @default("PENDING") @db.VarChar(10)
+  requiresDualControl Boolean  @default(false)
+  secondApproverId    String?
+  createdAt           DateTime @default(now())
+  resolvedAt          DateTime?
+
+  @@index([status, action])
+  @@index([entityType, entityId])
+}
+
+// ─── Sprint 3: Exception Console (M24) ───────────────────────────────────────
+
+/// Every open-ended lifecycle risk gets an ExceptionRecord with an SLA clock.
+model ExceptionRecord {
+  id                          String   @id @default(cuid())
+  shopId                      String   @default("main")
+  /// REFINERY_OVERDUE | JANGAD_DEFAULT | KARIGAR_OVERDUE | REPLEDGE_RECALL_BREACH | ORDER_CANCEL_UNSETTLED | UNCLAIMED_TICKET
+  exceptionType               String   @db.VarChar(60)
+  /// P0 (blocks day-close) | P1 (alert only)
+  severity                    String   @default("P1") @db.VarChar(4)
+  entityType                  String   @db.VarChar(60)
+  entityId                    String   @db.VarChar(40)
+  ownedByUserId               String?
+  nextAction                  String?  @db.VarChar(255)
+  slaDeadline                 DateTime
+  extensionDeadline           DateTime?
+  extensionReason             String?  @db.VarChar(255)
+  extensionApprovedByUserId   String?
+  /// OPEN | EXTENDED | CLOSED
+  status                      String   @default("OPEN") @db.VarChar(10)
+  closedAt                    DateTime?
+  closedEntityTerminalState   String?  @db.VarChar(40)
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  @@index([status, slaDeadline])
+  @@index([entityType, entityId])
+  @@index([shopId, severity, status])
+}
+
+// ─── Sprint 5: Compliance Engine (M18) ────────────────────────────────────────
+
+/// Live compliance rules — configurable thresholds for PAN, cash limits, PMLA.
+model ComplianceRule {
+  id                  String             @id @default(cuid())
+  /// PAN_THRESHOLD | CASH_LIMIT | PMLA_FLAG | FORM60_REQUIRED
+  code                String             @unique @db.VarChar(40)
+  /// TRANSACTION | CUMULATIVE | LINKED
+  triggerType         String             @db.VarChar(30)
+  thresholdPaise      BigInt?
+  thresholdWeightMg   Int?
+  /// CASH | UPI | ALL
+  payModeFilter       String?            @db.VarChar(10)
+  /// COLLECT_PAN | COLLECT_FORM60 | BLOCK_CASH | FLAG
+  action              String             @db.VarChar(30)
+  effectiveFrom       DateTime           @db.Date
+  effectiveTo         DateTime?          @db.Date
+  note                String?            @db.VarChar(255)
+  active              Boolean            @default(true)
+  logs                ComplianceCheckLog[]
+
+  @@index([active, effectiveFrom])
+}
+
+/// Audit trail for every compliance check performed at the POS or cash payout.
+model ComplianceCheckLog {
+  id              String         @id @default(cuid())
+  ruleId          String
+  rule            ComplianceRule @relation(fields: [ruleId], references: [id])
+  entityType      String         @db.VarChar(30)
+  entityId        String         @db.VarChar(40)
+  customerId      String?
+  amountPaise     BigInt?
+  /// PASS | COLLECT | BLOCK
+  result          String         @db.VarChar(10)
+  panCollected    String?        @db.VarChar(20)
+  form60Ref       String?        @db.VarChar(40)
+  checkedAt       DateTime       @default(now())
+  checkedByUserId String
+
+  @@index([customerId, checkedAt])
+  @@index([entityType, entityId])
+}
+
+/// Transactions flagged for regulatory reporting (CTR/STR to FIU-IND).
+model ReportableTxn {
+  id             String   @id @default(cuid())
+  customerId     String?
+  entityType     String   @db.VarChar(30)
+  entityId       String   @db.VarChar(40)
+  /// CTR | STR | HIGH_VALUE
+  reportType     String   @db.VarChar(20)
+  amountPaise    BigInt
+  reportedToFIU  Boolean  @default(false)
+  reportedAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([reportedToFIU, reportType])
+  @@index([customerId])
+}
+
+// ─── Sprint 6: HUID / Hallmarking Pipeline (M17) ─────────────────────────────
+
+/// A batch of items sent to a BIS hallmarking centre.
+model HallmarkBatch {
+  id             String             @id @default(cuid())
+  /// HMK-2026-0001 (gapless, per-shop)
+  batchNo        String             @unique @db.VarChar(24)
+  dispatchDate   DateTime           @db.Date
+  receivedDate   DateTime?          @db.Date
+  centreId       String             @db.VarChar(60)
+  /// PENDING | DISPATCHED | RECEIVED | CLOSED
+  status         String             @default("PENDING") @db.VarChar(20)
+  challanFileId  String?
+  createdById    String
+  createdAt      DateTime           @default(now())
+  items          HallmarkBatchItem[]
+
+  @@index([status, dispatchDate])
+}
+
+/// Each item in a hallmarking batch, with its HUID once returned.
+model HallmarkBatchItem {
+  id                   String        @id @default(cuid())
+  batchId              String
+  inventoryItemId      String
+  declaredPurityPpt    Int
+  preHallmarkWeightMg  Int
+  postHallmarkWeightMg Int?
+  lossWeightMg         Int?
+  huid                 String?       @db.VarChar(30)
+  /// SENT | HUID_MAPPED | REJECTED_REMELTED | REJECTED_DOWNGRADED
+  status               String        @default("SENT") @db.VarChar(30)
+  rejectReason         String?       @db.VarChar(120)
+  batch                HallmarkBatch @relation(fields: [batchId], references: [id])
+
+  @@index([batchId])
+  @@index([inventoryItemId])
+  @@index([huid])
+}
+
+// ─── Sprint 9: GL / Accounting Layer (M20) ───────────────────────────────────
+
+/// Chart of accounts.
+model GlAccount {
+  id            String    @id @default(cuid())
+  /// e.g. 1001-CASH | 3001-SALES | 4001-PURCHASES
+  code          String    @unique @db.VarChar(20)
+  name          String    @db.VarChar(80)
+  /// ASSET | LIABILITY | INCOME | EXPENSE | EQUITY
+  type          String    @db.VarChar(20)
+  /// DEBIT | CREDIT
+  normalBalance String    @db.VarChar(6)
+  active        Boolean   @default(true)
+  lines         GlLine[]
+
+  @@index([type, active])
+}
+
+/// Double-entry journal header — one per business event.
+model GlJournal {
+  id          String   @id @default(cuid())
+  /// JNL-2026-0001
+  journalNo   String   @unique @db.VarChar(24)
+  journalDate DateTime @db.Date
+  refType     String   @db.VarChar(30)
+  refId       String   @db.VarChar(40)
+  narration   String   @db.VarChar(255)
+  /// POSTED | REVERSED
+  status      String   @default("POSTED") @db.VarChar(10)
+  createdById String
+  createdAt   DateTime @default(now())
+  lines       GlLine[]
+
+  @@index([refType, refId])
+  @@index([journalDate])
+}
+
+/// One debit or credit leg of a GL journal.
+model GlLine {
+  id          String    @id @default(cuid())
+  journalId   String
+  accountId   String
+  debitPaise  BigInt    @default(0)
+  creditPaise BigInt    @default(0)
+  journal     GlJournal @relation(fields: [journalId], references: [id])
+  account     GlAccount @relation(fields: [accountId], references: [id])
+
+  @@index([journalId])
+  @@index([accountId])
+}
+
+// ─── Sprint 7: Rate & Hedge Desk / Net Open Position (M19) ────────────────────
+
+/// Net open metal position snapshot (end of day or hourly).
+model PositionSnapshot {
+  id                           String   @id @default(cuid())
+  metal                        String   @db.VarChar(10)
+  physicalStockFineMg          BigInt
+  unfixedMemoInFineMg          BigInt   @default(0)
+  unfixedCustomerAdvanceFineMg BigInt   @default(0)
+  netOpenPositionFineMg        BigInt
+  spotRatePaisePerGram         BigInt
+  unrealizedGainLossPaise      BigInt   @default(0)
+  snapshotAt                   DateTime @default(now())
+
+  @@index([metal, snapshotAt])
+}
+
+// ─── Sprint 8: Vendor & Bullion Accounts / GRN (M16) ──────────────────────────
+
+/// Vendor bullion metal ledger (pure gold/silver payable or receivable in grams).
+model VendorMetalAccount {
+  id             String   @id @default(cuid())
+  vendorId       String
+  metal          String   @db.VarChar(10)
+  balanceFineMg  BigInt   @default(0)
+  lastMovementAt DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([vendorId, metal])
+  @@index([vendorId])
+}
+
+/// Goods Receipt Note for wholesale metal & finished jewellery.
+model GoodsReceipt {
+  id            String    @id @default(cuid())
+  grnNo         String    @unique @db.VarChar(30)
+  vendorId      String
+  purchaseLotId String?
+  receivedDate  DateTime  @db.Date
+  grossWeightMg Int
+  netWeightMg   Int
+  fineWeightMg  Int
+  status        String    @default("ACCEPTED") @db.VarChar(20)
+  verifiedById  String
+  createdAt     DateTime  @default(now())
+
+  @@index([vendorId, receivedDate])
+}
+
+/// Debit Note for purity under-touch or shortage returns.
+model DebitNote {
+  id               String   @id @default(cuid())
+  noteNo           String   @unique @db.VarChar(30)
+  vendorId         String
+  refType          String   @db.VarChar(30)
+  refId            String   @db.VarChar(40)
+  metal            String   @db.VarChar(10)
+  fineWeightMg     Int
+  ratePaisePerGram BigInt
+  totalPaise       BigInt
+  reason           String   @db.VarChar(255)
+  status           String   @default("ISSUED") @db.VarChar(20)
+  createdById      String
+  createdAt        DateTime @default(now())
+
+  @@index([vendorId, createdAt])
+}
+
+// ─── Sprint 10: Refinery Lot & Settlement (Gap 1) ───────────────────────────
+
+model RefineryLot {
+  id               String   @id @default(cuid())
+  lotNo            String   @unique @db.VarChar(30)
+  refineryVendorId String
+  dispatchDate     DateTime @db.Date
+  goldGrossMg      Int
+  expectedFineMg   Int
+  silverGrossMg    Int      @default(0)
+  status           String   @default("DISPATCHED") @db.VarChar(20)
+  settledAt        DateTime?
+  createdById      String
+  createdAt        DateTime @default(now())
+  settlement       RefinerySettlement?
+
+  @@index([status, dispatchDate])
+  @@index([refineryVendorId])
+}
+
+model RefinerySettlement {
+  id                  String      @id @default(cuid())
+  lotId               String      @unique
+  lot                 RefineryLot @relation(fields: [lotId], references: [id])
+  actualFineMg        Int
+  refiningChargePaise BigInt
+  recoveryVarianceMg  Int
+  settlementMode      String      @db.VarChar(20)
+  settledById         String
+  createdAt           DateTime    @default(now())
+}
+
+// ─── Sprint 11: Custom Order Cancellation & Terms (Gap 2) ───────────────────
+
+model OrderTerms {
+  id                 String   @id @default(cuid())
+  orderId            String   @unique
+  nonRefundablePaise BigInt   @default(0)
+  cadFeePaise        BigInt   @default(0)
+  makingChargePaise  BigInt   @default(0)
+  createdAt          DateTime @default(now())
+}
+
+model OrderCancellationVoucher {
+  id                String   @id @default(cuid())
+  voucherNo         String   @unique @db.VarChar(30)
+  orderId           String   @unique
+  cancelledDate     DateTime @db.Date
+  advancePaidPaise  BigInt
+  forfeitedPaise    BigInt
+  refundedPaise     BigInt
+  refundPaymentMode String   @db.VarChar(20)
+  metalReturnedMg   Int      @default(0)
+  reason            String   @db.VarChar(255)
+  cancelledById     String
+  createdAt         DateTime @default(now())
+
+  @@index([cancelledDate])
+}
+
+// ─── Sprint 12: Girvi Liquidation & Surplus Payable (Gap 3) ──────────────────
+
+model GirviLiquidationEvent {
+  id              String   @id @default(cuid())
+  liquidationNo   String   @unique @db.VarChar(30)
+  loanId          String   @unique
+  auctionDate     DateTime @db.Date
+  grossWeightMg   Int
+  netWeightMg     Int
+  recoveredPaise  BigInt
+  principalPaise  BigInt
+  interestPaise   BigInt
+  noticeCostPaise BigInt   @default(0)
+  surplusPaise    BigInt   @default(0)
+  deficitPaise    BigInt   @default(0)
+  buyerName       String?  @db.VarChar(120)
+  conductedById   String
+  createdAt       DateTime @default(now())
+  surplus         SurplusPayable?
+
+  @@index([auctionDate])
+}
+
+model SurplusPayable {
+  id            String                @id @default(cuid())
+  liquidationId String                @unique
+  liquidation   GirviLiquidationEvent @relation(fields: [liquidationId], references: [id])
+  customerId    String
+  surplusPaise  BigInt
+  status        String                @default("UNCLAIMED") @db.VarChar(20)
+  paidAt        DateTime?
+  paymentRef    String?               @db.VarChar(60)
+  createdAt     DateTime              @default(now())
+
+  @@index([customerId, status])
+}
+
+model GirviNotice {
+  id            String    @id @default(cuid())
+  loanId        String
+  noticeType    String    @db.VarChar(30)
+  sentDate      DateTime  @db.Date
+  trackingNo    String?   @db.VarChar(60)
+  slaBreachDate DateTime? @db.Date
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  @@index([loanId, noticeType])
+}
+
+// ─── Sprint 14: Karigar Master & Dispute Resolution (Gap 5) ─────────────────
+
+model KarigarMaster {
+  id             String   @id @default(cuid())
+  name           String   @db.VarChar(120)
+  phone          String   @db.VarChar(20)
+  city           String?  @db.VarChar(60)
+  metalAccountMg BigInt   @default(0)
+  maxLossBp      Int      @default(100)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}
+
+model KarigarDisputeResolution {
+  id            String   @id @default(cuid())
+  jobCardId     String
+  karigarId     String
+  issueType     String   @db.VarChar(30)
+  varianceMg    Int
+  variancePaise BigInt
+  resolution    String   @db.VarChar(30)
+  resolvedById  String
+  resolvedAt    DateTime @default(now())
+}
+
+// ─── Sprint 16: Multi-Metal Master & Customer Metal Credit (Blueprint §4A) ───
+
+model MetalMaster {
+  id               String   @id @default(cuid())
+  metal            Metal    // GOLD | SILVER
+  purityGrade      String   @db.VarChar(30)
+  purityPpt        Int
+  rateQuotedBasis  String   @default("PER_GRAM") @db.VarChar(20) // PER_GRAM | PER_10G | PER_KG
+  hsnCode          String   @default("7113") @db.VarChar(10)
+  meltLossBp       Int      @default(150)
+  hallmarkRequired Boolean  @default(true)
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  @@unique([metal, purityPpt])
+}
+
+model CustomerMetalCredit {
+  id               String    @id @default(cuid())
+  accountNo        String    @unique @db.VarChar(30)
+  customerId       String
+  metal            Metal     @default(SILVER)
+  balanceFineMg    BigInt    @default(0)
+  totalDepositedMg BigInt    @default(0)
+  totalRedeemedMg  BigInt    @default(0)
+  status           String    @default("ACTIVE") @db.VarChar(20)
+  validTill        DateTime? @db.Date
+  notes            String?   @db.Text
+  createdById      String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  customer         Customer  @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, status])
+}
+
+// ─── Sprint 18: Communications & DPDP Consent (Blueprint §2 M25, §3 M1) ──────
+
+model ConsentRecord {
+  id          String    @id @default(cuid())
+  customerId  String
+  purpose     String    @db.VarChar(40) // WHATSAPP_MARKETING | INVOICE_PDF | PHOTO_STORAGE | KYC_VERIFY
+  granted     Boolean   @default(true)
+  channel     String    @default("COUNTER") @db.VarChar(20)
+  ipAddress   String?   @db.VarChar(45)
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  customer    Customer  @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, purpose])
+}
+
+model CommunicationLog {
+  id           String    @id @default(cuid())
+  customerId   String?
+  channel      String    @db.VarChar(20) // WHATSAPP | SMS | EMAIL
+  templateName String    @db.VarChar(60)
+  recipient    String    @db.VarChar(30)
+  content      String    @db.Text
+  status       String    @default("SENT") @db.VarChar(20) // QUEUED | SENT | DELIVERED | FAILED
+  providerRef  String?   @db.VarChar(80)
+  createdAt    DateTime  @default(now())
+
+  customer     Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@index([channel, status])
+}
+
+// ─── Sprint 19: Physical Stock Cycle Audit (Blueprint §2 M23) ────────────────
+
+model StockCycleAudit {
+  id              String            @id @default(cuid())
+  auditNo         String            @unique @db.VarChar(30) // AUD-2026-0001
+  auditType       String            @default("CYCLE_COUNT") @db.VarChar(30) // CYCLE_COUNT | TRAY_SWEEP | FULL_VAULT
+  status          String            @default("IN_PROGRESS") @db.VarChar(20) // IN_PROGRESS | COMPLETED | VARIANCE_APPROVED
+  trayId          String?           @db.VarChar(40)
+  locationId      String?           @db.VarChar(60)
+  scannedTags     Int               @default(0)
+  expectedTags    Int               @default(0)
+  missingTags     Int               @default(0)
+  unexpectedTags  Int               @default(0)
+  conductedById   String
+  approvedById    String?
+  createdAt       DateTime          @default(now())
+  completedAt     DateTime?
+  lines           StockCycleLine[]
+
+  @@index([status, createdAt])
+}
+
+model StockCycleLine {
+  id               String          @id @default(cuid())
+  auditId          String
+  inventoryItemId  String?
+  barcode          String          @db.VarChar(40)
+  status           String          @default("VERIFIED") @db.VarChar(20) // VERIFIED | MISSING | UNEXPECTED
+  weightRecordedMg Int?
+  audit            StockCycleAudit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([auditId])
+  @@index([barcode])
+}
+
+// ─── Sprint 22: PWA Offline Resilience Queue (Blueprint §2 M28, §5 C1) ───────
+
+model OfflineQueueItem {
+  id             String    @id @default(cuid())
+  clientQueueId  String    @unique @db.VarChar(64)
+  operationType  String    @db.VarChar(40) // SALE | CASH_TXN | MEMO_RETURN | RATE_LOCK
+  payload        Json
+  status         String    @default("PENDING") @db.VarChar(20) // PENDING | REPLAYED | CONFLICT
+  replayedAt     DateTime?
+  conflictReason String?   @db.VarChar(255)
+  terminalId     String    @default("COUNTER-1") @db.VarChar(30)
+  createdAt      DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+
+
+

@@ -37,7 +37,7 @@
     "resume": "Resume",
     "discard": "Discard",
     "unsavedDraft": "Unsaved draft found",
-    "offline": "Offline: will sync when connected"
+    "offline": "Offline mode disabled — reconnect to save"
   },
   "settings": {
     "title": "Shop & System Settings",

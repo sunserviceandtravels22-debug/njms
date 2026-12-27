@@ -22,8 +22,10 @@ import {
   Layers,
   ArrowRight,
   Filter,
-  Download
+  Download,
+  Printer,
 } from 'lucide-react';
+import { InvoiceViewerModal } from '@/components/sales/InvoiceViewerModal';
 
 interface SaleItem {
   id: string;
@@ -63,6 +65,7 @@ export default function SalesHistoryPage() {
 
   // Modal States
   const [selectedSale, setSelectedSale] = useState<SaleRecord | null>(null);
+  const [selectedInvoiceSaleId, setSelectedInvoiceSaleId] = useState<string | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState<boolean>(false);
   const [isReturnOpen, setIsReturnOpen] = useState<boolean>(false);
   const [isReplaceOpen, setIsReplaceOpen] = useState<boolean>(false);
@@ -493,10 +496,16 @@ export default function SalesHistoryPage() {
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
-                          onClick={() => {
-                            setSelectedSale(sale);
-                            setIsDetailOpen(true);
-                          }}
+                          onClick={() => setSelectedInvoiceSaleId(sale.id)}
+                          title="Print Official GST Tax Invoice"
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 transition flex items-center gap-1.5 text-xs font-bold shadow-xs"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Print Bill</span>
+                        </button>
+
+                        <button
+                          onClick={() => setSelectedInvoiceSaleId(sale.id)}
                           title="View Invoice"
                           className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 transition"
                         >
@@ -933,6 +942,14 @@ export default function SalesHistoryPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* World-Class Professional GST / Non-GST Invoice Viewer & Print Modal */}
+      {selectedInvoiceSaleId && (
+        <InvoiceViewerModal
+          saleId={selectedInvoiceSaleId}
+          onClose={() => setSelectedInvoiceSaleId(null)}
+        />
       )}
     </div>
   );

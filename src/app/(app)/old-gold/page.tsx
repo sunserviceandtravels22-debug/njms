@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { formatMoney } from '@/domain/money';
 import { CustomerOmniSelector, CustomerOmniData } from '@/components/customers/CustomerOmniSelector';
+import { JewelleryComboBox } from '@/components/ui/JewelleryComboBox';
 
 interface OldGoldLineItem {
   id: string;
@@ -89,6 +90,8 @@ export default function OldGoldPage() {
   const [customerPanAadhaar, setCustomerPanAadhaar] = useState('');
   const [disposition, setDisposition] = useState<'CASH_PAYOUT' | 'SALE_EXCHANGE' | 'KHATA_CREDIT' | 'MELT_STOCK'>('CASH_PAYOUT');
   const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI' | 'BANK'>('CASH');
+  const [isAdultConfirmed, setIsAdultConfirmed] = useState(true);
+  const [ownershipDeclared, setOwnershipDeclared] = useState(true);
   const [notes, setNotes] = useState('');
 
   // Spot Rates Cache
@@ -320,6 +323,8 @@ export default function OldGoldPage() {
         customerName: selectedCustomer ? selectedCustomer.name : walkInName.trim() || 'Walk-in Customer',
         customerPhone: selectedCustomer ? selectedCustomer.phone : walkInPhone.trim() || null,
         customerPanAadhaar: customerPanAadhaar.trim() || null,
+        isAdultConfirmed,
+        ownershipDeclared,
         disposition,
         paymentMode,
         notes: notes.trim() || null,
@@ -500,6 +505,33 @@ export default function OldGoldPage() {
             </div>
           </div>
 
+          {/* Section 36(4) ₹10k Cash & Section 269ST Compliance Declarations */}
+          <div className="bg-surface border border-border rounded-2xl p-4 space-y-2 text-xs">
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 font-semibold text-text cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isAdultConfirmed}
+                  onChange={(e) => setIsAdultConfirmed(e.target.checked)}
+                />
+                Seller age 18+ verified (Minor purchase prohibited)
+              </label>
+              <label className="flex items-center gap-2 font-semibold text-text cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ownershipDeclared}
+                  onChange={(e) => setOwnershipDeclared(e.target.checked)}
+                />
+                Signed Ownership Declaration collected from seller
+              </label>
+            </div>
+            {disposition === 'CASH_PAYOUT' && paymentMode === 'CASH' && totalAgreedRupees > 10000 && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                Income-tax s.36(4) Alert: Cash payout ₹{totalAgreedRupees.toLocaleString('en-IN')} exceeds ₹10,000/day limit. Switch to Bank Transfer / UPI or Sale Exchange.
+              </div>
+            )}
+          </div>
+
           {/* Section 269ST Alert if applicable */}
           {isHighValueCash && (
             <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-start gap-3 text-xs text-amber-800">
@@ -604,17 +636,14 @@ export default function OldGoldPage() {
                       >
                         Item #{idx + 1} • {it.metal}
                       </span>
-                      <select
-                        value={it.category}
-                        onChange={(e) => handleUpdateItem(it.id, 'category', e.target.value)}
-                        className="px-2.5 py-1 bg-surface border border-border rounded-lg text-xs font-bold text-text"
-                      >
-                        {(it.metal === 'GOLD' ? CATEGORY_PRESETS_GOLD : CATEGORY_PRESETS_SILVER).map((cat) => (
-                          <option key={cat} value={cat}>
-                            {cat}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="w-56 sm:w-64">
+                        <JewelleryComboBox
+                          metal={it.metal}
+                          value={it.category}
+                          onChange={(val) => handleUpdateItem(it.id, 'category', val)}
+                          placeholder="Select or type custom ornament..."
+                        />
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2">

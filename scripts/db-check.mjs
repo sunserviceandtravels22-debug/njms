@@ -23,9 +23,10 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-let dbUrl = process.env.DATABASE_URL;
-if (!dbUrl || dbUrl.includes('root:password@localhost') || dbUrl.includes('njms_dev')) {
-  dbUrl = 'mysql://u148306822_admin:%2FYREd%5ExERMb_%24q8@srv2209.hstgr.io:3306/u148306822_njms?connection_limit=5&connect_timeout=15';
+const dbUrl = (process.env.DATABASE_URL || '').trim();
+if (!dbUrl) {
+  console.error('[db-check] FATAL: DATABASE_URL is not set in .env or environment.');
+  process.exit(1);
 }
 
 const sanitized = dbUrl.replace(/:([^:@]+)@/, ':***@');

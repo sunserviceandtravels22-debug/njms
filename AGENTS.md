@@ -39,3 +39,6 @@ QUALITY GATES (a task is NOT done until all pass)
 OUTPUT STYLE
 - Start each task with a short PLAN (files to create/change, requirements covered, tests). Wait for "approved" before coding.
 - End each task with: what was done, requirement IDs covered, tests run and results, open questions, next step.
+
+APP CONTEXT AUTO-SYNC
+- Whenever a task modifies code, routes, Prisma schema, tests, or config in `njms/`, define (if not already defined) and invoke the `app-context-updater` subagent in the background (`invoke_subagent`) to refresh `njms/APP_CONTEXT.md` after changes are complete.

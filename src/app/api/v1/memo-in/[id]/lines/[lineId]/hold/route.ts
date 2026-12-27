@@ -12,13 +12,14 @@ const holdSchema = z.object({
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ id: string; lineId: string }> }
+  { params }: { params: Promise<{ id: string; lineId: string }> | { id: string; lineId: string } }
 ) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const { lineId } = await params;
+    const resolvedParams = await Promise.resolve(params);
+    const lineId = resolvedParams.lineId;
     const body = await req.json().catch(() => ({}));
     const parsed = holdSchema.parse(body);
 

@@ -79,6 +79,26 @@ export default function CashbookPage() {
   const [reversing, setReversing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // UPI/Card Settlement & Cheque Register Drawer (M11 / CSH-03)
+  const [isReconcileOpen, setIsReconcileOpen] = useState(false);
+  const [pendingUpi, setPendingUpi] = useState<any[]>([]);
+  const [cheques, setCheques] = useState<any[]>([]);
+  const [chqNo, setChqNo] = useState('');
+  const [chqParty, setChqParty] = useState('');
+  const [chqBank, setChqBank] = useState('');
+  const [chqAmount, setChqAmount] = useState('');
+
+  const loadReconcileData = async () => {
+    try {
+      const res = await fetch('/api/v1/cashbook/reconcile', { credentials: 'include' });
+      const json = await res.json();
+      if (json.ok) {
+        setPendingUpi(json.data.pendingSettlements || []);
+        setCheques(json.data.cheques || []);
+      }
+    } catch {}
+  };
+
   const fetchCashbook = async () => {
     setLoading(true);
     try {
@@ -193,13 +213,25 @@ export default function CashbookPage() {
           </div>
         </div>
 
-        <button
-          onClick={() => setIsAddOpen(true)}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-white font-bold text-sm rounded-xl hover:bg-primary-dark transition-colors shadow-md active:scale-95"
-        >
-          <Plus className="w-5 h-5" />
-          <span>Add Cash Entry</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => {
+              setIsReconcileOpen(true);
+              loadReconcileData();
+            }}
+            className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-surface-2 border border-border text-text font-semibold text-xs rounded-xl hover:bg-border/50"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span>UPI/Card Settle &amp; Cheques</span>
+          </button>
+          <button
+            onClick={() => setIsAddOpen(true)}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-white font-bold text-sm rounded-xl hover:bg-primary-dark transition-colors shadow-md active:scale-95"
+          >
+            <Plus className="w-5 h-5" />
+            <span>Add Cash Entry</span>
+          </button>
+        </div>
       </div>
 
       {/* Date Range & Mode Chips */}
@@ -487,6 +519,135 @@ export default function CashbookPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* UPI/Card In-Transit Settlement & Cheque Register Modal (M11 / CSH-03) */}
+      {isReconcileOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setIsReconcileOpen(false)}>
+          <div className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-5 space-y-4 max-h-[88vh] overflow-y-auto text-xs" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <h3 className="text-sm font-bold text-text">UPI / Card Settlement &amp; Cheque Register (CSH-03)</h3>
+              <button onClick={() => setIsReconcileOpen(false)}><X className="w-4 h-4" /></button>
+            </div>
+
+            <div className="space-y-2">
+              <h4 className="font-bold text-text-muted uppercase text-[11px]">Pending UPI / Card / Bank Receipts ({pendingUpi.length})</h4>
+              {pendingUpi.length === 0 ? (
+                <div className="p-3 bg-surface-2 rounded-lg text-text-muted">All digital receipts settled in Bank.</div>
+              ) : (
+                <div className="divide-y divide-border border border-border rounded-lg">
+                  {pendingUpi.map((p) => (
+                    <div key={p.id} className="p-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <strong>{p.mode}</strong> · {p.refType} #{p.refId} ({p.businessDate})
+                        <span className="ml-2 font-mono font-bold text-text">₹{Number(p.amountRupees).toLocaleString('en-IN')}</span>
+                      </div>
+                      <button
+                        onClick={async () => {
+                          const r = await fetch('/api/v1/cashbook/reconcile', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'SETTLE_PAYMENT', paymentId: p.id }),
+                          });
+                          const j = await r.json();
+                          if (j.ok) {
+                            loadReconcileData();
+                            fetchCashbook();
+                          } else alert(j.error);
+                        }}
+                        className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold"
+                      >
+                        Mark Settled
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-border">
+              <h4 className="font-bold text-text-muted uppercase text-[11px]">Cheque Register (NI Act s.138 Tracked)</h4>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <input type="text" placeholder="Cheque No *" value={chqNo} onChange={(e) => setChqNo(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2 font-mono" />
+                <input type="text" placeholder="Party Name *" value={chqParty} onChange={(e) => setChqParty(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2" />
+                <input type="text" placeholder="Bank" value={chqBank} onChange={(e) => setChqBank(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2" />
+                <input type="number" placeholder="Amount ₹ *" value={chqAmount} onChange={(e) => setChqAmount(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2 font-mono" />
+                <button
+                  onClick={async () => {
+                    const r = await fetch('/api/v1/cashbook/reconcile', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        action: 'ADD_CHEQUE',
+                        chequeNo: chqNo,
+                        partyName: chqParty,
+                        bankName: chqBank,
+                        amountRupees: chqAmount,
+                      }),
+                    });
+                    const j = await r.json();
+                    if (j.ok) {
+                      setChqNo('');
+                      setChqParty('');
+                      setChqBank('');
+                      setChqAmount('');
+                      loadReconcileData();
+                    } else alert(j.error);
+                  }}
+                  className="px-3 py-1.5 bg-primary text-white rounded-lg font-bold"
+                >
+                  + Add Cheque
+                </button>
+              </div>
+              {cheques.length > 0 && (
+                <div className="divide-y divide-border border border-border rounded-lg">
+                  {cheques.map((c) => (
+                    <div key={c.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong>#{c.chequeNo}</strong> ({c.bankName}) · {c.partyName} · ₹{Number(c.amountRupees).toLocaleString('en-IN')}
+                        <span className="ml-2 px-1.5 py-0.5 rounded border border-border text-[10px] font-bold">{c.status}</span>
+                        {c.s138DeadlineUrgent && (
+                          <span className="ml-2 text-rose-700 font-bold">s.138 Notice: {c.s138DaysLeft}d left</span>
+                        )}
+                      </div>
+                      {c.status === 'PENDING' && (
+                        <div className="flex gap-1.5">
+                          <button
+                            onClick={async () => {
+                              await fetch('/api/v1/cashbook/reconcile', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'UPDATE_CHEQUE', id: c.id, nextStatus: 'CLEARED' }),
+                              });
+                              loadReconcileData();
+                              fetchCashbook();
+                            }}
+                            className="px-2 py-1 bg-emerald-600 text-white rounded font-bold"
+                          >
+                            Clear
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await fetch('/api/v1/cashbook/reconcile', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'UPDATE_CHEQUE', id: c.id, nextStatus: 'BOUNCED' }),
+                              });
+                              loadReconcileData();
+                            }}
+                            className="px-2 py-1 bg-rose-600 text-white rounded font-bold"
+                          >
+                            Bounce
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

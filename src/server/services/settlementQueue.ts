@@ -1,17 +1,30 @@
-// Implements: Doc 13 §54.4, §54.6 | Service layer for the Settlement Queue
+// Implements: Doc 13 §54.4, §54.6 | Blueprint M15 & Gap 2: Settlement Queue Engine
 // Handles floating-rate wholesaler and supplier purchases pending rate fixation.
+// Supports partial tranche rate fixation, barter metal-to-metal settlement, and cash settlement.
 
 import { db } from '@/server/db';
-import { Prisma } from '@prisma/client';
+import { Prisma, Metal } from '@prisma/client';
 import { writeLog, LogAction } from './activityLog';
 import { computeRateVarianceBp } from '@/domain/touchCalc';
+import { PostingRules } from './postingRules';
+
+export type SettlementMode = 'CASH_BANK' | 'LAGDI_BARTER' | 'SCRAP_OFFSET';
+
+export interface SettleQueueParams {
+  lotIds: string[];
+  settlementRatePaisePerGram: bigint;
+  fineMgToFix?: number; // Partial tranche fixation (optional)
+  settlementMode?: SettlementMode;
+  reason?: string;
+  overrideVarianceWarning?: boolean;
+}
 
 export async function listQueuedSettlements(filter?: {
   vendorId?: string;
 }) {
   const where: Prisma.PurchaseLotWhereInput = {
     rateMode: 'QUEUED_FLOATING',
-    status: 'RATE_OPEN',
+    status: { in: ['RATE_OPEN', 'PARTLY_FIXED'] as any },
   };
 
   if (filter?.vendorId) {
@@ -25,12 +38,7 @@ export async function listQueuedSettlements(filter?: {
 }
 
 export async function bulkSettleQueue(
-  params: {
-    lotIds: string[];
-    settlementRatePaisePerGram: bigint;
-    reason?: string;
-    overrideVarianceWarning?: boolean;
-  },
+  params: SettleQueueParams,
   userId: string
 ) {
   return db.$transaction(async (tx) => {
@@ -43,6 +51,7 @@ export async function bulkSettleQueue(
     }
 
     const settledResults = [];
+    const mode = params.settlementMode || 'CASH_BANK';
 
     for (const lot of lots) {
       // 1. Check rate variance guard (3% = 300 bp default)
@@ -57,36 +66,77 @@ export async function bulkSettleQueue(
         }
       }
 
-      // 2. Final payable = fineMg * ratePaise / 1000
-      const finalPayablePaise =
-        (BigInt(lot.totalFineMg) * params.settlementRatePaisePerGram) / 1000n;
+      // 2. Determine fine weight to settle in this tranche
+      const currentOpenFineMg = lot.openFineMg > 0 ? lot.openFineMg : lot.totalFineMg;
+      const fineMgSettling =
+        params.fineMgToFix && params.fineMgToFix > 0 && params.fineMgToFix < currentOpenFineMg
+          ? params.fineMgToFix
+          : currentOpenFineMg;
 
-      // 3. Update PurchaseLot
+      const remainingOpenFineMg = currentOpenFineMg - fineMgSettling;
+      const isFullySettled = remainingOpenFineMg === 0;
+
+      // 3. Final payable for settled tranche = fineMg * ratePaise / 1000
+      const tranchePayablePaise =
+        (BigInt(fineMgSettling) * params.settlementRatePaisePerGram) / 1000n;
+
+      // 4. Update PurchaseLot
       const updatedLot = await tx.purchaseLot.update({
         where: { id: lot.id },
         data: {
-          status: 'FIXED',
+          status: isFullySettled ? 'FIXED' : 'PARTLY_FIXED',
           settledAt: new Date(),
           settledRatePaisePerGram: params.settlementRatePaisePerGram,
           settledById: userId,
-          provisionalValuePaise: finalPayablePaise,
-          openFineMg: 0,
+          provisionalValuePaise: tranchePayablePaise,
+          openFineMg: remainingOpenFineMg,
         },
       });
 
-      // 4. Record RateFixEvent
+      // 5. Record RateFixEvent
       await tx.rateFixEvent.create({
         data: {
           purchaseLotId: lot.id,
-          fineMgFixed: lot.totalFineMg,
+          fineMgFixed: fineMgSettling,
           fixedRatePaise: params.settlementRatePaisePerGram,
-          metalValuePaise: finalPayablePaise,
-          note: params.reason ?? 'Settled via settlement queue',
+          metalValuePaise: tranchePayablePaise,
+          note: params.reason ?? `Settled via queue (${mode}, tranche: ${(fineMgSettling / 1000).toFixed(3)}g)`,
           byUserId: userId,
         },
       });
 
-      // 5. ActivityLog
+      // 6. Handle Barter or Scrap Outflow if applicable
+      if (mode === 'LAGDI_BARTER') {
+        await PostingRules.postMetalMove(tx, {
+          businessDate: new Date(),
+          fromLocationId: 'VAULT_BULLION',
+          toLocationId: `VENDOR_${lot.vendorId}`,
+          metal: 'GOLD',
+          purityPpt: 999,
+          grossWeightMg: fineMgSettling,
+          fineWeightMg: Math.round((fineMgSettling * 999) / 1000),
+          ownershipClass: 'OWNED',
+          reason: `Lagdi Barter settlement for lot ${lot.id}`,
+          refId: lot.id,
+          byUserId: userId,
+        });
+      } else if (mode === 'SCRAP_OFFSET') {
+        await PostingRules.postMetalMove(tx, {
+          businessDate: new Date(),
+          fromLocationId: 'SCRAP_LOCKER',
+          toLocationId: `VENDOR_${lot.vendorId}`,
+          metal: 'GOLD',
+          purityPpt: 916,
+          grossWeightMg: Math.round((fineMgSettling * 1000) / 916),
+          fineWeightMg: fineMgSettling,
+          ownershipClass: 'OWNED',
+          reason: `Old gold scrap offset settlement for lot ${lot.id}`,
+          refId: lot.id,
+          byUserId: userId,
+        });
+      }
+
+      // 7. ActivityLog
       await writeLog({
         tx,
         userId,
@@ -96,9 +146,12 @@ export async function bulkSettleQueue(
         entityId: lot.id,
         before: { status: lot.status, ratePaise: lot.provisionalRatePaise.toString() },
         after: {
-          status: 'FIXED',
+          status: isFullySettled ? 'FIXED' : 'PARTLY_FIXED',
           settledRatePaise: params.settlementRatePaisePerGram.toString(),
-          finalPayablePaise: finalPayablePaise.toString(),
+          settledFineMg: fineMgSettling,
+          remainingOpenFineMg,
+          tranchePayablePaise: tranchePayablePaise.toString(),
+          settlementMode: mode,
         },
         reasonText: params.reason,
       });

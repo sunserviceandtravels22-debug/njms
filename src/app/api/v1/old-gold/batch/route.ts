@@ -4,6 +4,10 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
 import { Direction, PayRefType, FlowKind, PayMode, Metal } from '@prisma/client';
+import { PostingRules } from '@/server/services/postingRules';
+import { GlPostingService } from '@/server/services/glPosting';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
+import { writeLog } from '@/server/services/activityLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +39,10 @@ export async function POST(req: NextRequest) {
       customerName,
       customerPhone,
       customerPanAadhaar,
+      sellerIdType = 'Aadhaar',
+      sellerDob,
+      isAdultConfirmed = true,
+      ownershipDeclared = true,
       disposition = 'CASH_PAYOUT',
       linkedSaleId,
       paymentMode = 'CASH',
@@ -47,6 +55,30 @@ export async function POST(req: NextRequest) {
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
         { ok: false, error: 'At least one old gold item is required' },
+        { status: 400 }
+      );
+    }
+
+    // M7 Compliance Gates: Under-18 block & Ownership Declaration
+    if (!isAdultConfirmed) {
+      return NextResponse.json(
+        { ok: false, error: 'Legal Block: Cannot purchase old gold/silver from a minor (under 18 years).' },
+        { status: 400 }
+      );
+    }
+    if (sellerDob) {
+      const dobDate = new Date(sellerDob);
+      const ageYears = (Date.now() - dobDate.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
+      if (ageYears < 18) {
+        return NextResponse.json(
+          { ok: false, error: `Legal Block: Seller age (${Math.floor(ageYears)} yrs) is under 18. Purchase prohibited.` },
+          { status: 400 }
+        );
+      }
+    }
+    if (!ownershipDeclared) {
+      return NextResponse.json(
+        { ok: false, error: 'Signed seller ownership declaration is required before buying old ornaments.' },
         { status: 400 }
       );
     }
@@ -127,14 +159,48 @@ export async function POST(req: NextRequest) {
 
     const variancePaise = totalAgreedPaise - totalSuggestedPaise;
 
-    // Income tax rule 269ST check for cash >= ₹2,00,000 (20,000,000 paise)
-    if (disposition === 'CASH_PAYOUT' && paymentMode === 'CASH' && totalAgreedPaise >= 20000000n) {
-      if (!finalPanAadhaar) {
+    // M7 Statutory Rules:
+    // 1. Income-tax s.36(4) / oldGold.cashLimitPaise (default ₹10,000/day cash payout cap; configurable)
+    // 2. Rule 114B / 269ST PAN/Aadhaar check above ₹2,00,000
+    const ogPolicyRows = await db.setting.findMany({
+      where: { key: { in: ['oldGold.cashLimitPaise', 'oldGold.requireIdOnCash'] } },
+    });
+    const ogMap = new Map(ogPolicyRows.map((r) => [r.key, r.value]));
+    const ogCashLimitRaw = ogMap.get('oldGold.cashLimitPaise');
+    const ogCashLimitPaise =
+      typeof ogCashLimitRaw === 'number' || typeof ogCashLimitRaw === 'string'
+        ? BigInt(ogCashLimitRaw)
+        : 1000000n; // ₹10,000 default s.36(4) limit
+
+    if (disposition === 'CASH_PAYOUT' && paymentMode === 'CASH' && totalAgreedPaise > ogCashLimitPaise) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'OLD_GOLD_CASH_LIMIT',
+          error: `Income-tax s.36(4) Cash Block: Old-metal cash payout ₹${Number(totalAgreedPaise) / 100} exceeds ₹${Number(ogCashLimitPaise) / 100}/day cap. Use Bank Transfer / UPI or Sale Exchange.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (totalAgreedPaise >= 20000000n && !finalPanAadhaar) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Income Tax Rule 269ST: PAN or Aadhaar is strictly mandatory for transactions of ₹2,00,000 or more',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!finalPanAadhaar && Boolean(ogMap.get('oldGold.requireIdOnCash') ?? true) && disposition === 'CASH_PAYOUT') {
+      // Allow if customer is linked with existing ID doc, otherwise require ID string
+      if (!customerId) {
         return NextResponse.json(
           {
             ok: false,
-            error:
-              'Income Tax Rule 269ST: PAN or Aadhaar is strictly mandatory for cash payouts of ₹2,00,000 or more',
+            error: `Seller ID (${sellerIdType} / PAN) is mandatory for old-gold cash purchases.`,
           },
           { status: 400 }
         );
@@ -194,6 +260,58 @@ export async function POST(req: NextRequest) {
           },
         });
       }
+
+      // 3. Post to Central 5-Ledger Protocol (OWNED Scrap Intake)
+      for (const item of voucher.items) {
+        await PostingRules.postOldGoldPurchase(tx, {
+          voucherId: voucher.id,
+          businessDate: vDate,
+          metal: item.metal === Metal.SILVER ? 'SILVER' : 'GOLD',
+          purityPpt: item.testedPurityPpt,
+          grossWeightMg: item.grossWeightMg,
+          fineWeightMg: item.fineWeightMg,
+          paidPaise: item.agreedPricePaise,
+          byUserId: user.id,
+          rateSnapshotId: rateSnapshotId || undefined,
+        });
+      }
+
+      // 4. Balanced GL entry (Dr 1008 Old Metal Stock / Cr Cash/Bank or Customer Credit)
+      if (totalAgreedPaise > 0n) {
+        const creditCode =
+          disposition === 'CASH_PAYOUT'
+            ? glAccountForPayMode(paymentMode)
+            : disposition === 'KHATA_CREDIT'
+            ? '2007'
+            : '1005';
+        await GlPostingService.postJournalEntry(tx, {
+          journalDate: vDate,
+          refType: 'OLD_GOLD',
+          refId: voucher.voucherNo,
+          narration: `Old gold purchase #${voucher.voucherNo} from ${finalCustomerName}`,
+          createdById: user.id,
+          lines: [
+            { accountCode: '1008', debitPaise: totalAgreedPaise, creditPaise: 0n },
+            { accountCode: creditCode, debitPaise: 0n, creditPaise: totalAgreedPaise },
+          ],
+        });
+      }
+
+      await writeLog({
+        module: 'OLD_GOLD',
+        entityType: 'OLD_GOLD_VOUCHER',
+        entityId: voucher.id,
+        action: 'OLD_GOLD_PURCHASED',
+        after: {
+          voucherNo: voucher.voucherNo,
+          disposition,
+          totalAgreedRupees: Number(totalAgreedPaise) / 100,
+          sellerIdType,
+          ownershipDeclared,
+        },
+        userId: user.id,
+        tx,
+      });
 
       return { voucher, payment: paymentRecord };
     });

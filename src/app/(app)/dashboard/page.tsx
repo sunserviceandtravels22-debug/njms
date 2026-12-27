@@ -377,12 +377,12 @@ export default function DashboardPage() {
         <h3 className="text-xs font-bold text-text uppercase tracking-wider mb-3">Showroom Quick Launchpad</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {[
-            { href: '/pos', icon: ShoppingBag, label: 'Counter POS', color: 'text-primary' },
-            { href: '/memo-in', icon: Clock, label: 'Memo-In Stock', color: 'text-indigo-600' },
+            { href: '/sales/pos', icon: ShoppingBag, label: 'Counter POS', color: 'text-primary' },
             { href: '/girvi', icon: ShieldCheck, label: 'New Girvi', color: 'text-amber-600' },
+            { href: '/repledge', icon: Layers, label: 'Vendor Girvi', color: 'text-indigo-600' },
             { href: '/old-gold', icon: ArrowLeftRight, label: 'Exchange Gold', color: 'text-emerald-600' },
-            { href: '/barcode', icon: BarcodeIcon, label: 'Barcode Studio', color: 'text-violet-600' },
-            { href: '/settlement-queue', icon: CheckCircle2, label: 'Settle Queue', color: 'text-rose-600' },
+            { href: '/cashbook', icon: CreditCard, label: 'Cash & Bank', color: 'text-sky-700' },
+            { href: '/daily-close', icon: CheckCircle2, label: 'Day Close (HOM-04)', color: 'text-rose-600' },
           ].map(({ href, icon: Icon, label, color }) => (
             <a key={href} href={href} className="p-3 bg-surface-2 hover:bg-border rounded-xl text-center text-xs font-semibold text-text flex items-center justify-center gap-2 transition-all">
               <Icon className={`w-4 h-4 ${color}`} />

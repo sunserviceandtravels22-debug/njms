@@ -3,7 +3,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Save, Building2, Percent, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Settings as SettingsIcon, Save, Building2, Percent, ShieldCheck, CheckCircle2, AlertCircle, Scale, Printer } from 'lucide-react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { SaveIndicator } from '@/components/ui/SaveIndicator';
@@ -286,7 +287,23 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/settings/opening-balances"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
+            >
+              <Scale className="w-4 h-4" />
+              Day-One Opening Balances (SET-03)
+            </Link>
+            <Link
+              href="/settings/templates"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
+            >
+              <Printer className="w-4 h-4" />
+              Print &amp; WhatsApp Templates (SET-04)
+            </Link>
+          </div>
           <Button type="submit" loading={saving}>
             <Save className="w-4 h-4" />
             Save Settings

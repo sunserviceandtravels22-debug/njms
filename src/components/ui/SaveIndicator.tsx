@@ -11,8 +11,8 @@ interface SaveIndicatorProps {
 export const SaveIndicator: React.FC<SaveIndicatorProps> = ({ status, isOffline }) => {
   if (isOffline) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 bg-amber-50 px-2 py-1 rounded">
-        Offline: will sync
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 bg-rose-50 px-2 py-1 rounded">
+        Offline mode disabled — reconnect to save
       </span>
     );
   }

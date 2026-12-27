@@ -16,53 +16,105 @@ export interface LocationMetalBalance {
 
 export interface PureMetalBalanceReport {
   asOfDate: string;
+  appliedGoldRateRupees: number;
+  appliedSilverRateRupees: number;
+  isLiveBenchmarkRate: boolean;
   totalPureGoldGrams: number;
   totalPureSilverGrams: number;
   estimatedGoldValueRupees: number;
   estimatedSilverValueRupees: number;
   totalAssetValueRupees: number;
+  netOpenPositionGoldGrams: number;
+  netOpenPositionValueRupees: number;
   locations: {
     vaultStock: LocationMetalBalance;
     onApprovalJangad: LocationMetalBalance;
     girviCollateral: LocationMetalBalance;
     scrapRefineryLocker: LocationMetalBalance;
     withKarigarsWorkshop: LocationMetalBalance;
+    memoInWholesaler: LocationMetalBalance;
   };
 }
 
-export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, silverRatePerGramRupees: number = 90): Promise<PureMetalBalanceReport> {
-  const [inStockItems, jangadItems, girviItems, scrapItems, karigarIssues] = await Promise.all([
-    // 1. Vault Certified Stock
-    db.inventoryItem.findMany({
-      where: { status: 'IN_STOCK' },
-      select: { metal: true, purityPpt: true, grossWeightMg: true, netWeightMg: true },
-    }),
+export async function getPureMetalBalance(
+  goldRateInput?: number,
+  silverRateInput?: number
+): Promise<PureMetalBalanceReport> {
+  // 1. Check live benchmark rate snapshot from Rate Desk
+  let effectiveGoldRate = goldRateInput && goldRateInput > 0 ? goldRateInput : 0;
+  let effectiveSilverRate = silverRateInput && silverRateInput > 0 ? silverRateInput : 0;
+  let isLiveBenchmark = false;
 
-    // 2. On Approval (Jangad)
-    db.jangadItem.findMany({
-      where: { status: 'WITH_CUSTOMER' },
-      include: {
-        inventoryItem: { select: { metal: true, purityPpt: true } },
-      },
-    }),
+  if (!effectiveGoldRate || !effectiveSilverRate) {
+    try {
+      const latestSnapshot = await db.rateSnapshot.findFirst({
+        orderBy: { effectiveAt: 'desc' },
+      });
+      if (latestSnapshot) {
+        if (!effectiveGoldRate && latestSnapshot.gold24Paise) {
+          effectiveGoldRate = Math.round(Number(latestSnapshot.gold24Paise) / 100);
+          isLiveBenchmark = true;
+        }
+        if (!effectiveSilverRate && latestSnapshot.silver999Paise) {
+          effectiveSilverRate = Math.round(Number(latestSnapshot.silver999Paise) / 100);
+          isLiveBenchmark = true;
+        }
+      }
+    } catch (e) {
+      console.warn('Unable to query RateSnapshot, fallback to defaults', e);
+    }
+  }
 
-    // 3. Girvi Collateral
-    db.girviItem.findMany({
-      where: { isReleased: false },
-      select: { metal: true, purity: true, grossWeightMg: true, netWeightMg: true },
-    }),
+  // Fallback if still unset
+  if (!effectiveGoldRate) effectiveGoldRate = 7500;
+  if (!effectiveSilverRate) effectiveSilverRate = 90;
 
-    // 4. Old Gold Scrap
-    db.oldGoldItem.findMany({
-      where: { status: 'IN_SCRAP_LOCKER' },
-      select: { metal: true, testedPurityPpt: true, fineWeightMg: true, grossWeightMg: true, netWeightMg: true },
-    }),
+  // 2. Fetch live data across 6 nodes + liabilities in parallel
+  const [inStockItems, jangadItems, girviItems, scrapItems, karigarIssues, memoInLines, openRateLots] =
+    await Promise.all([
+      // 1. Vault Certified Stock
+      db.inventoryItem.findMany({
+        where: { status: 'IN_STOCK' },
+        select: { metal: true, purityPpt: true, grossWeightMg: true, netWeightMg: true },
+      }),
 
-    // 5. With Karigars
-    db.metalIssueLedger.findMany({
-      select: { direction: true, metal: true, purityPpt: true, weightMg: true, fineWeightMg: true },
-    }),
-  ]);
+      // 2. On Approval (Jangad)
+      db.jangadItem.findMany({
+        where: { status: 'WITH_CUSTOMER' },
+        include: {
+          inventoryItem: { select: { metal: true, purityPpt: true } },
+        },
+      }),
+
+      // 3. Girvi Collateral
+      db.girviItem.findMany({
+        where: { isReleased: false },
+        select: { metal: true, purity: true, grossWeightMg: true, netWeightMg: true },
+      }),
+
+      // 4. Old Gold Scrap
+      db.oldGoldItem.findMany({
+        where: { status: 'IN_SCRAP_LOCKER' },
+        select: { metal: true, testedPurityPpt: true, fineWeightMg: true, grossWeightMg: true, netWeightMg: true },
+      }),
+
+      // 5. With Karigars
+      db.metalIssueLedger.findMany({
+        select: { direction: true, metal: true, purityPpt: true, weightMg: true, fineWeightMg: true },
+      }),
+
+      // 6. Wholesaler Approval (Memo-In)
+      db.memoInLine.findMany({
+        where: { status: 'RECEIVED' },
+        select: { grossMg: true, netMg: true, touchPpt: true },
+      }),
+
+      // 7. Rate-open floating purchase lots (NOP liabilities)
+      db.purchaseLot.findMany({
+        where: { status: 'RATE_OPEN' },
+        select: { openFineMg: true },
+      }),
+    ]);
 
   // Helper accumulator
   const createBalance = (name: string, nameHi: string): LocationMetalBalance => ({
@@ -77,6 +129,7 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     itemCount: 0,
   });
 
+  // 1. Vault Certified Stock
   const vault = createBalance('Vault Certified Stock', 'तिजोरी प्रमाणित स्टॉक');
   for (const it of inStockItems) {
     vault.itemCount++;
@@ -92,6 +145,7 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     }
   }
 
+  // 2. On Approval Jangad
   const jangad = createBalance('On Approval (Ghar Dikhana)', 'घर दिखाना / जांगड़ स्टॉक');
   for (const it of jangadItems) {
     jangad.itemCount++;
@@ -107,6 +161,7 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     }
   }
 
+  // 3. Girvi Collateral
   const girvi = createBalance('Pledged Girvi Collateral', 'गिरवी बंधक आभूषण');
   for (const it of girviItems) {
     girvi.itemCount++;
@@ -123,6 +178,7 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     }
   }
 
+  // 4. Old Gold Scrap
   const scrap = createBalance('Scrap & Melt Refinery Locker', 'पुराना सोना स्क्रैप लॉकर');
   for (const it of scrapItems) {
     scrap.itemCount++;
@@ -138,6 +194,7 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     }
   }
 
+  // 5. With Karigars
   const karigar = createBalance('With Karigars (Workshop)', 'कारीगर वर्कशॉप चालू काम');
   for (const l of karigarIssues) {
     karigar.itemCount++;
@@ -155,6 +212,16 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     }
   }
 
+  // 6. Wholesaler Approval (Memo-In)
+  const memoIn = createBalance('Wholesaler Memo-In (Consignment)', 'थोक विक्रेता कच्ची आवक (मेमो)');
+  for (const m of memoInLines) {
+    memoIn.itemCount++;
+    const fineMg = calculateFineWeightMg(m.netMg, m.touchPpt);
+    memoIn.goldGrossWeightGrams += m.grossMg / 1000;
+    memoIn.goldNetWeightGrams += m.netMg / 1000;
+    memoIn.goldFineWeightGrams += fineMg / 1000;
+  }
+
   // Round all numbers to 3 decimals
   const roundLoc = (loc: LocationMetalBalance) => {
     loc.goldGrossWeightGrams = Number(loc.goldGrossWeightGrams.toFixed(3));
@@ -165,7 +232,7 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     loc.silverFineWeightGrams = Number(loc.silverFineWeightGrams.toFixed(3));
   };
 
-  [vault, jangad, girvi, scrap, karigar].forEach(roundLoc);
+  [vault, jangad, girvi, scrap, karigar, memoIn].forEach(roundLoc);
 
   const totalPureGoldGrams = Number(
     (
@@ -173,7 +240,8 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
       jangad.goldFineWeightGrams +
       girvi.goldFineWeightGrams +
       scrap.goldFineWeightGrams +
-      karigar.goldFineWeightGrams
+      karigar.goldFineWeightGrams +
+      memoIn.goldFineWeightGrams
     ).toFixed(3)
   );
 
@@ -187,23 +255,42 @@ export async function getPureMetalBalance(goldRatePerGramRupees: number = 7500, 
     ).toFixed(3)
   );
 
-  const estimatedGoldValueRupees = Math.round(totalPureGoldGrams * goldRatePerGramRupees);
-  const estimatedSilverValueRupees = Math.round(totalPureSilverGrams * silverRatePerGramRupees);
+  const estimatedGoldValueRupees = Math.round(totalPureGoldGrams * effectiveGoldRate);
+  const estimatedSilverValueRupees = Math.round(totalPureSilverGrams * effectiveSilverRate);
   const totalAssetValueRupees = estimatedGoldValueRupees + estimatedSilverValueRupees;
+
+  // 3. Compute Net Open Position (NOP):
+  // Owned Gold = Vault + Jangad + Scrap + Karigar
+  // Gold Liabilities = Rate-Open Floating purchases
+  const ownedPureGoldGrams =
+    vault.goldFineWeightGrams +
+    jangad.goldFineWeightGrams +
+    scrap.goldFineWeightGrams +
+    karigar.goldFineWeightGrams;
+
+  const openFineLiabilityGrams = openRateLots.reduce((acc, curr) => acc + curr.openFineMg / 1000, 0);
+  const netOpenPositionGoldGrams = Number((ownedPureGoldGrams - openFineLiabilityGrams).toFixed(3));
+  const netOpenPositionValueRupees = Math.round(netOpenPositionGoldGrams * effectiveGoldRate);
 
   return {
     asOfDate: new Date().toISOString(),
+    appliedGoldRateRupees: effectiveGoldRate,
+    appliedSilverRateRupees: effectiveSilverRate,
+    isLiveBenchmarkRate: isLiveBenchmark,
     totalPureGoldGrams,
     totalPureSilverGrams,
     estimatedGoldValueRupees,
     estimatedSilverValueRupees,
     totalAssetValueRupees,
+    netOpenPositionGoldGrams,
+    netOpenPositionValueRupees,
     locations: {
       vaultStock: vault,
       onApprovalJangad: jangad,
       girviCollateral: girvi,
       scrapRefineryLocker: scrap,
       withKarigarsWorkshop: karigar,
+      memoInWholesaler: memoIn,
     },
   };
 }

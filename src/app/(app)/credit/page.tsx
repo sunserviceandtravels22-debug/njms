@@ -63,6 +63,9 @@ export default function CreditPage() {
   const [creditDetail, setCreditDetail] = useState<any | null>(null);
   const [statementData, setStatementData] = useState<any | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [writeOffReason, setWriteOffReason] = useState('');
+  const [writeOffPin, setWriteOffPin] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
 
   // Part-Payment in Khata 360 Modal
   const [payAmountInput, setPayAmountInput] = useState('');
@@ -375,6 +378,10 @@ export default function CreditPage() {
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
                             SETTLED
                           </span>
+                        ) : c.status === 'WRITTEN_OFF' ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
+                            WRITTEN OFF
+                          </span>
                         ) : c.isOverdue ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-red-700 border border-red-500/20 flex items-center gap-1 w-max">
                             <AlertTriangle className="w-3 h-3" />
@@ -383,6 +390,16 @@ export default function CreditPage() {
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-700 border border-blue-500/20">
                             On Time (Within Grace)
+                          </span>
+                        )}
+                        {(c as any).limitationStatus === 'EXPIRING_SOON' && (
+                          <span className="block mt-1 text-[10px] font-bold text-amber-700">
+                            Limitation expires {(c as any).limitationExpiryDate}
+                          </span>
+                        )}
+                        {(c as any).limitationStatus === 'EXPIRED' && (
+                          <span className="block mt-1 text-[10px] font-bold text-rose-700">
+                            3-Yr Limitation Expired ({(c as any).limitationExpiryDate})
                           </span>
                         )}
                       </td>
@@ -603,6 +620,86 @@ export default function CreditPage() {
                     </button>
                   </div>
                 </form>
+
+                {/* M5 Legal Governance: Balance Confirmation (3-yr Limitation Reset) & Owner-PIN Write-Off */}
+                {creditDetail?.status !== 'CLOSED' && creditDetail?.status !== 'WRITTEN_OFF' && (
+                  <div className="p-4 bg-surface-2 border border-border rounded-xl space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-text text-[11px] uppercase tracking-wider">
+                        M5 Legal Controls (Limitation Act &amp; Write-Off)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={async () => {
+                          setActionBusy(true);
+                          try {
+                            const r = await fetch(`/api/v1/credit/${selectedCreditId}/confirm-balance`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ mode: 'SIGNED_SLIP' }),
+                            });
+                            const j = await r.json();
+                            alert(j.message || j.error);
+                            if (j.ok) {
+                              fetchCreditData();
+                              loadCreditStatement(selectedCreditId!);
+                            }
+                          } finally {
+                            setActionBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-primary text-white text-[11px] font-bold hover:opacity-90"
+                      >
+                        Log Signed Balance Confirmation (+3 Yr Clock)
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-border">
+                      <input
+                        type="text"
+                        placeholder="Write-off reason (e.g. Settled / Bad Debt)"
+                        value={writeOffReason}
+                        onChange={(e) => setWriteOffReason(e.target.value)}
+                        className="px-2.5 py-1.5 bg-surface border border-border rounded-lg"
+                      />
+                      <input
+                        type="password"
+                        maxLength={6}
+                        placeholder="Owner PIN *"
+                        value={writeOffPin}
+                        onChange={(e) => setWriteOffPin(e.target.value)}
+                        className="px-2.5 py-1.5 bg-surface border border-border rounded-lg font-mono"
+                      />
+                      <button
+                        type="button"
+                        disabled={actionBusy || !writeOffReason.trim() || !writeOffPin}
+                        onClick={async () => {
+                          setActionBusy(true);
+                          try {
+                            const r = await fetch(`/api/v1/credit/${selectedCreditId}/write-off`, {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ reason: writeOffReason, ownerPin: writeOffPin }),
+                            });
+                            const j = await r.json();
+                            alert(j.message || j.error);
+                            if (j.ok) {
+                              setWriteOffReason('');
+                              setWriteOffPin('');
+                              setSelectedCreditId(null);
+                              fetchCreditData();
+                            }
+                          } finally {
+                            setActionBusy(false);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold disabled:opacity-50"
+                      >
+                        Write Off Balance (Owner PIN)
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Staggered Jamabandi Schedule Table */}
                 <div className="border border-border rounded-xl overflow-hidden">

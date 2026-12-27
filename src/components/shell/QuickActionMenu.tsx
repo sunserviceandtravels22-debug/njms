@@ -2,7 +2,16 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { Plus, ShoppingBag, ShieldCheck, Coins, Layers, Clock, X, Sparkles, Send } from 'lucide-react';
+import {
+  Plus,
+  ShoppingBag,
+  ShieldCheck,
+  Coins,
+  CreditCard,
+  Wallet,
+  Receipt,
+  PackageOpen,
+} from 'lucide-react';
 
 export function QuickActionMenu() {
   const [isOpen, setIsOpen] = useState(false);
@@ -18,55 +27,56 @@ export function QuickActionMenu() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Matches NJMS UI Map Quick Buttons
   const actions = [
     {
-      label: 'New Sale (POS Terminal)',
-      description: 'Scan item tag & bill customer',
-      href: '/pos',
+      label: 'New Sale (नया बिल)',
+      description: 'Scan tag, split payment & GST invoice',
+      href: '/sales/pos',
       icon: ShoppingBag,
-      color: 'text-primary bg-primary/10',
+      color: 'text-ink bg-surface-soft border border-hairline',
     },
     {
-      label: 'Custom Made Order',
-      description: 'Take bespoke order & Karigar job card',
-      href: '/orders/custom',
-      icon: Sparkles,
-      color: 'text-indigo-700 bg-indigo-500/10',
-    },
-    {
-      label: 'Jangad Approval Out',
-      description: 'Ghar Dikhana / approval voucher',
-      href: '/inventory/jangad',
-      icon: Send,
-      color: 'text-cyan-700 bg-cyan-500/10',
-    },
-    {
-      label: 'New Girvi Loan',
-      description: 'Intake ornaments & issue pledge',
-      href: '/girvi',
+      label: 'New Girvi (नई गिरवी)',
+      description: 'Weigh, value & create pledge ticket',
+      href: '/girvi?action=new',
       icon: ShieldCheck,
-      color: 'text-amber-700 bg-amber-500/10',
+      color: 'text-ink bg-sig-cream',
     },
     {
-      label: 'Old Gold Trade-in',
-      description: 'Test purity & buy customer metal',
+      label: 'Interest Receipt (ब्याज जमा)',
+      description: 'Record girvi interest or part payment',
+      href: '/girvi?status=ACTIVE',
+      icon: Receipt,
+      color: 'text-ink bg-sig-yellow/40',
+    },
+    {
+      label: 'Release Girvi (गिरवी छुड़ाई)',
+      description: 'Settle & release customer packet',
+      href: '/girvi?status=ACTIVE&mode=release',
+      icon: PackageOpen,
+      color: 'text-ink bg-sig-mint/40',
+    },
+    {
+      label: 'Receive Udhari (उधारी वसूली)',
+      description: 'Collect credit dues & issue receipt',
+      href: '/credit',
+      icon: CreditCard,
+      color: 'text-ink bg-sig-peach/30',
+    },
+    {
+      label: 'Old Gold (पुराना सोना-चांदी)',
+      description: 'Test touch, buy or exchange metal',
       href: '/old-gold',
       icon: Coins,
-      color: 'text-emerald-700 bg-emerald-500/10',
+      color: 'text-ink bg-surface-soft border border-hairline',
     },
     {
-      label: 'Wholesaler Approval (Memo-In)',
-      description: 'Receive stock on approval',
-      href: '/memo-in',
-      icon: Layers,
-      color: 'text-blue-700 bg-blue-500/10',
-    },
-    {
-      label: 'Bhaav Kaatna (Rate Settle)',
-      description: 'Fix floating bullion rate with vendor',
-      href: '/settlement-queue',
-      icon: Clock,
-      color: 'text-purple-700 bg-purple-500/10',
+      label: 'Expense / Cash (गल्ला खर्च)',
+      description: 'Record shop expense or cash entry',
+      href: '/cashbook',
+      icon: Wallet,
+      color: 'text-ink bg-surface-soft border border-hairline',
     },
   ];
 
@@ -74,7 +84,7 @@ export function QuickActionMenu() {
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white font-bold text-xs rounded-xl hover:bg-primary/90 transition-all shadow-xs active:scale-95"
+        className="flex items-center gap-1.5 px-3 py-2 bg-primary text-on-primary font-medium text-xs rounded-[12px] hover:bg-primary-hover transition-colors active:scale-95"
         title="Quick Counter Actions"
       >
         <Plus className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-45' : ''}`} />
@@ -82,27 +92,25 @@ export function QuickActionMenu() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-72 bg-surface border border-border rounded-2xl shadow-xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95">
-          <div className="px-3 py-1.5 border-b border-border text-[10px] font-black uppercase text-text-muted tracking-wider">
-            Counter Speed Launchpad
+        <div className="absolute right-0 mt-2 w-72 bg-canvas border border-hairline rounded-[12px] shadow-lg z-50 p-2 space-y-1 animate-in fade-in zoom-in-95">
+          <div className="px-3 py-1.5 border-b border-hairline text-[10px] font-medium uppercase text-muted tracking-wider">
+            Counter Quick Launch
           </div>
           {actions.map((act) => {
             const Icon = act.icon;
             return (
               <Link
-                key={act.href}
+                key={act.label}
                 href={act.href}
                 onClick={() => setIsOpen(false)}
-                className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-surface-2 transition-colors group"
+                className="flex items-start gap-3 p-2 rounded-[10px] hover:bg-surface-soft transition-colors group"
               >
-                <div className={`p-2 rounded-lg ${act.color} shrink-0`}>
+                <div className={`p-2 rounded-[8px] ${act.color} shrink-0`}>
                   <Icon className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-text group-hover:text-primary transition-colors">
-                    {act.label}
-                  </div>
-                  <div className="text-[10px] text-text-muted">{act.description}</div>
+                  <div className="text-xs font-medium text-ink">{act.label}</div>
+                  <div className="text-[11px] text-muted">{act.description}</div>
                 </div>
               </Link>
             );

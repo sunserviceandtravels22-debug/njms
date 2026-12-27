@@ -20,8 +20,15 @@ import {
   CheckCircle2,
   PackageOpen,
   RotateCw,
+  Gavel,
+  Printer,
+  PlusCircle,
+  RefreshCw,
+  FileWarning,
 } from 'lucide-react';
+import Link from 'next/link';
 import { GirviDurationTicker } from './GirviDurationTicker';
+import { GirviPrintModal, GirviPrintDocType } from './GirviPrintTemplates';
 import {
   calculateGirviInterest,
   compareSimpleVsCompound,
@@ -47,7 +54,35 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   // Settlement & Partial Modals
-  const [activeModal, setActiveModal] = useState<'NONE' | 'REDEEM' | 'PART_PAYMENT' | 'PART_RELEASE' | 'WAIVE_INTEREST'>('NONE');
+  const [activeModal, setActiveModal] = useState<
+    | 'NONE'
+    | 'REDEEM'
+    | 'PART_PAYMENT'
+    | 'PART_RELEASE'
+    | 'WAIVE_INTEREST'
+    | 'TRANCHE'
+    | 'SPECIAL_CLAIM'
+  >('NONE');
+  const [printDocType, setPrintDocType] = useState<GirviPrintDocType | null>(null);
+  const [trancheKind, setTrancheKind] = useState<'TOPUP' | 'RENEWAL'>('TOPUP');
+  const [trancheAmount, setTrancheAmount] = useState('');
+  const [trancheCollectedInt, setTrancheCollectedInt] = useState('');
+  const [trancheCapitalize, setTrancheCapitalize] = useState(false);
+  const [trancheNewRate, setTrancheNewRate] = useState('');
+  const [trancheNewDueDate, setTrancheNewDueDate] = useState('');
+  const [trancheMode, setTrancheMode] = useState('CASH');
+  const [trancheNotes, setTrancheNotes] = useState('');
+  const [tranchePin, setTranchePin] = useState('');
+
+  const [claimType, setClaimType] = useState<'LOST_TICKET' | 'NOMINEE_DEATH_CLAIM'>('LOST_TICKET');
+  const [claimantName, setClaimantName] = useState('');
+  const [claimantRelation, setClaimantRelation] = useState('');
+  const [claimantIdType, setClaimantIdType] = useState('Aadhaar');
+  const [claimantIdNumber, setClaimantIdNumber] = useState('');
+  const [deathCertRef, setDeathCertRef] = useState('');
+  const [indemnityAccepted, setIndemnityAccepted] = useState(false);
+  const [claimNotes, setClaimNotes] = useState('');
+  const [claimPin, setClaimPin] = useState('');
   const [redeemInterest, setRedeemInterest] = useState('');
   const [redeemMode, setRedeemMode] = useState('CASH');
   const [settleDate, setSettleDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -92,6 +127,14 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
 
   useEffect(() => {
     if (girviId) fetchLoanDetail();
+  }, [girviId]);
+
+  useEffect(() => {
+    const handleRatesUpdated = () => {
+      if (girviId) fetchLoanDetail();
+    };
+    window.addEventListener('njms-rates-updated', handleRatesUpdated);
+    return () => window.removeEventListener('njms-rates-updated', handleRatesUpdated);
   }, [girviId]);
 
   const handleSaveEdit = async () => {
@@ -271,6 +314,80 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
       }
     } catch (err: any) {
       alert(err.message || 'Waiver error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleTrancheSubmit = async () => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/v1/girvi/${girviId}/tranche`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: trancheKind,
+          amountRupees: parseFloat(trancheAmount) || 0,
+          collectedInterestRupees: parseFloat(trancheCollectedInt) || 0,
+          capitalizeInterest: trancheCapitalize,
+          newRatePerMonthPct: trancheNewRate || undefined,
+          newDueDate: trancheNewDueDate || undefined,
+          paymentMode: trancheMode,
+          notes: trancheNotes,
+          ownerPin: tranchePin,
+        }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        alert(json.message || 'Tranche updated');
+        setActiveModal('NONE');
+        setTrancheAmount('');
+        setTrancheCollectedInt('');
+        setTranchePin('');
+        fetchLoanDetail();
+        onRefresh();
+      } else {
+        alert(json.error || 'Failed to update tranche');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Tranche error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSpecialClaimSubmit = async () => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/v1/girvi/${girviId}/special-claim`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          claimType,
+          claimantName,
+          claimantRelation,
+          claimantIdType,
+          claimantIdNumber,
+          deathCertificateRef: deathCertRef,
+          indemnityAccepted,
+          notes: claimNotes,
+          ownerPin: claimPin,
+        }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        alert(json.message);
+        setActiveModal('NONE');
+        setClaimPin('');
+        fetchLoanDetail();
+        onRefresh();
+      } else {
+        alert(json.error || 'Failed to verify claim');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Claim error');
     } finally {
       setSubmitting(false);
     }
@@ -478,6 +595,77 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
               </div>
             )}
 
+            {/* Live Collateral & Security Margin Card (Synced with Dashboard Rates) */}
+            {data.totalLiveValuationRupees > 0 && (() => {
+              const liveMetalVal = data.totalLiveValuationRupees;
+              const payableVsLivePct = liveMetalVal > 0
+                ? Math.round(((data.totalPayableRupees || data.principalRupees) / liveMetalVal) * 1000) / 10
+                : 0;
+              return (
+                <div className="p-3.5 bg-gradient-to-r from-amber-500/5 via-surface to-primary/5 rounded-2xl border border-amber-500/25 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                      Live Collateral & Security Valuation
+                    </span>
+                    {data.liveRates && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface border border-border text-text-muted">
+                        Dashboard: 24K ₹{data.liveRates.gold24PerGram?.toLocaleString('en-IN')}/g · Ag ₹{data.liveRates.silver999PerGram?.toLocaleString('en-IN')}/g
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="p-2 bg-surface rounded-xl border border-border">
+                      <span className="text-[10px] text-text-muted block">Actual Pure Metal</span>
+                      <span className="font-black text-amber-700 font-mono">
+                        {(data.totalPureGoldGrams || 0) > 0 && `${data.totalPureGoldGrams.toFixed(3)}g Au`}
+                        {(data.totalPureGoldGrams || 0) > 0 && (data.totalPureSilverGrams || 0) > 0 && ' + '}
+                        {(data.totalPureSilverGrams || 0) > 0 && `${data.totalPureSilverGrams.toFixed(3)}g Ag`}
+                      </span>
+                    </div>
+                    <div className="p-2 bg-surface rounded-xl border border-border">
+                      <span className="text-[10px] text-text-muted block">Live Metal Value</span>
+                      <span className="font-black text-text font-mono">₹{liveMetalVal.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="p-2 bg-surface rounded-xl border border-border">
+                      <span className="text-[10px] text-primary font-bold block">25% Security (−25%)</span>
+                      <span className="font-black text-primary font-mono">₹{(data.loanAt25SecurityRupees || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="p-2 bg-surface rounded-xl border border-border">
+                      <span className="text-[10px] text-emerald-700 font-bold block">50% Security (−50%)</span>
+                      <span className="font-black text-emerald-700 font-mono">₹{(data.loanAt50SecurityRupees || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-text-muted font-semibold">
+                        Principal LTV: <strong className="text-text">{data.ltvPct}%</strong> · Total Due (w/ Interest) Coverage:
+                      </span>
+                      <span className={`font-extrabold ${
+                        payableVsLivePct <= 50 ? 'text-emerald-700' :
+                        payableVsLivePct <= 75 ? 'text-amber-700' :
+                        'text-rose-600'
+                      }`}>
+                        {payableVsLivePct}% of Live Value
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${
+                          payableVsLivePct <= 50 ? 'bg-emerald-500' :
+                          payableVsLivePct <= 75 ? 'bg-amber-500' :
+                          'bg-rose-500'
+                        }`}
+                        style={{ width: `${Math.min(100, payableVsLivePct)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Pledged Ornaments Section */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -485,7 +673,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   <Coins className="w-4 h-4 text-primary" /> Pledged Ornaments ({data.items.length})
                 </h4>
                 <span className="text-xs font-extrabold text-text">
-                  Total: {data.totalNetWeightGrams} g net (Valuation ₹{data.totalValuationRupees.toLocaleString('en-IN')})
+                  Total: {data.totalNetWeightGrams} g net (Live ₹{(data.totalLiveValuationRupees || data.totalValuationRupees).toLocaleString('en-IN')})
                 </span>
               </div>
 
@@ -498,6 +686,11 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-800 border border-amber-500/20">
                           {item.purity} ({item.metal})
                         </span>
+                        {item.purityPct !== undefined && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-2 text-text-muted border border-border">
+                            {item.purityPct}% Pure (−{item.impurityDeductionPct}%)
+                          </span>
+                        )}
                         {item.defectType && item.defectType !== 'None' && (
                           <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-700 border border-rose-500/20">
                             Defect: {item.defectType}
@@ -508,14 +701,29 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                         <span>Gross: {item.grossWeightGrams}g</span>
                         <span>•</span>
                         <span className="font-bold text-text">Net: {item.netWeightGrams}g</span>
+                        {item.fineWeightGrams !== undefined && (
+                          <>
+                            <span>•</span>
+                            <span className="font-bold text-amber-700">
+                              Pure: {item.fineWeightGrams.toFixed(3)}g {item.metal === 'SILVER' ? 'Ag' : 'Au'}
+                            </span>
+                          </>
+                        )}
                         <span>•</span>
                         <span>Locker: {item.locationName}</span>
                       </div>
                     </div>
 
                     <div className="text-right self-end sm:self-center">
-                      <span className="text-sm font-extrabold text-primary">₹{item.valuationRupees.toLocaleString('en-IN')}</span>
-                      <p className="text-[10px] text-text-muted">Assessed Valuation</p>
+                      <span className="text-sm font-extrabold text-primary">
+                        ₹{(item.liveValuationRupees || item.valuationRupees).toLocaleString('en-IN')}
+                      </span>
+                      <p className="text-[10px] text-text-muted">
+                        Live @ ₹{(item.rateRupeesPerGram || 0).toLocaleString('en-IN')}/g
+                        {item.valuationRupees > 0 && item.liveValuationRupees !== item.valuationRupees
+                          ? ` · Orig ₹${item.valuationRupees.toLocaleString('en-IN')}`
+                          : ''}
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -539,39 +747,91 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
         {/* Action Buttons Footer */}
         {data && (
           <div className="p-4 border-t border-border bg-surface-2/50 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                onClick={() =>
+                  setPrintDocType(
+                    data.status === 'REDEEMED' ? 'RELEASE_RECEIPT' : 'PLEDGE_TICKET'
+                  )
+                }
+                className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5 text-primary" /> Print / WhatsApp
+              </button>
               {data.status !== 'REDEEMED' && (
                 <>
                   <button
-                    onClick={() => setActiveModal('PART_RELEASE')}
-                    className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+                    onClick={() => {
+                      setTrancheKind('TOPUP');
+                      setTrancheNewRate(String(data.interestRatePerMonthPct));
+                      setActiveModal('TRANCHE');
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
                   >
-                    <PackageOpen className="w-3.5 h-3.5 text-amber-700" /> Partial Item Release
+                    <PlusCircle className="w-3.5 h-3.5 text-emerald-700" /> Top-up
+                  </button>
+                  <button
+                    onClick={() => {
+                      setTrancheKind('RENEWAL');
+                      setTrancheNewRate(String(data.interestRatePerMonthPct));
+                      setTrancheCollectedInt(String(data.estimatedInterestRupees || 0));
+                      setActiveModal('TRANCHE');
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-blue-700" /> Renew
+                  </button>
+                  <button
+                    onClick={() => setActiveModal('PART_RELEASE')}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+                  >
+                    <PackageOpen className="w-3.5 h-3.5 text-amber-700" /> Part Release
                   </button>
                   <button
                     onClick={() => setActiveModal('PART_PAYMENT')}
-                    className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
                   >
-                    <Receipt className="w-3.5 h-3.5 text-primary" /> Partial Payment
+                    <Receipt className="w-3.5 h-3.5 text-primary" /> Part Pay
                   </button>
                   <button
                     onClick={() => setActiveModal('WAIVE_INTEREST')}
-                    className="px-3 py-2 rounded-xl bg-surface border border-border text-xs font-bold text-purple-700 hover:bg-purple-50 transition-colors flex items-center gap-1.5"
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-purple-700 hover:bg-purple-50 transition-colors flex items-center gap-1.5"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-purple-600" /> Waive Interest
+                    <Sparkles className="w-3.5 h-3.5 text-purple-600" /> Waive Int
                   </button>
+                  <button
+                    onClick={() => setActiveModal('SPECIAL_CLAIM')}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
+                  >
+                    <FileWarning className="w-3.5 h-3.5 text-amber-700" /> Lost/Nominee
+                  </button>
+                  <Link
+                    href={`/girvi/${girviId}/liquidate`}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-bold text-rose-600 hover:bg-rose-500/20 transition-colors flex items-center gap-1.5"
+                  >
+                    <Gavel className="w-3.5 h-3.5 text-rose-500" /> Auction
+                  </Link>
                 </>
               )}
             </div>
 
             <div className="flex items-center gap-2">
               {data.status !== 'REDEEMED' ? (
-                <button
-                  onClick={() => setActiveModal('REDEEM')}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-md flex items-center gap-1.5"
-                >
-                  <CheckCircle2 className="w-4 h-4" /> Settle & Redeem Contract
-                </button>
+                data.isRepledged ? (
+                  <Link
+                    href="/repledge?tab=waiting-queue"
+                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors shadow-md flex items-center gap-1.5"
+                  >
+                    <AlertTriangle className="w-4 h-4" /> Recall in Waiting Queue (With Vendor)
+                  </Link>
+                ) : (
+                  <button
+                    onClick={() => setActiveModal('REDEEM')}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-md flex items-center gap-1.5"
+                  >
+                    <CheckCircle2 className="w-4 h-4" /> Settle & Redeem Contract
+                  </button>
+                )
               ) : data.handoverState === 'PAID_AWAITING_RELEASE' ? (
                 <button
                   onClick={() => handleHandoverAction('BRING_TO_COUNTER')}
@@ -923,7 +1183,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
         {activeModal === 'PART_RELEASE' && (() => {
           const unreleasedItems = data.items.filter((i: any) => !i.isReleased);
           const remainingItems = unreleasedItems.filter((i: any) => !selectedItemsForRelease.includes(i.id));
-          const remainingValuation = remainingItems.reduce((sum: number, i: any) => sum + (i.valuationRupees || 0), 0);
+          const remainingValuation = remainingItems.reduce((sum: number, i: any) => sum + (i.liveValuationRupees || i.valuationRupees || 0), 0);
           const remainingLendable = Math.round(remainingValuation * 0.5);
           const principalReduction = parseFloat(partReleasePrincipal) || 0;
           const projectedPrincipal = Math.max(0, data.principalRupees - principalReduction);
@@ -1147,6 +1407,279 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {/* Modal: Top-up / Renewal (GRV-06) */}
+        {activeModal === 'TRANCHE' && (
+          <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <h3 className="text-sm font-bold text-text">
+                  {trancheKind === 'TOPUP' ? 'Girvi Top-Up (अतिरिक्त कर्ज)' : 'Girvi Renewal (नवीनीकरण)'}
+                </h3>
+                <button onClick={() => setActiveModal('NONE')} className="p-1 rounded-lg text-text-muted hover:text-text">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3 text-xs">
+                {trancheKind === 'TOPUP' ? (
+                  <div>
+                    <label className="font-semibold text-text-muted block mb-1">Additional Principal Amount (₹) *</label>
+                    <input
+                      type="number"
+                      value={trancheAmount}
+                      onChange={(e) => setTrancheAmount(e.target.value)}
+                      placeholder="e.g. 10000"
+                      className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="font-semibold text-text-muted block mb-1">Interest Collected Now (₹)</label>
+                      <input
+                        type="number"
+                        value={trancheCollectedInt}
+                        onChange={(e) => setTrancheCollectedInt(e.target.value)}
+                        className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 font-semibold text-text cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={trancheCapitalize}
+                        onChange={(e) => setTrancheCapitalize(e.target.checked)}
+                      />
+                      Capitalize unpaid interest into principal (requires Owner PIN)
+                    </label>
+                    {trancheCapitalize && (
+                      <div>
+                        <label className="font-semibold text-text-muted block mb-1">Capitalized Amount (₹)</label>
+                        <input
+                          type="number"
+                          value={trancheAmount}
+                          onChange={(e) => setTrancheAmount(e.target.value)}
+                          className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-semibold text-text-muted block mb-1">Rate (% / mo)</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={trancheNewRate}
+                      onChange={(e) => setTrancheNewRate(e.target.value)}
+                      className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-text-muted block mb-1">Mode</label>
+                    <select
+                      value={trancheMode}
+                      onChange={(e) => setTrancheMode(e.target.value)}
+                      className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                    >
+                      <option value="CASH">Cash</option>
+                      <option value="BANK">Bank</option>
+                      <option value="UPI">UPI</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-text-muted block mb-1">New Due Date (Optional)</label>
+                  <input
+                    type="date"
+                    value={trancheNewDueDate}
+                    onChange={(e) => setTrancheNewDueDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-text-muted block mb-1">Owner PIN (if LTV &gt;75% / With Vendor / Capitalized)</label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    value={tranchePin}
+                    onChange={(e) => setTranchePin(e.target.value)}
+                    placeholder="Optional unless override needed"
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-text-muted block mb-1">Note</label>
+                  <input
+                    type="text"
+                    value={trancheNotes}
+                    onChange={(e) => setTrancheNotes(e.target.value)}
+                    placeholder="Remarks"
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setActiveModal('NONE')}
+                  className="flex-1 py-2 bg-surface-2 border border-border text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleTrancheSubmit}
+                  disabled={submitting}
+                  className="flex-1 py-2 bg-primary text-white text-xs font-bold rounded-xl hover:opacity-90 disabled:opacity-50"
+                >
+                  {submitting ? 'Saving...' : trancheKind === 'TOPUP' ? 'Confirm Top-Up' : 'Confirm Renewal'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Lost Ticket / Nominee Claim (GRV-08) */}
+        {activeModal === 'SPECIAL_CLAIM' && (
+          <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <h3 className="text-sm font-bold text-text">Lost Ticket / Nominee Death Claim</h3>
+                <button onClick={() => setActiveModal('NONE')} className="p-1 rounded-lg text-text-muted hover:text-text">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setClaimType('LOST_TICKET')}
+                    className={`py-2 rounded-xl border font-bold ${
+                      claimType === 'LOST_TICKET' ? 'bg-primary text-white border-primary' : 'bg-surface-2 border-border'
+                    }`}
+                  >
+                    Lost Ticket Indemnity
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClaimType('NOMINEE_DEATH_CLAIM')}
+                    className={`py-2 rounded-xl border font-bold ${
+                      claimType === 'NOMINEE_DEATH_CLAIM' ? 'bg-primary text-white border-primary' : 'bg-surface-2 border-border'
+                    }`}
+                  >
+                    Nominee / Death Claim
+                  </button>
+                </div>
+
+                {claimType === 'NOMINEE_DEATH_CLAIM' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nominee / Heir Name *"
+                      value={claimantName}
+                      onChange={(e) => setClaimantName(e.target.value)}
+                      className="px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Relation (Son/Spouse)"
+                      value={claimantRelation}
+                      onChange={(e) => setClaimantRelation(e.target.value)}
+                      className="px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={claimantIdType}
+                    onChange={(e) => setClaimantIdType(e.target.value)}
+                    className="px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-semibold"
+                  >
+                    <option value="Aadhaar">Aadhaar Card</option>
+                    <option value="PAN">PAN Card</option>
+                    <option value="Voter ID">Voter ID</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="ID Number *"
+                    value={claimantIdNumber}
+                    onChange={(e) => setClaimantIdNumber(e.target.value)}
+                    className="px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                  />
+                </div>
+
+                {claimType === 'NOMINEE_DEATH_CLAIM' && (
+                  <input
+                    type="text"
+                    placeholder="Death Certificate Ref No. *"
+                    value={deathCertRef}
+                    onChange={(e) => setDeathCertRef(e.target.value)}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                  />
+                )}
+
+                {claimType === 'LOST_TICKET' && (
+                  <label className="flex items-center gap-2 font-semibold text-text cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={indemnityAccepted}
+                      onChange={(e) => setIndemnityAccepted(e.target.checked)}
+                    />
+                    Signed Indemnity Bond / Declaration collected from borrower
+                  </label>
+                )}
+
+                <input
+                  type="text"
+                  placeholder="Verification remarks"
+                  value={claimNotes}
+                  onChange={(e) => setClaimNotes(e.target.value)}
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs"
+                />
+
+                <div>
+                  <label className="font-semibold text-text-muted block mb-1">Owner PIN *</label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    value={claimPin}
+                    onChange={(e) => setClaimPin(e.target.value)}
+                    placeholder="Enter Owner PIN"
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-mono font-bold"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setActiveModal('NONE')}
+                  className="flex-1 py-2 bg-surface-2 border border-border text-xs font-bold rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSpecialClaimSubmit}
+                  disabled={submitting || !claimantIdNumber || !claimPin}
+                  className="flex-1 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {submitting ? 'Verifying...' : 'Authorize & Record Claim'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {printDocType && data && (
+          <GirviPrintModal
+            loan={data}
+            docType={printDocType}
+            onClose={() => setPrintDocType(null)}
+            onPrinted={() => fetchLoanDetail()}
+          />
         )}
       </div>
     </div>

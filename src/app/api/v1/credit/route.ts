@@ -92,6 +92,25 @@ export async function GET(req: NextRequest) {
         }
       }
 
+      const lastPaymentDate = c.payments.length > 0 ? new Date(c.payments[0].paymentDate) : null;
+      const ackMatch = c.notes?.match(/\[BalanceConfirmed\s+(\d{4}-\d{2}-\d{2})/);
+      const lastAckDate = ackMatch ? new Date(ackMatch[1]) : null;
+      const clockAnchor = [c.agreementDate, lastPaymentDate, lastAckDate]
+        .filter((d): d is Date => d instanceof Date && !isNaN(d.getTime()))
+        .sort((a, b) => b.getTime() - a.getTime())[0] || new Date(c.agreementDate);
+
+      const limitationExpiry = new Date(clockAnchor);
+      limitationExpiry.setFullYear(limitationExpiry.getFullYear() + 3);
+      const daysToExpiry = Math.ceil((limitationExpiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      const limitationStatus =
+        c.status === CreditStatus.CLOSED || c.status === CreditStatus.WRITTEN_OFF
+          ? 'SETTLED'
+          : daysToExpiry <= 0
+          ? 'EXPIRED'
+          : daysToExpiry <= 90
+          ? 'EXPIRING_SOON'
+          : 'OK';
+
       return {
         id: c.id,
         creditNo: c.creditNo,
@@ -105,6 +124,9 @@ export async function GET(req: NextRequest) {
         outstandingRupees: Number(c.outstandingPrincipalPaise) / 100,
         agreementDate: c.agreementDate.toISOString().slice(0, 10),
         promiseDate: c.promiseDate.toISOString().slice(0, 10),
+        limitationExpiryDate: limitationExpiry.toISOString().slice(0, 10),
+        limitationStatus,
+        daysToExpiry,
         gracePeriodDays: c.gracePeriodDays,
         ratePerMonthPct: Number(c.ratePerMonthPct),
         isOverdue,

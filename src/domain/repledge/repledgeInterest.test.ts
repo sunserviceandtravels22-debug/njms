@@ -78,4 +78,21 @@ describe('computeRepledgeInterest', () => {
     expect(res.schedule[0].monthNo).toBe(1);
     expect(res.schedule[0].netSpreadPaise).toBeGreaterThan(0n);
   });
+
+  it('matches spec example: customer ₹50,000 @ 2% (₹1,000) vs vendor ₹40,000 @ 1.5% (₹600) => margin ₹400/mo', () => {
+    const res = computeRepledgeInterest({
+      principalPaise: 4000000n, // ₹40,000 vendor loan
+      rateBp: 150, // 1.5% vendor
+      customerPrincipalPaise: 5000000n, // ₹50,000 customer loan
+      customerInterestRateBp: 200, // 2.0% customer
+      interestType: 'SIMPLE',
+      openDate: '2026-01-01',
+      asOfDate: '2026-01-30', // exact 30 inclusive days = 1.0 month
+    });
+
+    expect(res.customerGirviEarningsPaise).toBe(100000n); // ₹1,000
+    expect(res.grossInterestPaise).toBe(60000n); // ₹600
+    expect(res.netSpreadPaise).toBe(40000n); // ₹400 margin
+    expect(res.isLossmaking).toBe(false);
+  });
 });

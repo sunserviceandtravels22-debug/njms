@@ -13,6 +13,8 @@ import {
   ArrowRight,
   Loader2,
   Command,
+  Building2,
+  Sparkles,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -29,26 +31,32 @@ interface SearchData {
   inventory: SearchResult[];
   sales: SearchResult[];
   girvi: SearchResult[];
+  vendorLots?: SearchResult[];
+  orders?: SearchResult[];
   cashbook: SearchResult[];
 }
 
-type TabKey = 'all' | 'customers' | 'inventory' | 'sales' | 'girvi' | 'cashbook';
+type TabKey = 'all' | 'customers' | 'girvi' | 'vendorLots' | 'sales' | 'inventory' | 'orders' | 'cashbook';
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'all', label: 'All', icon: <Search className="w-3.5 h-3.5" /> },
   { key: 'customers', label: 'Customers', icon: <Users className="w-3.5 h-3.5" /> },
-  { key: 'inventory', label: 'Inventory', icon: <Package className="w-3.5 h-3.5" /> },
-  { key: 'sales', label: 'Invoices', icon: <FileText className="w-3.5 h-3.5" /> },
   { key: 'girvi', label: 'Girvi', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+  { key: 'vendorLots', label: 'Vendor Lots', icon: <Building2 className="w-3.5 h-3.5" /> },
+  { key: 'sales', label: 'Bills', icon: <FileText className="w-3.5 h-3.5" /> },
+  { key: 'inventory', label: 'Stock/HUID', icon: <Package className="w-3.5 h-3.5" /> },
+  { key: 'orders', label: 'Orders', icon: <Sparkles className="w-3.5 h-3.5" /> },
   { key: 'cashbook', label: 'Cashbook', icon: <Wallet className="w-3.5 h-3.5" /> },
 ];
 
 const ENTITY_ICONS: Record<string, React.ReactNode> = {
-  customers: <Users className="w-4 h-4 text-primary" />,
-  inventory: <Package className="w-4 h-4 text-emerald-600" />,
-  sales: <FileText className="w-4 h-4 text-blue-600" />,
-  girvi: <ShieldCheck className="w-4 h-4 text-purple-600" />,
-  cashbook: <Wallet className="w-4 h-4 text-amber-600" />,
+  customers: <Users className="w-4 h-4 text-ink" />,
+  inventory: <Package className="w-4 h-4 text-success" />,
+  sales: <FileText className="w-4 h-4 text-link" />,
+  girvi: <ShieldCheck className="w-4 h-4 text-sig-coral" />,
+  vendorLots: <Building2 className="w-4 h-4 text-info" />,
+  orders: <Sparkles className="w-4 h-4 text-warning" />,
+  cashbook: <Wallet className="w-4 h-4 text-body" />,
 };
 
 const BADGE_COLORS: Record<string, string> = {
@@ -121,7 +129,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
 
   const getFilteredResults = useCallback((): { entity: string; items: SearchResult[] }[] => {
     if (!results) return [];
-    const allEntities = ['customers', 'inventory', 'sales', 'girvi', 'cashbook'] as const;
+    const allEntities = ['customers', 'girvi', 'vendorLots', 'sales', 'inventory', 'orders', 'cashbook'] as const;
     if (activeTab === 'all') {
       return allEntities
         .map((e) => ({ entity: e, items: (results as any)[e] || [] }))

@@ -4,12 +4,16 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import {
   RepledgeStatus,
+  RepledgeEventType,
   Direction,
   FlowKind,
   PayMode,
   PayRefType,
   LocationType,
 } from '@prisma/client';
+import { GlPostingService } from '@/server/services/glPosting';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
+import { writeLog } from '@/server/services/activityLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,11 +94,40 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         _sum: { paidPaise: true },
       });
 
+      const releaseLinkId: string | undefined = body.linkId;
       const totalPrincipalSettled = previousSettlements._sum.paidPaise || BigInt(0);
-      const isFullySettled = totalPrincipalSettled >= repledgeLoan.principalPaise;
+      const isFullySettled = !releaseLinkId && pPaid >= repledgeLoan.principalPaise || totalPrincipalSettled >= repledgeLoan.principalPaise;
 
       let newStatus = repledgeLoan.status;
-      if (isFullySettled) {
+      if (releaseLinkId) {
+        // Single packet release from multi-packet lot
+        const targetLink = repledgeLoan.links.find((l) => l.id === releaseLinkId);
+        if (targetLink && !targetLink.returnedOn) {
+          await tx.repledgeLink.update({
+            where: { id: releaseLinkId },
+            data: { status: 'RETURNED', returnedOn: setDate },
+          });
+          if (vaultLocationId) {
+            await tx.girviItem.updateMany({
+              where: { girviLoanId: targetLink.girviId, isReleased: false },
+              data: { locationId: vaultLocationId },
+            });
+            await tx.custodyMovement.create({
+              data: {
+                girviId: targetLink.girviId,
+                itemIds: targetLink.itemIds || [],
+                toLocationId: vaultLocationId,
+                businessDate: setDate,
+                reasonCode: 'REPLEDGE_PART_RETURN',
+                byUserId: user.id,
+                note: `Single packet released from Vendor Lot #${repledgeLoan.loanNo}`,
+              },
+            });
+          }
+        }
+        const remainingLinks = repledgeLoan.links.filter((l) => l.id !== releaseLinkId && !l.returnedOn);
+        newStatus = remainingLinks.length === 0 ? RepledgeStatus.CLOSED : RepledgeStatus.PARTIAL;
+      } else if (isFullySettled) {
         newStatus = RepledgeStatus.CLOSED;
 
         // Mark all links as returned and update custody
@@ -110,7 +143,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         if (vaultLocationId) {
           for (const link of repledgeLoan.links) {
             await tx.girviItem.updateMany({
-              where: { girviLoanId: link.girviId },
+              where: { girviLoanId: link.girviId, isReleased: false },
               data: { locationId: vaultLocationId },
             });
 
@@ -122,7 +155,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
                 businessDate: setDate,
                 reasonCode: 'REPLEDGE_RETURN',
                 byUserId: user.id,
-                note: `Re-pledge Loan #${repledgeLoan.loanNo} Settled & Returned to Vault`,
+                note: `Vendor Lot #${repledgeLoan.loanNo} Settled & Returned to Vault`,
               },
             });
           }
@@ -133,7 +166,21 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
       const uLoan = await tx.repledgeLoan.update({
         where: { id },
-        data: { status: newStatus },
+        data: {
+          status: newStatus,
+          closedAt: newStatus === RepledgeStatus.CLOSED ? setDate : undefined,
+        },
+      });
+
+      await tx.repledgeEvent.create({
+        data: {
+          loanId: id,
+          type: newStatus === RepledgeStatus.CLOSED ? RepledgeEventType.CLOSE : RepledgeEventType.SETTLEMENT,
+          amountPaise: totalPaid,
+          date: setDate,
+          note: notes || `Settlement paid to ${repledgeLoan.vendorId}`,
+          byUserId: user.id,
+        },
       });
 
       // 3. Post Cash Out ledger entry (Money paid to Financier)
@@ -168,6 +215,30 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           },
         });
       }
+
+      const glLines: Array<{ accountCode: string; debitPaise: bigint; creditPaise: bigint }> = [];
+      if (pPaid > 0n) glLines.push({ accountCode: '2005', debitPaise: pPaid, creditPaise: 0n });
+      if (iPaid > 0n) glLines.push({ accountCode: '4004', debitPaise: iPaid, creditPaise: 0n });
+      glLines.push({ accountCode: glAccountForPayMode(paymentMode), debitPaise: 0n, creditPaise: totalPaid });
+
+      await GlPostingService.postJournalEntry(tx, {
+        journalDate: setDate,
+        refType: 'REPLEDGE_SETTLE',
+        refId: voucherNo,
+        narration: `Vendor payment #${repledgeLoan.loanNo} to ${repledgeLoan.vendorId}`,
+        createdById: user.id,
+        lines: glLines,
+      });
+
+      await writeLog({
+        module: 'REPLEDGE',
+        entityType: 'REPLEDGE_LOAN',
+        entityId: id,
+        action: 'VENDOR_LOAN_SETTLED',
+        after: { loanNo: repledgeLoan.loanNo, totalPaidPaise: totalPaid.toString(), newStatus },
+        userId: user.id,
+        tx,
+      });
 
       return [st, uLoan];
     });

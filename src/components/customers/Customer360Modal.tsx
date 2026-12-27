@@ -438,7 +438,7 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
 
           <div className="flex items-center gap-2">
             <Link
-              href="/pos"
+              href="/sales/pos"
               onClick={onClose}
               className="px-3.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-bold text-text hover:bg-border transition-colors flex items-center gap-1.5"
             >

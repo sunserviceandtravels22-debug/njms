@@ -36,17 +36,13 @@ if (fs.existsSync(envPath)) {
   console.log('[server.js] No .env file found at:', envPath, '— relying on system environment variables');
 }
 
-// ─── Step 2: Ensure DATABASE_URL is always set to Hostinger ───────────────────
-const HOSTINGER_DB_URL =
-  'mysql://u148306822_admin:%2FYREd%5ExERMb_%24q8@srv2209.hstgr.io:3306/u148306822_njms?connection_limit=10&connect_timeout=30';
-
-const currentDbUrl = process.env.DATABASE_URL || '';
-if (!currentDbUrl || currentDbUrl.includes('localhost') || currentDbUrl.includes('njms_dev') || currentDbUrl.includes('root:password')) {
-  console.log('[server.js] DATABASE_URL not set or is placeholder — using Hostinger production database');
-  process.env.DATABASE_URL = HOSTINGER_DB_URL;
-} else {
-  console.log('[server.js] DATABASE_URL loaded from environment');
+// ─── Step 2: Verify DATABASE_URL is configured via .env or environment ────────
+const currentDbUrl = (process.env.DATABASE_URL || '').trim();
+if (!currentDbUrl) {
+  console.error('[server.js] FATAL: DATABASE_URL is not set. Configure .env before starting NJMS.');
+  process.exit(1);
 }
+console.log('[server.js] DATABASE_URL loaded from environment');
 
 // ─── Step 3: Set required defaults if missing ──────────────────────────────────
 if (!process.env.NODE_ENV) process.env.NODE_ENV = 'production';

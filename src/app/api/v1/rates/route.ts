@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { Metal } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { createSnapshot } from '@/server/services/rateSnapshot';
+import { getLiveDashboardRates } from '@/server/services/dailyRates';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,7 +89,9 @@ export async function GET(req: NextRequest) {
       isToday,
     }));
 
-    return NextResponse.json({ ok: true, data: formatted, isToday });
+    const summary = await getLiveDashboardRates();
+
+    return NextResponse.json({ ok: true, data: formatted, isToday, summary });
   } catch (error: any) {
     console.error('Fetch daily rates error:', error);
     return NextResponse.json({ ok: false, error: 'Failed to fetch daily rates' }, { status: 500 });
@@ -149,25 +152,39 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Now synchronize RateSnapshot so all inventory and memo modules stay in sync
+    // Now synchronize derived purities & RateSnapshot so all modules stay in sync
     try {
       const allDaily = await db.dailyRate.findMany({
         where: { date: todayObj },
       });
       const g24 = allDaily.find((r) => r.metal === 'GOLD' && r.purityPpt >= 999)?.ratePaisePerGram;
       const g22 = allDaily.find((r) => r.metal === 'GOLD' && r.purityPpt === 916)?.ratePaisePerGram;
-      const sil = allDaily.find((r) => r.metal === 'SILVER')?.ratePaisePerGram;
+      const g18 = allDaily.find((r) => r.metal === 'GOLD' && r.purityPpt === 750)?.ratePaisePerGram;
+      const g14 = allDaily.find((r) => r.metal === 'GOLD' && r.purityPpt === 585)?.ratePaisePerGram;
+      const sil = allDaily.find((r) => r.metal === 'SILVER' && r.purityPpt >= 999)?.ratePaisePerGram
+        ?? allDaily.find((r) => r.metal === 'SILVER')?.ratePaisePerGram;
+      const sil925 = allDaily.find((r) => r.metal === 'SILVER' && r.purityPpt === 925)?.ratePaisePerGram;
 
       if (g24 || sil) {
         const fallback24 = g24 ?? BigInt(700_000);
         const fallback22 = g22 ?? BigInt(Math.round(Number(fallback24) * 0.916));
+        const fallback18 = g18 ?? BigInt(Math.round(Number(fallback24) * 0.750));
+        const fallback14 = g14 ?? BigInt(Math.round(Number(fallback24) * 0.585));
         const fallbackSil = sil ?? BigInt(85_000);
+        const fallbackSil925 = sil925 ?? BigInt(Math.round(Number(fallbackSil) * 0.925));
+
+        if (!g18) await saveDailyRate(todayObj, 'GOLD', 750, fallback18, null, user.id);
+        if (!g14) await saveDailyRate(todayObj, 'GOLD', 585, fallback14, null, user.id);
+        if (!sil925) await saveDailyRate(todayObj, 'SILVER', 925, fallbackSil925, null, user.id);
 
         await createSnapshot(
           {
             gold24Paise: fallback24,
             gold22Paise: fallback22,
+            gold18Paise: fallback18,
+            gold14Paise: fallback14,
             silver999Paise: fallbackSil,
+            silver925Paise: fallbackSil925,
             source: 'MANUAL',
             note: 'Updated via Rates Management',
           },

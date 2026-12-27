@@ -118,6 +118,47 @@ export default function PosSaleTerminalPage() {
   const [submitting, setSubmitting] = useState(false);
   const [completedSale, setCompletedSale] = useState<any | null>(null);
   const [printFormat, setPrintFormat] = useState<'A4' | 'THERMAL'>('A4');
+  const [isEstimatesOpen, setIsEstimatesOpen] = useState(false);
+  const [estimatesList, setEstimatesList] = useState<any[]>([]);
+  const [savingEstimate, setSavingEstimate] = useState(false);
+
+  const loadEstimates = async () => {
+    try {
+      const r = await fetch('/api/v1/sales/estimates', { credentials: 'include' });
+      const j = await r.json();
+      if (j.ok) setEstimatesList(j.data || []);
+    } catch {}
+  };
+
+  const handleSaveEstimate = async () => {
+    if (cartItems.length === 0) return;
+    setSavingEstimate(true);
+    try {
+      const serialItems = cartItems.map((it) => ({
+        ...it,
+        ratePaisePerGram: (it.ratePaisePerGram || 0n).toString(),
+        makingValuePaise: (it.makingValuePaise || 0n).toString(),
+        hallmarkingFeePaise: (it.hallmarkingFeePaise || 0n).toString(),
+        discountPaise: (it.discountPaise || 0n).toString(),
+      }));
+      const r = await fetch('/api/v1/sales/estimates', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: selectedCustomer?.name || walkInName.trim() || 'Walk-in Customer',
+          customerPhone: selectedCustomer?.phone || walkInPhone.trim() || '',
+          items: serialItems,
+          totalRupees: Math.round(Number(taxSummary?.finalInvoiceTotalPaise || 0n) / 100),
+        }),
+      });
+      const j = await r.json();
+      alert(j.message || j.error);
+      if (j.ok) loadEstimates();
+    } finally {
+      setSavingEstimate(false);
+    }
+  };
 
   // Digital Scale Verification State (Sprint 6)
   const [scaleModalItem, setScaleModalItem] = useState<CartItem | null>(null);
@@ -242,19 +283,19 @@ export default function PosSaleTerminalPage() {
     setScaleModalItem(null);
   };
 
-  // Load benchmark rates
+  // Load live Dashboard benchmark rates (synced via /api/v1/rates + njms-rates-updated)
   const fetchRates = async () => {
     setRatesLoading(true);
     try {
-      const res = await fetch('/api/v1/rates/benchmark', { credentials: 'include' });
+      const res = await fetch('/api/v1/rates', { credentials: 'include' });
       const json = await res.json();
-      if (json.ok && json.data) {
-        setGold24Rate(json.data.gold24PerGramRupees || 7500);
-        setGold22Rate(json.data.gold22PerGramRupees || 6870);
-        setGold18Rate(json.data.gold18PerGramRupees || 5625);
-        setGold14Rate(json.data.gold14PerGramRupees || 4388);
-        setSilver999Rate(json.data.silver999PerGramRupees || 90);
-        setSilver925Rate(json.data.silver925PerGramRupees || 83);
+      if (json.ok && json.summary) {
+        setGold24Rate(json.summary.gold24PerGram || 7500);
+        setGold22Rate(json.summary.gold22PerGram || 6870);
+        setGold18Rate(json.summary.gold18PerGram || 5625);
+        setGold14Rate(json.summary.gold14PerGram || 4388);
+        setSilver999Rate(json.summary.silver999PerGram || 90);
+        setSilver925Rate(json.summary.silver925PerGram || 83);
       }
     } catch (err) {
       console.error('Failed to load rates', err);
@@ -265,31 +306,53 @@ export default function PosSaleTerminalPage() {
 
   useEffect(() => {
     fetchRates();
+    const onRateUpdate = () => fetchRates();
+    window.addEventListener('njms-rates-updated', onRateUpdate);
+    return () => window.removeEventListener('njms-rates-updated', onRateUpdate);
   }, []);
 
-  // Live Inventory Search
+  // Live Inventory Search (supports both json.data.items and json.data arrays)
+  const [stockWarning, setStockWarning] = useState<string | null>(null);
   useEffect(() => {
     if (!stockSearchQuery.trim()) {
       setStockResults([]);
+      setStockWarning(null);
       return;
     }
     const timer = setTimeout(async () => {
       setStockSearching(true);
       try {
         const res = await fetch(
-          `/api/v1/inventory?status=IN_STOCK&search=${encodeURIComponent(stockSearchQuery)}&limit=10`,
+          `/api/v1/inventory?search=${encodeURIComponent(stockSearchQuery.trim())}&limit=10`,
           { credentials: 'include' }
         );
         const json = await res.json();
-        if (json.ok && Array.isArray(json.data)) {
-          setStockResults(json.data);
+        const list = Array.isArray(json.data?.items)
+          ? json.data.items
+          : Array.isArray(json.data)
+          ? json.data
+          : [];
+        const inStock = list.filter((it: any) => it.status === 'IN_STOCK');
+        setStockResults(inStock);
+
+        const exactBlocked = list.find(
+          (it: any) =>
+            it.tagNo?.toLowerCase() === stockSearchQuery.trim().toLowerCase() &&
+            it.status !== 'IN_STOCK'
+        );
+        if (exactBlocked) {
+          setStockWarning(
+            `Tag #${exactBlocked.tagNo} (${exactBlocked.name}) has status "${exactBlocked.status}" and cannot be billed.`
+          );
+        } else {
+          setStockWarning(null);
         }
       } catch (err) {
         console.error('Failed to search stock', err);
       } finally {
         setStockSearching(false);
       }
-    }, 250);
+    }, 220);
     return () => clearTimeout(timer);
   }, [stockSearchQuery]);
 
@@ -550,9 +613,27 @@ export default function PosSaleTerminalPage() {
           <span className="text-amber-700 font-bold">18K: ₹{gold24Rate ? Math.round(gold24Rate * 0.75) : 5625}/g</span>
           <span className="text-border">|</span>
           <span className="text-slate-600 font-bold">Silver: ₹{silver999Rate}/g</span>
+          <button
+            type="button"
+            onClick={handleSaveEstimate}
+            disabled={savingEstimate || cartItems.length === 0}
+            className="ml-2 px-2.5 py-1 rounded-lg bg-surface border border-border text-[11px] font-bold hover:bg-border/30"
+          >
+            {savingEstimate ? 'Saving...' : 'Save Estimate'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsEstimatesOpen(true);
+              loadEstimates();
+            }}
+            className="px-2.5 py-1 rounded-lg bg-surface border border-border text-[11px] font-bold hover:bg-border/30"
+          >
+            Estimates ({estimatesList.length})
+          </button>
           <Link
             href="/sales"
-            className="ml-2 text-[11px] text-primary hover:underline font-bold flex items-center gap-1"
+            className="ml-1 text-[11px] text-primary hover:underline font-bold flex items-center gap-1"
           >
             <Receipt className="w-3.5 h-3.5" />
             Invoice History
@@ -709,6 +790,14 @@ export default function PosSaleTerminalPage() {
                 </button>
               </div>
             </div>
+
+            {/* Stock status warning (SOLD / JANGAD / etc.) */}
+            {stockWarning && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{stockWarning}</span>
+              </div>
+            )}
 
             {/* In-Stock Autocomplete Results */}
             {stockResults.length > 0 && (
@@ -1587,6 +1676,55 @@ export default function PosSaleTerminalPage() {
                 Apply Weight to Item
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* M4 (SAL-04) Estimates Drawer Modal */}
+      {isEstimatesOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setIsEstimatesOpen(false)}>
+          <div className="bg-surface border border-border rounded-2xl max-w-lg w-full p-5 space-y-3 text-xs max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <h3 className="text-sm font-bold text-text">Saved Non-Posting Estimates (SAL-04)</h3>
+              <button onClick={() => setIsEstimatesOpen(false)}><X className="w-4 h-4" /></button>
+            </div>
+            {estimatesList.length === 0 ? (
+              <div className="py-8 text-center text-text-muted">No saved estimates. Click &ldquo;Save Estimate&rdquo; from POS bar.</div>
+            ) : (
+              <div className="divide-y divide-border">
+                {estimatesList.map((est) => (
+                  <div key={est.id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                      <strong className="text-text">{est.estimateNo}</strong> · {est.customerName}
+                      <div className="text-[11px] text-text-muted">
+                        {(est.items || []).length} item(s) · Est ₹{Number(est.totalRupees || 0).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const restored = (est.items || []).map((it: any) => ({
+                            ...it,
+                            ratePaisePerGram: BigInt(it.ratePaisePerGram || 0),
+                            makingValuePaise: BigInt(it.makingValuePaise || 0),
+                            hallmarkingFeePaise: BigInt(it.hallmarkingFeePaise || 0),
+                            discountPaise: BigInt(it.discountPaise || 0),
+                          }));
+                          setCartItems(restored);
+                          if (est.customerName && est.customerName !== 'Walk-in Customer') setWalkInName(est.customerName);
+                          if (est.customerPhone) setWalkInPhone(est.customerPhone);
+                          setIsEstimatesOpen(false);
+                        }}
+                        className="px-2.5 py-1 bg-primary text-white rounded-lg font-bold"
+                      >
+                        Convert to POS Bill
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -8,6 +8,7 @@ import { getEffectiveTouch } from './touchSchedule';
 import { writeLog, LogAction } from './activityLog';
 import { computePayable } from '@/domain/touchCalc';
 import { buildConversionLines } from '@/domain/memoConvert';
+import { PostingRules } from './postingRules';
 
 export interface ReceiveMemoInLineInput {
   category: string;
@@ -130,7 +131,23 @@ export async function receiveMemoIn(
       createdLines.push(updatedLine);
     }
 
-    // 5. Activity log
+    // 5. Post to 5-Ledger central engine
+    await PostingRules.postMemoInReceipt(tx, {
+      memoInId: memo.id,
+      businessDate: input.receivedOn ?? new Date(),
+      lines: createdLines.map((l) => {
+        const purityPpt = l.testedPurityPpt ?? l.statedPurityPpt;
+        return {
+          metal: l.metal,
+          purityPpt,
+          grossWeightMg: l.grossMg,
+          fineWeightMg: Math.round((l.netMg * purityPpt) / 1000),
+        };
+      }),
+      byUserId: userId,
+    });
+
+    // 6. Activity log
     await writeLog({
       tx,
       userId,
@@ -207,6 +224,19 @@ export async function returnMemoLine(
         data: { status: 'RETURNED_TO_VENDOR' },
       });
     }
+
+    // Post to 5-Ledger central engine
+    await PostingRules.postMemoInReturn(tx, {
+      memoId: line.memoInId,
+      lineId: line.id,
+      gatePassNo: `GP-${line.id.slice(-8).toUpperCase()}`,
+      metal: line.metal,
+      purityPpt: line.testedPurityPpt ?? line.statedPurityPpt,
+      grossWeightMg: line.grossMg,
+      netWeightMg: line.netMg,
+      businessDate: new Date(),
+      userId,
+    });
 
     await writeLog({
       tx,
@@ -425,7 +455,20 @@ export async function convertMemoToSale(
       });
     }
 
-    // 7. ActivityLog entry for conversion
+    // 7. Post to 5-Ledger central engine
+    await PostingRules.postMemoInConvert(tx, {
+      memoId: line.memoInId,
+      lineId: line.id,
+      purchaseLotId: purchaseLot.id,
+      metal: line.metal,
+      purityPpt: line.testedPurityPpt ?? line.statedPurityPpt,
+      grossWeightMg: line.grossMg,
+      netWeightMg: line.netMg,
+      businessDate: new Date(),
+      userId,
+    });
+
+    // 8. ActivityLog entry for conversion
     await writeLog({
       tx,
       userId,

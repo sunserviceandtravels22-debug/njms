@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUser, verifyPin } from '@/server/auth';
+import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { rupeesToPaise } from '@/domain/money';
+import { PinGate } from '@/server/auth/pinGate';
+import { writeLog } from '@/server/services/activityLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,49 +35,19 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       );
     }
 
-    // Role-based Security Gate: STAFF require a verified Manager/Owner PIN
-    let approvedByUserId = user.id;
-    if (user.role === 'STAFF') {
-      if (!managerPin) {
-        return NextResponse.json(
-          { ok: false, error: 'Manager PIN is required for interest waiver' },
-          { status: 403 }
-        );
-      }
-
-      // Find an active Manager or Owner to verify PIN
-      const managers = await db.user.findMany({
-        where: {
-          role: { in: ['OWNER', 'MANAGER'] },
-          active: true,
-        },
-      });
-
-      let pinValid = false;
-      for (const mgr of managers) {
-        if (await verifyPin(mgr.id, managerPin)) {
-          pinValid = true;
-          approvedByUserId = mgr.id;
-          break;
-        }
-      }
-
-      if (!pinValid) {
-        return NextResponse.json(
-          { ok: false, error: 'Invalid Manager PIN. Authorization rejected.' },
-          { status: 403 }
-        );
-      }
-    } else if (managerPin) {
-      // If manager/owner provided PIN, verify it
-      const isValid = await verifyPin(user.id, managerPin);
-      if (!isValid) {
-        return NextResponse.json(
-          { ok: false, error: 'Invalid PIN' },
-          { status: 403 }
-        );
-      }
+    // Role-based Security Gate: Interest waiver requires OWNER PIN authorization
+    const pinResult = await PinGate.authorize({
+      currentUser: user as any,
+      requiredTier: 'OWNER',
+      pin: managerPin,
+    });
+    if (!pinResult.authorized) {
+      return NextResponse.json(
+        { ok: false, error: pinResult.error || 'Owner Authorization PIN is required for interest waiver.' },
+        { status: 403 }
+      );
     }
+    const approvedByUserId = pinResult.authorizedByUserId || user.id;
 
     const waivedPaise = rupeesToPaise(waiverAmt);
     const now = new Date();
@@ -96,6 +68,21 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         waivedReason: reason?.trim(),
         closingPrincipalPaise: loan.principalPaise,
       },
+    });
+
+    await writeLog({
+      module: 'GIRVI',
+      entityType: 'GIRVI_INTEREST_LEDGER',
+      entityId: ledgerEntry.id,
+      action: 'WAIVE_GIRVI_INTEREST',
+      pinUsedBy: approvedByUserId,
+      reasonText: reason?.trim(),
+      after: {
+        loanNo: loan.loanNo,
+        waivedInterestRupees: waiverAmt,
+      },
+      userId: user.id,
+      tx: db,
     });
 
     await writeAuditLog({

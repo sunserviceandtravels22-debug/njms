@@ -10,6 +10,10 @@ import {
   SarafaSaleItemInput,
   GstRegimeMode,
 } from '@/domain/sales/sarafaSaleCalc';
+import { PostingRules } from '@/server/services/postingRules';
+import { ComplianceEngine } from '@/server/services/complianceEngine';
+import { GlPostingService } from '@/server/services/glPosting';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import {
   PayMode,
   Direction,
@@ -187,12 +191,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (isHighValueInvoice && !finalPan) {
+    // Centralized Statutory Compliance Gate (Sprint 5: Rule 114B, Sec 269ST, PMLA)
+    const compliance = await ComplianceEngine.checkTransaction({
+      entityType: 'Sale',
+      customerId: finalCustomerId || undefined,
+      customerName: finalCustomerName,
+      panOrAadhaar: finalPan || undefined,
+      totalInvoicePaise: taxSummary.finalInvoiceTotalPaise,
+      cashPaise: cashInPaise,
+      isInterState: Boolean(isInterState),
+      userId: user.id,
+    });
+
+    if (!compliance.allowed) {
       return NextResponse.json(
         {
           ok: false,
-          error:
-            'Income Tax Compliance: PAN or Aadhaar number is mandatory for jewelry invoices of ₹2,00,000 or above.',
+          error: compliance.message || 'Statutory compliance check failed',
+          ruleCode: compliance.ruleCode,
+          action: compliance.action,
         },
         { status: 400 }
       );
@@ -223,11 +240,44 @@ export async function POST(req: NextRequest) {
 
     const saleDate = invoiceDate ? new Date(invoiceDate) : new Date();
     const datePrefix = saleDate.toISOString().slice(2, 10).replace(/-/g, '');
-    const invoiceNo = `INV-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
     const idempotencyKey = `POS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    // Check HUID enforcement & GST Regime setting
+    const policyRows = await db.setting.findMany({
+      where: { key: { in: ['tax.gstRegime', 'sales.enforceHuid'] } },
+    });
+    const policyMap = new Map(policyRows.map((r) => [r.key, r.value]));
+    const gstRegime = String(policyMap.get('tax.gstRegime') || 'REGULAR').toUpperCase();
+    const enforceHuid = Boolean(policyMap.get('sales.enforceHuid') ?? false);
+
+    if (enforceHuid && gstMode !== 'EXEMPT') {
+      const missingHuid = items.find(
+        (it: SarafaSaleItemInput) => it.metal === 'GOLD' && (it.purityPpt || 916) >= 585 && !it.huid?.trim()
+      );
+      if (missingHuid) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `BIS Hallmarking HUID (6-character alphanumeric) is required for gold ornament "${missingHuid.name}".`,
+          },
+          { status: 400 }
+        );
+      }
+    }
 
     // 7. Atomic Database Execution
     const result = await db.$transaction(async (tx) => {
+      // Step A0: Sequential gapless invoice numbering based on tax regime (GST vs Bill of Supply)
+      const isTaxInvoice = gstMode !== 'EXEMPT' && gstRegime === 'REGULAR';
+      const counterKey = isTaxInvoice ? 'sale_gst_invoice_no' : 'sale_nongst_invoice_no';
+      const counter = await tx.counter.upsert({
+        where: { key: counterKey },
+        update: { nextValue: { increment: 1 } },
+        create: { key: counterKey, nextValue: 2 },
+      });
+      const seqVal = String(counter.nextValue - 1).padStart(5, '0');
+      const invoiceNo = isTaxInvoice ? `GST-${seqVal}` : `BOS-${seqVal}`;
+
       // Step A: Create Sale Invoice
       const sale = await tx.sale.create({
         data: {
@@ -341,7 +391,7 @@ export async function POST(req: NextRequest) {
             data: {
               businessDate: saleDate,
               refType: PayRefType.SALE,
-              refId: sale.id,
+              refId: invoiceNo,
               direction: Direction.IN,
               flowKind: FlowKind.SALE_RECEIPT,
               mode: t.mode,
@@ -353,6 +403,22 @@ export async function POST(req: NextRequest) {
           createdPayments.push(p);
         }
       }
+
+      // Step D2: Post across 5 Ledgers (Fine-Metal Ledger OUT + Outbox Event)
+      await PostingRules.postSaleEvent(tx, {
+        businessDate: saleDate,
+        saleId: sale.id,
+        byUserId: user.id,
+        items: computedItems
+          .filter((ci) => Boolean(ci.raw.inventoryItemId))
+          .map((ci) => ({
+            inventoryItemId: ci.raw.inventoryItemId as string,
+            metal: ci.raw.metal === 'SILVER' ? Metal.SILVER : Metal.GOLD,
+            purityPpt: ci.raw.purityPpt || (ci.raw.metal === 'SILVER' ? 800 : 916),
+            grossWeightMg: ci.raw.grossWeightMg,
+            fineWeightMg: ci.calc.fineWeightMg,
+          })),
+      });
 
       // Step E: Promissory Udhar / CustomerCredit Scaffolding
       let customerCreditRecord = null;
@@ -385,6 +451,63 @@ export async function POST(req: NextRequest) {
         await tx.sale.update({
           where: { id: sale.id },
           data: { creditId: customerCreditRecord.id },
+        });
+      }
+
+      // Step F: Balanced Double-Entry GL Posting for Sale
+      const totalMakingPaise = computedItems.reduce((s, c) => s + c.calc.makingChargePaise, 0n);
+      const totalInvoiceDebit = taxSummary.finalInvoiceTotalPaise;
+      const salesRevenueCredit =
+        totalInvoiceDebit -
+        taxSummary.cgstPaise -
+        taxSummary.sgstPaise -
+        taxSummary.igstPaise -
+        totalMakingPaise;
+
+      const debitLines: Array<{ accountCode: string; debitPaise: bigint; creditPaise: bigint }> = [
+        ...(cashInPaise > 0n ? [{ accountCode: glAccountForPayMode('CASH'), debitPaise: cashInPaise, creditPaise: 0n }] : []),
+        ...(upiInPaise > 0n ? [{ accountCode: glAccountForPayMode('UPI'), debitPaise: upiInPaise, creditPaise: 0n }] : []),
+        ...(cardInPaise > 0n ? [{ accountCode: glAccountForPayMode('CARD'), debitPaise: cardInPaise, creditPaise: 0n }] : []),
+        ...(bankInPaise > 0n ? [{ accountCode: glAccountForPayMode('BANK'), debitPaise: bankInPaise, creditPaise: 0n }] : []),
+        ...(oldGoldTotalPaise > 0n ? [{ accountCode: '1008', debitPaise: oldGoldTotalPaise, creditPaise: 0n }] : []),
+        ...(advanceInPaise > 0n ? [{ accountCode: '2007', debitPaise: advanceInPaise, creditPaise: 0n }] : []),
+        ...(tenderSplit.promissoryCreditPaise > 0n
+          ? [{ accountCode: '1005', debitPaise: tenderSplit.promissoryCreditPaise, creditPaise: 0n }]
+          : []),
+      ];
+
+      const debitSum = debitLines.reduce((s, l) => s + l.debitPaise, 0n);
+      const creditLines: Array<{ accountCode: string; debitPaise: bigint; creditPaise: bigint }> = [];
+      if (salesRevenueCredit > 0n) {
+        creditLines.push({ accountCode: '3001', debitPaise: 0n, creditPaise: salesRevenueCredit });
+      }
+      if (totalMakingPaise > 0n) {
+        creditLines.push({ accountCode: '3002', debitPaise: 0n, creditPaise: totalMakingPaise });
+      }
+      if (taxSummary.cgstPaise > 0n) {
+        creditLines.push({ accountCode: '2002', debitPaise: 0n, creditPaise: taxSummary.cgstPaise });
+      }
+      if (taxSummary.sgstPaise > 0n) {
+        creditLines.push({ accountCode: '2003', debitPaise: 0n, creditPaise: taxSummary.sgstPaise });
+      }
+      if (taxSummary.igstPaise > 0n) {
+        creditLines.push({ accountCode: '2004', debitPaise: 0n, creditPaise: taxSummary.igstPaise });
+      }
+      const creditSum = creditLines.reduce((s, l) => s + l.creditPaise, 0n);
+      if (debitSum > creditSum) {
+        creditLines.push({ accountCode: '3001', debitPaise: 0n, creditPaise: debitSum - creditSum });
+      } else if (creditSum > debitSum) {
+        debitLines.push({ accountCode: '4007', debitPaise: creditSum - debitSum, creditPaise: 0n });
+      }
+
+      if (debitSum > 0n) {
+        await GlPostingService.postJournalEntry(tx, {
+          journalDate: saleDate,
+          refType: 'POS_SALE',
+          refId: invoiceNo,
+          narration: `${isTaxInvoice ? 'Tax Invoice' : 'Bill of Supply'} #${invoiceNo} — ${finalCustomerName}`,
+          createdById: user.id,
+          lines: [...debitLines, ...creditLines],
         });
       }
 

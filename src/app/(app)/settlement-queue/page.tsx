@@ -28,6 +28,8 @@ export default function SettlementQueuePage() {
   const [lots, setLots] = useState<QueuedLot[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [settlementRatePaise, setSettlementRatePaise] = useState<number>(750000); // Default ₹7,500/g in paise
+  const [settlementMode, setSettlementMode] = useState<'CASH_BANK' | 'LAGDI_BARTER' | 'SCRAP_OFFSET'>('CASH_BANK');
+  const [partialGrams, setPartialGrams] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [settling, setSettling] = useState(false);
 
@@ -64,11 +66,13 @@ export default function SettlementQueuePage() {
   };
 
   const selectedLots = lots.filter((l) => selectedIds.has(l.id));
-  const selectedFineMg = selectedLots.reduce((acc, l) => acc + l.totalFineMg, 0);
+  const selectedFineMg = selectedLots.reduce((acc, l) => acc + (l.openFineMg > 0 ? l.openFineMg : l.totalFineMg), 0);
+  const parsedPartialMg = partialGrams ? Math.round(parseFloat(partialGrams) * 1000) : undefined;
+  const effectiveFineMg = parsedPartialMg && parsedPartialMg > 0 ? parsedPartialMg : selectedFineMg;
 
   // Live recalculated payable
   const calculatedPayablePaise =
-    (BigInt(selectedFineMg) * BigInt(settlementRatePaise)) / 1000n;
+    (BigInt(effectiveFineMg) * BigInt(settlementRatePaise)) / 1000n;
 
   const handleSettle = async () => {
     if (selectedIds.size === 0) return;
@@ -81,7 +85,9 @@ export default function SettlementQueuePage() {
         body: JSON.stringify({
           lotIds: Array.from(selectedIds),
           settlementRatePaisePerGram: settlementRatePaise,
-          reason: 'Bulk settled via S-254 Settlement Queue',
+          fineMgToFix: parsedPartialMg && parsedPartialMg > 0 ? parsedPartialMg : undefined,
+          settlementMode,
+          reason: `Settled via Settlement Queue (${settlementMode})`,
           overrideVarianceWarning: true,
         }),
       });
@@ -138,23 +144,51 @@ export default function SettlementQueuePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-text-muted mb-0.5">
-                Settlement Bullion Rate (₹/g)
+                Settlement Mode
+              </label>
+              <select
+                value={settlementMode}
+                onChange={(e: any) => setSettlementMode(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-border bg-bg text-xs font-bold text-text"
+              >
+                <option value="CASH_BANK">Cash / Bank (रुपये)</option>
+                <option value="LAGDI_BARTER">Bullion Barter (लगड़ी सोना)</option>
+                <option value="SCRAP_OFFSET">Old Scrap Bar (स्क्रैप एडजस्ट)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-text-muted mb-0.5">
+                Tranche Weight (g)
+              </label>
+              <input
+                type="number"
+                placeholder={`All (${(selectedFineMg / 1000).toFixed(3)}g)`}
+                value={partialGrams}
+                onChange={(e) => setPartialGrams(e.target.value)}
+                className="w-28 px-2.5 py-1.5 rounded-lg border border-border bg-bg text-sm font-bold text-text"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-text-muted mb-0.5">
+                Bullion Rate (₹/g)
               </label>
               <input
                 type="number"
                 value={settlementRatePaise / 100}
                 onChange={(e) => setSettlementRatePaise(Math.round(parseFloat(e.target.value || '0') * 100))}
-                className="w-32 px-2.5 py-1.5 rounded-lg border border-border bg-bg text-sm font-bold text-text"
+                className="w-28 px-2.5 py-1.5 rounded-lg border border-border bg-bg text-sm font-bold text-text"
               />
             </div>
 
             <button
               onClick={handleSettle}
               disabled={settling}
-              className="px-5 py-2 mt-3.5 rounded-xl bg-primary text-white font-bold hover:bg-primary/90 shadow-sm transition-colors text-sm"
+              className="px-5 py-2 mt-4 rounded-xl bg-primary text-white font-bold hover:bg-primary/90 shadow-sm transition-colors text-sm"
             >
               {settling ? 'Settling...' : 'Confirm & Settle'}
             </button>
