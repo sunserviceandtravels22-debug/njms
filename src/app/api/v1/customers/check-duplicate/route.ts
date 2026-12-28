@@ -73,10 +73,10 @@ export async function POST(req: NextRequest) {
         let matchScore = 0;
         const reasons: string[] = [];
 
-        if (cleanPhone && c.phone === cleanPhone) {
+        if (cleanPhone && c.phone && c.phone === cleanPhone) {
           matchScore = 100;
           reasons.push('Exact phone match');
-        } else if (cleanPhone && c.altPhone === cleanPhone) {
+        } else if (cleanPhone && c.altPhone && c.altPhone === cleanPhone) {
           matchScore = Math.max(matchScore, 90);
           reasons.push('Matches alternate phone');
         }

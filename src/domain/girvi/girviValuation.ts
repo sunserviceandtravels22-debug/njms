@@ -124,7 +124,7 @@ export interface GirviItemValuationInput {
   stoneDeductionGrams?: number;
   purityPct: number; // e.g., 75 for 75% pure metal (-25% impurity)
   fineRateRupeesPerGram: number; // Dashboard 24K Gold or 999 Silver rate per gram
-  securityDeductionPct?: number; // 25 (75% LTV) or 50 (50% LTV), default 25
+  securityDeductionPct?: number; // Default 35 (65% LTV), or 50 (50% LTV), or custom
 }
 
 export interface GirviItemValuationResult {
@@ -141,10 +141,25 @@ export interface GirviItemValuationResult {
   securityDeductionPct: number;
   securityMarginRupees: number;
   safeLoanValueRupees: number;
+  loanAt35SecurityRupees: number;
+  securityMargin35Rupees: number;
   loanAt25SecurityRupees: number;
   securityMargin25Rupees: number;
   loanAt50SecurityRupees: number;
   securityMargin50Rupees: number;
+}
+
+export interface GirviDualLtvMeters {
+  principalRupees: number;
+  actualMetalValueRupees: number;
+  benchmarkMetalValueRupees: number;
+  actualLtvPct: number;
+  actualSecurityMarginPct: number;
+  benchmarkLtvPct: number;
+  benchmarkSecurityMarginPct: number;
+  maxLendableAtDefaultRupees: number;
+  lendableUsedPct: number;
+  isDangerActual: boolean;
 }
 
 /**
@@ -153,8 +168,8 @@ export interface GirviItemValuationResult {
  * 2. Actual Pure Metal = Net Weight × (Purity % / 100)   [equivalently Net Weight - Impurity %]
  * 3. Full Metal Value = Actual Pure Metal × Actual Rate (₹/g)
  * 4. Security Value = Full Metal Value × (1 - Security Deduction % / 100)
- *    - 25% Security Value (-25%) => 75% of Full Metal Value
- *    - 50% Security Value (-50%) => 50% of Full Metal Value
+ *    - 35% Security Value (-35%, Default) => 65% of Full Metal Value
+ *    - 50% Security Value (-50%)          => 50% of Full Metal Value
  */
 export function calculateGirviItemValuation(
   input: GirviItemValuationInput
@@ -172,13 +187,16 @@ export function calculateGirviItemValuation(
   const rate = Math.max(0, Number(input.fineRateRupeesPerGram) || 0);
   const fullMetalValueRupees = roundHalfUp(actualPureMetalGrams * rate);
 
+  const loanAt35SecurityRupees = roundHalfUp(fullMetalValueRupees * 0.65);
+  const securityMargin35Rupees = fullMetalValueRupees - loanAt35SecurityRupees;
+
   const loanAt25SecurityRupees = roundHalfUp(fullMetalValueRupees * 0.75);
   const securityMargin25Rupees = fullMetalValueRupees - loanAt25SecurityRupees;
 
   const loanAt50SecurityRupees = roundHalfUp(fullMetalValueRupees * 0.5);
   const securityMargin50Rupees = fullMetalValueRupees - loanAt50SecurityRupees;
 
-  const secPct = Math.max(0, Math.min(95, input.securityDeductionPct ?? 25));
+  const secPct = Math.max(0, Math.min(95, input.securityDeductionPct ?? 35));
   const safeLoanValueRupees = roundHalfUp(fullMetalValueRupees * (1 - secPct / 100));
   const securityMarginRupees = fullMetalValueRupees - safeLoanValueRupees;
 
@@ -196,6 +214,8 @@ export function calculateGirviItemValuation(
     securityDeductionPct: secPct,
     securityMarginRupees,
     safeLoanValueRupees,
+    loanAt35SecurityRupees,
+    securityMargin35Rupees,
     loanAt25SecurityRupees,
     securityMargin25Rupees,
     loanAt50SecurityRupees,
@@ -216,6 +236,8 @@ export interface GirviLoanValuationSummary {
   securityDeductionPct: number;
   securityMarginRupees: number;
   safeLoanValueRupees: number;
+  loanAt35SecurityRupees: number;
+  securityMargin35Rupees: number;
   loanAt25SecurityRupees: number;
   securityMargin25Rupees: number;
   loanAt50SecurityRupees: number;
@@ -224,7 +246,7 @@ export interface GirviLoanValuationSummary {
 
 export function calculateGirviLoanValuation(
   items: GirviItemValuationInput[],
-  securityDeductionPct: number = 25
+  securityDeductionPct: number = 35
 ): GirviLoanValuationSummary {
   const results = items.map((item) =>
     calculateGirviItemValuation({
@@ -255,6 +277,9 @@ export function calculateGirviLoanValuation(
   }
 
   const totalMetalValueRupees = goldMetalValueRupees + silverMetalValueRupees;
+  const loanAt35SecurityRupees = roundHalfUp(totalMetalValueRupees * 0.65);
+  const securityMargin35Rupees = totalMetalValueRupees - loanAt35SecurityRupees;
+
   const loanAt25SecurityRupees = roundHalfUp(totalMetalValueRupees * 0.75);
   const securityMargin25Rupees = totalMetalValueRupees - loanAt25SecurityRupees;
 
@@ -278,9 +303,54 @@ export function calculateGirviLoanValuation(
     securityDeductionPct: secPct,
     securityMarginRupees,
     safeLoanValueRupees,
+    loanAt35SecurityRupees,
+    securityMargin35Rupees,
     loanAt25SecurityRupees,
     securityMargin25Rupees,
     loanAt50SecurityRupees,
     securityMargin50Rupees,
+  };
+}
+
+/**
+ * Dual LTV Meters:
+ * 1) Principal against Actual Market Metal Value
+ * 2) Principal against Girvi Benchmark Value & 35%-safe Lendable Limit
+ */
+export function computeGirviDualLtvMeters(params: {
+  principalRupees: number;
+  actualMetalValueRupees: number;
+  benchmarkMetalValueRupees?: number;
+  securityDeductionPct?: number;
+}): GirviDualLtvMeters {
+  const principal = Math.max(0, Number(params.principalRupees) || 0);
+  const actualVal = Math.max(0, Number(params.actualMetalValueRupees) || 0);
+  const benchVal =
+    params.benchmarkMetalValueRupees && params.benchmarkMetalValueRupees > 0
+      ? params.benchmarkMetalValueRupees
+      : actualVal;
+  const secPct = Math.max(0, Math.min(95, params.securityDeductionPct ?? 35));
+
+  const actualLtvPct = actualVal > 0 ? Math.round((principal / actualVal) * 1000) / 10 : 0;
+  const actualSecurityMarginPct = actualVal > 0 ? Math.round((100 - actualLtvPct) * 10) / 10 : 0;
+  const benchmarkLtvPct = benchVal > 0 ? Math.round((principal / benchVal) * 1000) / 10 : 0;
+  const benchmarkSecurityMarginPct = benchVal > 0 ? Math.round((100 - benchmarkLtvPct) * 10) / 10 : 0;
+  const maxLendableAtDefaultRupees = roundHalfUp(benchVal * (1 - secPct / 100));
+  const lendableUsedPct =
+    maxLendableAtDefaultRupees > 0
+      ? Math.round((principal / maxLendableAtDefaultRupees) * 1000) / 10
+      : 0;
+
+  return {
+    principalRupees: principal,
+    actualMetalValueRupees: actualVal,
+    benchmarkMetalValueRupees: benchVal,
+    actualLtvPct,
+    actualSecurityMarginPct,
+    benchmarkLtvPct,
+    benchmarkSecurityMarginPct,
+    maxLendableAtDefaultRupees,
+    lendableUsedPct,
+    isDangerActual: actualVal > 0 && actualLtvPct >= 100,
   };
 }

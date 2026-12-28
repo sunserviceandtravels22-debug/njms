@@ -90,6 +90,9 @@ interface DashboardRatesState {
   gold14PerGram: number;
   silver999PerGram: number;
   silver925PerGram: number;
+  girviBenchmarkGoldPerGram: number;
+  girviBenchmarkSilverPerGram: number;
+  isBenchmarkMatched100: boolean;
   isToday: boolean;
   rateDate: string | null;
   loaded: boolean;
@@ -158,6 +161,9 @@ export default function GirviPage() {
     gold14PerGram: 4387.5,
     silver999PerGram: 90,
     silver925PerGram: 83.25,
+    girviBenchmarkGoldPerGram: 7500,
+    girviBenchmarkSilverPerGram: 90,
+    isBenchmarkMatched100: true,
     isToday: false,
     rateDate: null,
     loaded: false,
@@ -168,6 +174,8 @@ export default function GirviPage() {
   const [showRateSyncModal, setShowRateSyncModal] = useState(false);
   const [editGold10g, setEditGold10g] = useState('');
   const [editSilver1kg, setEditSilver1kg] = useState('');
+  const [editGirviBenchGold, setEditGirviBenchGold] = useState('');
+  const [editGirviBenchSilver, setEditGirviBenchSilver] = useState('');
   const [savingRates, setSavingRates] = useState(false);
 
   // Girvi 360 detail view
@@ -182,10 +190,12 @@ export default function GirviPage() {
   const [loanDateInput, setLoanDateInput] = useState(new Date().toISOString().split('T')[0]);
   const [dueDateInput, setDueDateInput] = useState(() => {
     const d = new Date();
-    d.setFullYear(d.getFullYear() + 1);
+    d.setFullYear(d.getFullYear() + 2);
     return d.toISOString().split('T')[0];
   });
-  const [interestModeInput, setInterestModeInput] = useState<'SIMPLE' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY'>('SIMPLE');
+  const [interestModeInput, setInterestModeInput] = useState<
+    'SIMPLE' | 'COMPOUND_HALF_YEARLY' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY'
+  >('COMPOUND_YEARLY');
   const [minMonthsInput, setMinMonthsInput] = useState('1');
   const [disbursementModeInput, setDisbursementModeInput] = useState('CASH');
   const [selectedLocationId, setSelectedLocationId] = useState('');
@@ -209,12 +219,21 @@ export default function GirviPage() {
           gold14PerGram: json.summary.gold14PerGram,
           silver999PerGram: json.summary.silver999PerGram,
           silver925PerGram: json.summary.silver925PerGram,
+          girviBenchmarkGoldPerGram: json.summary.girviBenchmarkGoldPerGram || json.summary.gold24PerGram,
+          girviBenchmarkSilverPerGram: json.summary.girviBenchmarkSilverPerGram || json.summary.silver999PerGram,
+          isBenchmarkMatched100: json.summary.isBenchmarkMatched100 ?? true,
           isToday: json.summary.isToday,
           rateDate: json.summary.rateDate,
           loaded: true,
         });
         setEditGold10g(String(Math.round(json.summary.gold24PerGram * 10)));
         setEditSilver1kg(String(Math.round(json.summary.silver999PerGram * 1000)));
+        setEditGirviBenchGold(
+          String(json.summary.girviBenchmarkGoldPerGram || json.summary.gold24PerGram)
+        );
+        setEditGirviBenchSilver(
+          String(json.summary.girviBenchmarkSilverPerGram || json.summary.silver999PerGram)
+        );
       }
     } catch {
       /* ignore */
@@ -252,6 +271,9 @@ export default function GirviPage() {
             gold14PerGram: json.rates.gold14PerGram,
             silver999PerGram: json.rates.silver999PerGram,
             silver925PerGram: json.rates.silver925PerGram,
+            girviBenchmarkGoldPerGram: json.rates.girviBenchmarkGoldPerGram || json.rates.gold24PerGram,
+            girviBenchmarkSilverPerGram: json.rates.girviBenchmarkSilverPerGram || json.rates.silver999PerGram,
+            isBenchmarkMatched100: json.rates.isBenchmarkMatched100 ?? true,
             isToday: json.rates.isToday,
             rateDate: json.rates.rateDate,
             loaded: true,
@@ -297,6 +319,8 @@ export default function GirviPage() {
           benchmarkPurityPpt: 999,
           rateRupeesPer10g: g10,
           silverRupeesPerKg: s1kg,
+          girviBenchmarkGoldPerGram: editGirviBenchGold ? parseFloat(editGirviBenchGold) : undefined,
+          girviBenchmarkSilverPerGram: editGirviBenchSilver ? parseFloat(editGirviBenchSilver) : undefined,
         }),
       });
       const json = await res.json();
@@ -369,7 +393,7 @@ export default function GirviPage() {
       purityPct: Math.max(0, Math.min(100, parseFloat(row.purityPct) || 0)),
       fineRateRupeesPerGram: rate,
     })),
-    25
+    35
   );
 
   const totalGross = loanSummary.totalGrossGrams;
@@ -483,7 +507,7 @@ export default function GirviPage() {
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-text">Girvi Pawnbroking Core</h1>
             <p className="text-xs text-text-muted">
-              Dashboard-synced pure metal valuation • 25% / 50% security engine • Full redemption lifecycle
+              Default 35% security · 100% Market Benchmark · 6-Mo / Yearly Compounding · 2-Yr Tenure
             </p>
           </div>
         </div>
@@ -520,6 +544,14 @@ export default function GirviPage() {
             <Plus className="w-4 h-4" />
             <span>New Girvi Loan</span>
           </button>
+
+          <a
+            href="/repledge"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#4f46e5] text-white font-bold text-xs rounded-xl hover:opacity-90 transition-colors shadow-sm"
+          >
+            <span>Vendor Girvi</span>
+            <ChevronRight className="w-4 h-4" />
+          </a>
         </div>
       </div>
 
@@ -577,6 +609,8 @@ export default function GirviPage() {
         <GirviQuickCalculator
           gold24PerGram={rates.gold24PerGram}
           silver999PerGram={rates.silver999PerGram}
+          girviBenchmarkGoldPerGram={rates.girviBenchmarkGoldPerGram}
+          girviBenchmarkSilverPerGram={rates.girviBenchmarkSilverPerGram}
           isTodayRates={rates.isToday}
           onSyncRates={fetchRates}
           onConvertToLoan={handleConvertFromQuickCalc}
@@ -766,6 +800,44 @@ export default function GirviPage() {
                 </span>
               </div>
 
+              <div className="p-3 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#0f766e]">Girvi Benchmark Rate (₹/g)</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditGirviBenchGold(editGold10g ? String(Math.round((parseFloat(editGold10g) / 10) * 100) / 100) : '');
+                      setEditGirviBenchSilver(editSilver1kg ? String(Math.round((parseFloat(editSilver1kg) / 1000) * 100) / 100) : '');
+                    }}
+                    className="text-[11px] font-bold text-[#0f766e] hover:underline"
+                  >
+                    Match 100% Market Rate
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-semibold text-text-muted block mb-0.5">Gold Bench (₹/g)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      value={editGirviBenchGold}
+                      onChange={(e) => setEditGirviBenchGold(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-teal-300 rounded-lg text-xs font-bold text-[#0f766e]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-text-muted block mb-0.5">Silver Bench (₹/g)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={editGirviBenchSilver}
+                      onChange={(e) => setEditGirviBenchSilver(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-teal-300 rounded-lg text-xs font-bold text-[#0f766e]"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -893,7 +965,14 @@ export default function GirviPage() {
                   const minusPct = Math.round((100 - parsedPct) * 100) / 100;
 
                   return (
-                    <div key={row.id} className="p-3.5 bg-surface rounded-xl border border-border space-y-3">
+                    <div
+                      key={row.id}
+                      className={`p-3.5 rounded-xl border-2 space-y-3 transition-colors ${
+                        row.metal === 'SILVER'
+                          ? 'bg-slate-50/70 border-slate-300'
+                          : 'bg-amber-50/50 border-amber-300'
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] font-extrabold text-text-muted uppercase tracking-wide">
@@ -1190,9 +1269,15 @@ export default function GirviPage() {
                     stoneDeductionGrams: parseFloat(row.stoneWeightGrams) || 0,
                     purityPct: Math.max(0, Math.min(100, parseFloat(row.purityPct) || 0)),
                     fineRateRupeesPerGram: rate,
+                    benchmarkRateRupeesPerGram:
+                      row.metal === 'SILVER'
+                        ? rates.girviBenchmarkSilverPerGram
+                        : rates.girviBenchmarkGoldPerGram,
                   }))}
                   goldRatePerGram={activeGoldRate}
                   silverRatePerGram={activeSilverRate}
+                  girviBenchmarkGoldPerGram={rates.girviBenchmarkGoldPerGram}
+                  girviBenchmarkSilverPerGram={rates.girviBenchmarkSilverPerGram}
                   isTodayRates={rates.isToday}
                   monthlyInterestPct={parseFloat(interestPct) || 1.5}
                   currentPrincipalRupees={parseFloat(principalInput) || 0}
@@ -1237,7 +1322,7 @@ export default function GirviPage() {
                       setLoanDateInput(e.target.value);
                       if (e.target.value) {
                         const d = new Date(e.target.value);
-                        d.setFullYear(d.getFullYear() + 1);
+                        d.setFullYear(d.getFullYear() + 2);
                         setDueDateInput(d.toISOString().split('T')[0]);
                       }
                     }}
@@ -1245,7 +1330,7 @@ export default function GirviPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-text-muted block mb-1">Due Date</label>
+                  <label className="text-xs font-semibold text-text-muted block mb-1">Due Date (Default 2 Years)</label>
                   <input
                     type="date"
                     value={dueDateInput}
@@ -1264,8 +1349,9 @@ export default function GirviPage() {
                     onChange={(e) => setInterestModeInput(e.target.value as any)}
                     className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text focus:outline-none focus:border-primary"
                   >
+                    <option value="COMPOUND_YEARLY">Annual Compound — Default (Chakravriddhi)</option>
+                    <option value="COMPOUND_HALF_YEARLY">6-Month Compound (Chhamahi)</option>
                     <option value="SIMPLE">Simple Interest (Sadharan)</option>
-                    <option value="COMPOUND_YEARLY">Annual Compound (Chakravriddhi)</option>
                     <option value="COMPOUND_MONTHLY">Monthly Compounding</option>
                   </select>
                 </div>

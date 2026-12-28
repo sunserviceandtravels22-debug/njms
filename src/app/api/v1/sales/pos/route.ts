@@ -59,12 +59,14 @@ export async function POST(req: NextRequest) {
       oldGoldVoucherIds = [],
       advanceAdjustedPaise = 0,
       fundAccountId,
-      // Promissory Udhar terms (if balance remains)
+      // Promissory Udhar terms (default Interest OFF; customizable at sale time)
       promiseDate,
       gracePeriodDays = 7,
-      chargeInterestIfOverdue = true,
+      chargeInterestIfOverdue = false,
       interestPolicy = 'INTEREST_FREE_IF_ON_TIME',
-      ratePerMonthPct = 1.5,
+      interestStartTrigger = 'AFTER_PROMISE_DATE',
+      customInterestStartDate,
+      ratePerMonthPct = 0,
       compoundingMode = 'SIMPLE',
       guarantorName,
       guarantorPhone,
@@ -141,27 +143,13 @@ export async function POST(req: NextRequest) {
       advanceAdjustedPaise: advanceInPaise,
     });
 
-    // 5. Statutory Section 269ST & Income Tax PAN Compliance
-    // Rule: Cash receipt >= ₹2,00,000 in a single day is barred under 269ST.
-    // Also, bills > ₹2,00,000 mandate customer PAN / Aadhaar documentation.
-    if (tenderSplit.cashLimitExceeded) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            'Income Tax Rule 269ST Violation: Cash receipt of ₹2,00,000 or more in a single day is prohibited by law. Please split into digital tenders (UPI/Bank/Card).',
-        },
-        { status: 400 }
-      );
-    }
-
-    const isHighValueInvoice = taxSummary.finalInvoiceTotalPaise >= 20000000n; // >= ₹2,00,000
+    // No Cash / Bank / UPI / PAN blocking caps: accept any tender split freely.
     let finalPan = customerPanAadhaar?.trim() || null;
 
     // Resolve or Auto-Create Customer
     let finalCustomerId = customerId || null;
     let finalCustomerName = customerName?.trim() || 'Walk-in Customer';
-    let finalCustomerPhone = customerPhone?.replace(/\D/g, '') || null;
+    let finalCustomerPhone = customerPhone?.replace(/\D/g, '') || '';
 
     if (finalCustomerId) {
       const existingCust = await db.customer.findUnique({ where: { id: finalCustomerId } });
@@ -189,6 +177,17 @@ export async function POST(req: NextRequest) {
         });
         finalCustomerId = createdCust.id;
       }
+    } else if (tenderSplit.promissoryCreditPaise > 0n && finalCustomerName && finalCustomerName !== 'Walk-in Customer') {
+      const createdCust = await db.customer.create({
+        data: {
+          name: finalCustomerName,
+          phone: '',
+          relationType: RelationType.FATHER,
+          tag: CustomerTag.STANDARD,
+          createdById: user.id,
+        },
+      });
+      finalCustomerId = createdCust.id;
     }
 
     // Centralized Statutory Compliance Gate (Sprint 5: Rule 114B, Sec 269ST, PMLA)
@@ -215,23 +214,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 6. If promissory udhar remaining, ensure a customer is linked and promise date is provided
     if (tenderSplit.promissoryCreditPaise > 0n) {
       if (!finalCustomerId) {
         return NextResponse.json(
           {
             ok: false,
             error:
-              'Customer dossier with mobile number is required to extend promissory credit (Udhar/Khata).',
-          },
-          { status: 400 }
-        );
-      }
-      if (!promiseDate) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: 'Repayment promise date (Vaada Tareekh) is required for unpaid credit balance.',
+              'Please select or enter a customer name to record Khata / Udhari balance.',
           },
           { status: 400 }
         );
@@ -341,13 +330,45 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Step B: Mark Inventory Items SOLD & Log Custody Movement
+      // Step B: Deduct Category Pieces & Weight or Mark Fully SOLD + Log Custody Movement
       for (const ci of computedItems) {
         if (ci.raw.inventoryItemId) {
-          await tx.inventoryItem.update({
-            where: { id: ci.raw.inventoryItemId },
-            data: { status: ItemStatus.SOLD },
-          });
+          const inv = await tx.inventoryItem.findUnique({ where: { id: ci.raw.inventoryItemId } });
+          if (inv) {
+            const piecesSold = Math.max(1, Number((ci.raw as any).piecesSold || 1));
+            const currentPieces = Math.max(1, inv.quantity || 1);
+
+            if (currentPieces > 1) {
+              if (piecesSold > currentPieces) {
+                throw new Error(`Cannot sell ${piecesSold} pcs of "${inv.name}" — only ${currentPieces} pcs remaining.`);
+              }
+              if (ci.calc.netWeightMg > inv.netWeightMg) {
+                throw new Error(`Cannot sell ${(ci.calc.netWeightMg / 1000).toFixed(3)} g of "${inv.name}" — only ${(inv.netWeightMg / 1000).toFixed(3)} g remaining.`);
+              }
+              const nextPieces = Math.max(0, currentPieces - piecesSold);
+              const nextGrossMg = Math.max(0, inv.grossWeightMg - ci.raw.grossWeightMg);
+              const nextNetMg = Math.max(0, inv.netWeightMg - ci.calc.netWeightMg);
+              const fullyDepleted = nextPieces <= 0 || nextNetMg <= 0;
+
+              await tx.inventoryItem.update({
+                where: { id: inv.id },
+                data: {
+                  quantity: nextPieces,
+                  grossWeightMg: fullyDepleted ? 0 : nextGrossMg,
+                  netWeightMg: fullyDepleted ? 0 : nextNetMg,
+                  status: fullyDepleted ? ItemStatus.SOLD : ItemStatus.IN_STOCK,
+                },
+              });
+            } else {
+              await tx.inventoryItem.update({
+                where: { id: inv.id },
+                data: {
+                  quantity: 0,
+                  status: ItemStatus.SOLD,
+                },
+              });
+            }
+          }
 
           await tx.custodyMovement.create({
             data: {
@@ -424,6 +445,16 @@ export async function POST(req: NextRequest) {
       let customerCreditRecord = null;
       if (tenderSplit.promissoryCreditPaise > 0n && finalCustomerId) {
         const creditNo = `CR-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const resolvedPromiseDate = promiseDate
+          ? new Date(promiseDate)
+          : new Date(saleDate.getTime() + 30 * 86400000);
+        const derivedPolicy =
+          interestStartTrigger === 'FROM_SALE_DATE'
+            ? 'IMMEDIATE_MONTHLY_INTEREST'
+            : interestStartTrigger === 'RETROACTIVE_FROM_SALE_DATE'
+            ? 'RETROACTIVE_FROM_SALE_DATE'
+            : interestPolicy;
+
         customerCreditRecord = await tx.customerCredit.create({
           data: {
             creditNo,
@@ -431,11 +462,13 @@ export async function POST(req: NextRequest) {
             customerId: finalCustomerId,
             principalPaise: tenderSplit.promissoryCreditPaise,
             agreementDate: saleDate,
-            promiseDate: new Date(promiseDate),
+            promiseDate: resolvedPromiseDate,
             gracePeriodDays: Number(gracePeriodDays) || 7,
             chargeInterestIfOverdue: Boolean(chargeInterestIfOverdue),
-            interestPolicy,
-            ratePerMonthPct,
+            interestPolicy: derivedPolicy,
+            interestStartTrigger: interestStartTrigger || 'AFTER_PROMISE_DATE',
+            customInterestStartDate: customInterestStartDate ? new Date(customInterestStartDate) : null,
+            ratePerMonthPct: Boolean(chargeInterestIfOverdue) ? Number(ratePerMonthPct) || 0 : 0,
             compoundingMode,
             status: CreditStatus.OPEN,
             outstandingPrincipalPaise: tenderSplit.promissoryCreditPaise,

@@ -26,21 +26,32 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const {
       amountRupees,
       amountPaise,
+      agreedInterestRupees,
+      agreedPrincipalRupees,
+      waivedInterestRupees = 0,
       paymentDate,
       paymentMode = 'CASH',
-      allocationOrder = 'INTEREST_FIRST',
+      allocationOrder = 'INTEREST_FIRST', // INTEREST_FIRST | PRINCIPAL_FIRST | INTEREST_ONLY | PRINCIPAL_ONLY | CUSTOM_SPLIT
+      settlementNote,
       fundAccountId,
       notes,
     } = body;
 
+    const hasCustomSplit =
+      agreedInterestRupees !== undefined || agreedPrincipalRupees !== undefined;
+
     let pAmt = 0n;
     if (amountPaise) {
       pAmt = BigInt(amountPaise);
-    } else if (amountRupees) {
+    } else if (amountRupees !== undefined && amountRupees !== '' && Number(amountRupees) > 0) {
       pAmt = BigInt(Math.round(parseFloat(amountRupees) * 100));
+    } else if (hasCustomSplit) {
+      const aInt = Math.max(0, parseFloat(agreedInterestRupees) || 0);
+      const aPrin = Math.max(0, parseFloat(agreedPrincipalRupees) || 0);
+      pAmt = BigInt(Math.round((aInt + aPrin) * 100));
     }
 
-    if (pAmt <= 0n) {
+    if (pAmt <= 0n && !(parseFloat(waivedInterestRupees) > 0)) {
       return NextResponse.json({ ok: false, error: 'Payment amount must be greater than zero' }, { status: 400 });
     }
 
@@ -48,7 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       where: { id },
       include: {
         customer: true,
-        payments: true,
+        payments: { orderBy: { paymentDate: 'asc' } },
       },
     });
 
@@ -62,38 +73,70 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const payDate = paymentDate ? new Date(paymentDate) : new Date();
 
-    // Compute interest status up to payDate
+    // Compute exact running-balance period interest up to payDate
     const calc = computeCreditInterest({
-      principalPaise: credit.outstandingPrincipalPaise,
+      principalPaise: credit.principalPaise,
       agreementDate: credit.agreementDate,
       promiseDate: credit.promiseDate,
       asOfDate: payDate,
       gracePeriodDays: credit.gracePeriodDays,
       chargeInterestIfOverdue: credit.chargeInterestIfOverdue,
       interestPolicy: credit.interestPolicy as any,
+      interestStartTrigger: credit.interestStartTrigger as any,
+      customInterestStartDate: credit.customInterestStartDate,
       ratePerMonthPct: Number(credit.ratePerMonthPct),
       compoundingMode: credit.compoundingMode as any,
-      allocationOrder: allocationOrder as any,
+      allocationOrder: credit.allocationOrder as any,
+      payments: credit.payments.map((p) => ({
+        date: p.paymentDate,
+        amountPaise: p.amountPaise,
+        principalPaidPaise: p.principalPaise,
+        interestPaidPaise: p.interestPaise,
+        waivedInterestPaise: p.waivedInterestPaise,
+        paymentType: p.paymentType,
+        settlementNote: p.settlementNote,
+      })),
     });
 
-    // Allocate payment
+    const suggestedInterestPaise = calc.accruedInterestPaise;
+
+    // Allocate payment based on Agreed Split or Policy
     let interestPaid = 0n;
     let principalPaid = 0n;
+    let waivedInterestPaise = BigInt(Math.max(0, Math.round((parseFloat(waivedInterestRupees) || 0) * 100)));
 
-    if (allocationOrder === 'INTEREST_FIRST') {
-      if (pAmt <= calc.accruedInterestPaise) {
-        interestPaid = pAmt;
-      } else {
-        interestPaid = calc.accruedInterestPaise;
-        principalPaid = pAmt - calc.accruedInterestPaise;
+    if (hasCustomSplit || allocationOrder === 'CUSTOM_SPLIT') {
+      interestPaid = BigInt(Math.max(0, Math.round((parseFloat(agreedInterestRupees) || 0) * 100)));
+      principalPaid = BigInt(Math.max(0, Math.round((parseFloat(agreedPrincipalRupees) || 0) * 100)));
+      pAmt = interestPaid + principalPaid;
+      if (waivedInterestPaise === 0n && suggestedInterestPaise > interestPaid && (principalPaid >= credit.outstandingPrincipalPaise)) {
+        // Full settlement where agreed interest was discounted
+        waivedInterestPaise = suggestedInterestPaise - interestPaid;
       }
-    } else {
-      // PRINCIPAL_FIRST
+    } else if (allocationOrder === 'INTEREST_ONLY') {
+      interestPaid = pAmt;
+      principalPaid = 0n;
+    } else if (allocationOrder === 'PRINCIPAL_ONLY' || allocationOrder === 'PRINCIPAL_FIRST') {
       if (pAmt <= credit.outstandingPrincipalPaise) {
         principalPaid = pAmt;
       } else {
         principalPaid = credit.outstandingPrincipalPaise;
         interestPaid = pAmt - credit.outstandingPrincipalPaise;
+      }
+    } else {
+      // INTEREST_FIRST
+      if (pAmt <= suggestedInterestPaise) {
+        interestPaid = pAmt;
+      } else {
+        interestPaid = suggestedInterestPaise;
+        principalPaid = Math.min(Number(pAmt - suggestedInterestPaise), Number(credit.outstandingPrincipalPaise))
+          ? BigInt(Math.min(Number(pAmt - suggestedInterestPaise), Number(credit.outstandingPrincipalPaise)))
+          : 0n;
+        const remainder = pAmt - suggestedInterestPaise;
+        principalPaid = remainder <= credit.outstandingPrincipalPaise ? remainder : credit.outstandingPrincipalPaise;
+        if (remainder > credit.outstandingPrincipalPaise) {
+          interestPaid += remainder - credit.outstandingPrincipalPaise;
+        }
       }
     }
 
@@ -107,7 +150,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const receiptNo = `RCT-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const txResult = await db.$transaction(async (tx) => {
-      // 1. Create CreditPayment record
+      // 1. Create CreditPayment record with Suggested vs Agreed breakdown
       const creditPayment = await tx.creditPayment.create({
         data: {
           creditId: id,
@@ -115,6 +158,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           amountPaise: pAmt,
           principalPaise: principalPaid,
           interestPaise: interestPaid,
+          suggestedInterestPaise,
+          waivedInterestPaise,
+          paymentType: allocationOrder || 'INTEREST_FIRST',
+          settlementNote: settlementNote?.trim() || null,
           paymentMode: (paymentMode as PayMode) || PayMode.CASH,
           fundAccountId: fundAccountId || null,
           receiptNo,

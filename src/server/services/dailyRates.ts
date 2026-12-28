@@ -8,6 +8,9 @@ export interface LiveDashboardRates {
   gold14PerGram: number;
   silver999PerGram: number;
   silver925PerGram: number;
+  girviBenchmarkGoldPerGram: number;
+  girviBenchmarkSilverPerGram: number;
+  isBenchmarkMatched100: boolean;
   isToday: boolean;
   rateDate: string | null;
   hasDbRates: boolean;
@@ -46,9 +49,18 @@ export async function getLiveDashboardRates(): Promise<LiveDashboardRates> {
     }
   }
 
-  const snapshot = await db.rateSnapshot.findFirst({
-    orderBy: { effectiveAt: 'desc' },
-  });
+  const [snapshot, benchmarkSettings] = await Promise.all([
+    db.rateSnapshot.findFirst({
+      orderBy: { effectiveAt: 'desc' },
+    }),
+    db.setting.findMany({
+      where: {
+        key: {
+          in: ['girvi.benchmarkGoldPerGram', 'girvi.benchmarkSilverPerGram'],
+        },
+      },
+    }),
+  ]);
 
   const g24Row = dailyRows.find((r) => r.metal === 'GOLD' && r.purityPpt >= 999);
   const g22Row = dailyRows.find((r) => r.metal === 'GOLD' && r.purityPpt === 916);
@@ -108,6 +120,15 @@ export async function getLiveDashboardRates(): Promise<LiveDashboardRates> {
     ? paiseToRupees(snapshot.silver925Paise)
     : Math.round(silver999PerGram * 0.925 * 100) / 100;
 
+  const benchMap = new Map(benchmarkSettings.map((s) => [s.key, Number(s.value || 0)]));
+  const customBenchGold = benchMap.get('girvi.benchmarkGoldPerGram') || 0;
+  const customBenchSilver = benchMap.get('girvi.benchmarkSilverPerGram') || 0;
+
+  // Defaults to 100% of Live Market Rate unless explicitly customized
+  const girviBenchmarkGoldPerGram = customBenchGold > 0 ? customBenchGold : gold24PerGram;
+  const girviBenchmarkSilverPerGram = customBenchSilver > 0 ? customBenchSilver : silver999PerGram;
+  const isBenchmarkMatched100 = customBenchGold <= 0 && customBenchSilver <= 0;
+
   return {
     gold24PerGram,
     gold22PerGram,
@@ -115,6 +136,9 @@ export async function getLiveDashboardRates(): Promise<LiveDashboardRates> {
     gold14PerGram,
     silver999PerGram,
     silver925PerGram,
+    girviBenchmarkGoldPerGram,
+    girviBenchmarkSilverPerGram,
+    isBenchmarkMatched100,
     isToday,
     rateDate,
     hasDbRates,

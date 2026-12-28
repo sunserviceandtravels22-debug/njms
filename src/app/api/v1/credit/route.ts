@@ -6,6 +6,8 @@ import { safeJsonResponse } from '@/lib/json';
 import { Direction, PayRefType, FlowKind, PayMode, CreditStatus } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
+import { computeCreditInterest } from '@/domain/interest/creditInterest';
+
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
@@ -18,11 +20,21 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search')?.trim() || '';
     const status = searchParams.get('status');
+    const customerIdFilter = searchParams.get('customerId')?.trim() || '';
+    const interestFilter = searchParams.get('interest')?.trim() || 'ALL'; // ALL | ON | OFF
 
     // 1. Fetch active CustomerCredit promissory agreements
     const whereCredits: any = {};
     if (status && status !== 'ALL') {
       whereCredits.status = status as CreditStatus;
+    }
+    if (customerIdFilter) {
+      whereCredits.customerId = customerIdFilter;
+    }
+    if (interestFilter === 'ON') {
+      whereCredits.chargeInterestIfOverdue = true;
+    } else if (interestFilter === 'OFF') {
+      whereCredits.chargeInterestIfOverdue = false;
     }
     if (search) {
       whereCredits.OR = [
@@ -64,9 +76,20 @@ export async function GET(req: NextRequest) {
     ]);
 
     const now = new Date();
+    const saleIds = promissoryCredits
+      .map((c) => c.saleId)
+      .filter((sid): sid is string => Boolean(sid));
+    const linkedSales = saleIds.length > 0
+      ? await db.sale.findMany({
+          where: { id: { in: saleIds } },
+          select: { id: true, invoiceNo: true, totalPaise: true, paidPaise: true },
+        })
+      : [];
+    const salesMap = new Map(linkedSales.map((s) => [s.id, s]));
 
-    // 2. Compute Aging Buckets on Promissory Credits
+    // 2. Compute Aging Buckets & Running-Balance Suggested Interest on each Khata tx
     let totalOutstandingPaise = 0n;
+    let totalSuggestedInterestPaise = 0n;
     let aging0To30Paise = 0n;
     let aging31To60Paise = 0n;
     let aging60PlusPaise = 0n;
@@ -76,8 +99,35 @@ export async function GET(req: NextRequest) {
       const outstanding = c.outstandingPrincipalPaise;
       totalOutstandingPaise += outstanding;
 
+      const calc = computeCreditInterest({
+        principalPaise: c.principalPaise,
+        agreementDate: c.agreementDate,
+        promiseDate: c.promiseDate,
+        asOfDate: now,
+        gracePeriodDays: c.gracePeriodDays,
+        chargeInterestIfOverdue: c.chargeInterestIfOverdue,
+        interestPolicy: c.interestPolicy as any,
+        interestStartTrigger: c.interestStartTrigger as any,
+        customInterestStartDate: c.customInterestStartDate,
+        ratePerMonthPct: Number(c.ratePerMonthPct),
+        compoundingMode: c.compoundingMode as any,
+        allocationOrder: c.allocationOrder as any,
+        payments: [...c.payments]
+          .sort((a, b) => new Date(a.paymentDate).getTime() - new Date(b.paymentDate).getTime())
+          .map((p) => ({
+            date: p.paymentDate,
+            amountPaise: p.amountPaise,
+            principalPaidPaise: p.principalPaise,
+            interestPaidPaise: p.interestPaise,
+            waivedInterestPaise: p.waivedInterestPaise,
+            paymentType: p.paymentType,
+          })),
+      });
+
+      totalSuggestedInterestPaise += calc.accruedInterestPaise;
+
       const pDate = new Date(c.promiseDate);
-      const isOverdue = now > pDate && c.status !== CreditStatus.CLOSED;
+      const isOverdue = now > pDate && c.status !== CreditStatus.CLOSED && c.status !== CreditStatus.WRITTEN_OFF;
       let daysOverdue = 0;
 
       if (isOverdue) {
@@ -111,10 +161,14 @@ export async function GET(req: NextRequest) {
           ? 'EXPIRING_SOON'
           : 'OK';
 
+      const linkedSale = c.saleId ? salesMap.get(c.saleId) : null;
+
       return {
         id: c.id,
         creditNo: c.creditNo,
         saleId: c.saleId,
+        saleInvoiceNo: linkedSale?.invoiceNo || null,
+        saleTotalRupees: linkedSale ? Number(linkedSale.totalPaise) / 100 : null,
         customerId: c.customerId,
         customerName: c.customer.name,
         customerPhone: c.customer.phone,
@@ -122,6 +176,14 @@ export async function GET(req: NextRequest) {
         paidPrincipalRupees: Number(c.paidPrincipalPaise) / 100,
         paidInterestRupees: Number(c.paidInterestPaise) / 100,
         outstandingRupees: Number(c.outstandingPrincipalPaise) / 100,
+        suggestedAccruedInterestRupees: Number(calc.accruedInterestPaise) / 100,
+        totalDueWithInterestRupees: Number(calc.totalOutstandingPayablePaise) / 100,
+        chargeInterestIfOverdue: c.chargeInterestIfOverdue,
+        interestStartTrigger: c.interestStartTrigger,
+        customInterestStartDate: c.customInterestStartDate
+          ? c.customInterestStartDate.toISOString().slice(0, 10)
+          : null,
+        compoundingMode: c.compoundingMode,
         agreementDate: c.agreementDate.toISOString().slice(0, 10),
         promiseDate: c.promiseDate.toISOString().slice(0, 10),
         limitationExpiryDate: limitationExpiry.toISOString().slice(0, 10),
@@ -186,6 +248,7 @@ export async function GET(req: NextRequest) {
       promissoryCredits: formattedCredits,
       summary: {
         totalOutstandingRupees: Number(totalOutstandingPaise) / 100,
+        totalSuggestedInterestRupees: Number(totalSuggestedInterestPaise) / 100,
         totalOverdueCount,
         aging0To30Rupees: Number(aging0To30Paise) / 100,
         aging31To60Rupees: Number(aging31To60Paise) / 100,

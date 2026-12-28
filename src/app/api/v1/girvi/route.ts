@@ -144,6 +144,7 @@ export async function GET(req: NextRequest) {
         totalPureSilverGrams: Math.round(totalPureSilverGrams * 1000) / 1000,
         totalValuationRupees: paiseToRupees(totalValuationPaise),
         totalLiveValuationRupees,
+        loanAt35SecurityRupees: Math.round(totalLiveValuationRupees * 0.65),
         loanAt25SecurityRupees: Math.round(totalLiveValuationRupees * 0.75),
         loanAt50SecurityRupees: Math.round(totalLiveValuationRupees * 0.5),
         ltvPct,
@@ -178,7 +179,7 @@ export async function POST(req: NextRequest) {
       loanNo: customLoanNo,
       principalRupees,
       interestRatePerMonthPct = 1.5,
-      interestMode = 'SIMPLE',
+      interestMode = 'COMPOUND_YEARLY',
       partialMonthRule = 'PRORATA_DAYS',
       minMonths = 1,
       gracePeriodDays = 0,
@@ -206,19 +207,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'At least one ornament item is required' }, { status: 400 });
     }
 
-    // Resolve or create Customer with complete KYC
+    // Resolve or create Customer with optional phone
     let resolvedCustomerId = customerId;
     if (!resolvedCustomerId && customer) {
-      const cleanPhone = (customer.phone || '').trim();
-      if (!cleanPhone) {
-        return NextResponse.json({ ok: false, error: 'Customer mobile phone is required' }, { status: 400 });
+      const cleanName = (customer.name || '').trim();
+      const cleanPhone = (customer.phone || '').replace(/\D/g, '').trim();
+      if (!cleanName) {
+        return NextResponse.json({ ok: false, error: 'Customer name is required' }, { status: 400 });
       }
 
-      let existing = await db.customer.findFirst({ where: { phone: cleanPhone } });
+      let existing = cleanPhone
+        ? await db.customer.findFirst({ where: { phone: cleanPhone } })
+        : null;
       if (!existing) {
         existing = await db.customer.create({
           data: {
-            name: (customer.name || 'Girvi Client').trim(),
+            name: cleanName,
             nameHindi: customer.nameHindi?.trim() || null,
             phone: cleanPhone,
             altPhone: customer.altPhone?.trim() || null,
@@ -243,6 +247,9 @@ export async function POST(req: NextRequest) {
 
     const principalPaise = rupeesToPaise(pRupees);
     const lDate = loanDate ? new Date(loanDate) : new Date();
+    const defaultDueDate = new Date(lDate);
+    defaultDueDate.setFullYear(defaultDueDate.getFullYear() + 2);
+    const resolvedDueDate = dueDate ? new Date(dueDate) : defaultDueDate;
     const policy = await getGirviPolicySettings();
 
     // Split disbursement resolution (Cash / Bank / UPI)
@@ -258,23 +265,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const effectiveCashPaise = hasSplit
-      ? splitCashPaise
-      : disbursementMode?.toUpperCase() === 'CASH'
-      ? principalPaise
-      : 0n;
-
-    const cashOverLimit = effectiveCashPaise >= policy.cashLimitPaise;
-    if (cashOverLimit && policy.strictCashBlock && !cashExceptionNote?.trim()) {
-      return NextResponse.json(
-        {
-          ok: false,
-          code: 'CASH_LIMIT_EXCEEDED',
-          error: `Income-tax s.185/188 alert: Cash disbursement ₹${paiseToRupees(effectiveCashPaise).toLocaleString('en-IN')} meets/exceeds ₹${paiseToRupees(policy.cashLimitPaise).toLocaleString('en-IN')}. Use Bank/UPI or record CA-approved exception note.`,
-        },
-        { status: 400 }
-      );
-    }
+    const cashOverLimit = false;
 
     let generatedLoanNo = customLoanNo?.toString().trim();
     if (generatedLoanNo) {
@@ -319,10 +310,10 @@ export async function POST(req: NextRequest) {
           loanNo: generatedLoanNo,
           customerId: resolvedCustomerId,
           date: lDate,
-          dueDate: dueDate ? new Date(dueDate) : null,
+          dueDate: resolvedDueDate,
           principalPaise,
           interestRatePerMonthPct: parseFloat(interestRatePerMonthPct) || 1.5,
-          interestMode: (interestMode || 'SIMPLE').toString(),
+          interestMode: (interestMode || 'COMPOUND_YEARLY').toString(),
           partialMonthRule: (partialMonthRule || 'PRORATA_DAYS').toString(),
           minMonths: parseInt(minMonths, 10) || 1,
           gracePeriodDays: parseInt(gracePeriodDays, 10) || 0,
@@ -334,17 +325,25 @@ export async function POST(req: NextRequest) {
       });
 
       // 1b. Initial GirviTranche (ORIGINAL)
+      const normMode = (interestMode || 'COMPOUND_YEARLY').toString().toUpperCase();
       await tx.girviTranche.create({
         data: {
           girviId: newLoan.id,
           seqNo: 1,
           kind: 'ORIGINAL',
           principalOpenPaise: principalPaise,
-          interestType: (interestMode || 'SIMPLE').toString().includes('COMPOUND') ? 'COMPOUND' : 'SIMPLE',
+          interestType: normMode.includes('COMPOUND') ? 'COMPOUND' : 'SIMPLE',
           ratePerMonthPct: parseFloat(interestRatePerMonthPct) || 1.5,
-          compounding: 'MONTHLY',
+          compounding:
+            normMode === 'COMPOUND_HALF_YEARLY'
+              ? 'HALF_YEARLY'
+              : normMode === 'COMPOUND_MONTHLY'
+              ? 'MONTHLY'
+              : normMode === 'SIMPLE'
+              ? 'SIMPLE'
+              : 'YEARLY',
           startDate: lDate,
-          dueDate: dueDate ? new Date(dueDate) : null,
+          dueDate: resolvedDueDate,
           status: 'OPEN',
         },
       });
@@ -380,8 +379,8 @@ export async function POST(req: NextRequest) {
           item.rateRupeesPerGram && Number(item.rateRupeesPerGram) > 0
             ? Number(item.rateRupeesPerGram)
             : metalKind === 'SILVER'
-            ? liveRates.silver999PerGram
-            : liveRates.gold24PerGram;
+              ? liveRates.silver999PerGram
+              : liveRates.gold24PerGram;
 
         const valCalc = calculateGirviItemValuation({
           metal: metalKind,
@@ -432,21 +431,21 @@ export async function POST(req: NextRequest) {
       // 3. Post Cash/Bank/UPI Payout in Payment Ledger & Balanced Double-Entry GL
       const paySplits: Array<{ mode: PayMode; amountPaise: bigint }> = hasSplit
         ? [
-            ...(splitCashPaise > 0n ? [{ mode: PayMode.CASH, amountPaise: splitCashPaise }] : []),
-            ...(splitBankPaise > 0n ? [{ mode: PayMode.BANK, amountPaise: splitBankPaise }] : []),
-            ...(splitUpiPaise > 0n ? [{ mode: PayMode.UPI, amountPaise: splitUpiPaise }] : []),
-          ]
+          ...(splitCashPaise > 0n ? [{ mode: PayMode.CASH, amountPaise: splitCashPaise }] : []),
+          ...(splitBankPaise > 0n ? [{ mode: PayMode.BANK, amountPaise: splitBankPaise }] : []),
+          ...(splitUpiPaise > 0n ? [{ mode: PayMode.UPI, amountPaise: splitUpiPaise }] : []),
+        ]
         : [
-            {
-              mode:
-                disbursementMode === 'UPI'
-                  ? PayMode.UPI
-                  : disbursementMode === 'BANK'
+          {
+            mode:
+              disbursementMode === 'UPI'
+                ? PayMode.UPI
+                : disbursementMode === 'BANK'
                   ? PayMode.BANK
                   : PayMode.CASH,
-              amountPaise: principalPaise,
-            },
-          ];
+            amountPaise: principalPaise,
+          },
+        ];
 
       for (const sp of paySplits) {
         await tx.payment.create({
@@ -521,9 +520,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      warning: cashOverLimit
-        ? `Note: Cash disbursement ₹${paiseToRupees(effectiveCashPaise).toLocaleString('en-IN')} exceeds ₹${paiseToRupees(policy.cashLimitPaise).toLocaleString('en-IN')} (Income-tax s.185/188).`
-        : undefined,
       data: {
         ...loan,
         principalPaise: loan.principalPaise.toString(),

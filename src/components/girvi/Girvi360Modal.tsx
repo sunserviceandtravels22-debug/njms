@@ -64,11 +64,13 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
     | 'SPECIAL_CLAIM'
   >('NONE');
   const [printDocType, setPrintDocType] = useState<GirviPrintDocType | null>(null);
+  const [lastTopupInfo, setLastTopupInfo] = useState<any>(null);
   const [trancheKind, setTrancheKind] = useState<'TOPUP' | 'RENEWAL'>('TOPUP');
   const [trancheAmount, setTrancheAmount] = useState('');
   const [trancheCollectedInt, setTrancheCollectedInt] = useState('');
   const [trancheCapitalize, setTrancheCapitalize] = useState(false);
   const [trancheNewRate, setTrancheNewRate] = useState('');
+  const [trancheInterestMode, setTrancheInterestMode] = useState<InterestMode>('COMPOUND_YEARLY');
   const [trancheNewDueDate, setTrancheNewDueDate] = useState('');
   const [trancheMode, setTrancheMode] = useState('CASH');
   const [trancheNotes, setTrancheNotes] = useState('');
@@ -86,9 +88,10 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
   const [redeemInterest, setRedeemInterest] = useState('');
   const [redeemMode, setRedeemMode] = useState('CASH');
   const [settleDate, setSettleDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [settleMode, setSettleMode] = useState<InterestMode>('SIMPLE');
+  const [settleMode, setSettleMode] = useState<InterestMode>('COMPOUND_YEARLY');
   const [partPrincipal, setPartPrincipal] = useState('');
   const [partInterest, setPartInterest] = useState('');
+  const [partPayFocus, setPartPayFocus] = useState<'INTEREST_ONLY' | 'PRINCIPAL_ONLY' | 'CUSTOM_SPLIT'>('CUSTOM_SPLIT');
   const [partMode, setPartMode] = useState('CASH');
 
   // Part-release with payment allocation
@@ -332,6 +335,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
           collectedInterestRupees: parseFloat(trancheCollectedInt) || 0,
           capitalizeInterest: trancheCapitalize,
           newRatePerMonthPct: trancheNewRate || undefined,
+          newInterestMode: trancheInterestMode,
           newDueDate: trancheNewDueDate || undefined,
           paymentMode: trancheMode,
           notes: trancheNotes,
@@ -340,6 +344,16 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
       });
       const json = await res.json();
       if (json.ok) {
+        if (trancheKind === 'TOPUP' && json.data) {
+          setLastTopupInfo({
+            previousPrincipalRupees: json.data.previousPrincipalRupees,
+            topupRupees: json.data.topupRupees,
+            newPrincipalRupees: json.data.newPrincipalRupees,
+            ratePerMonthPct: json.data.ratePerMonthPct,
+            date: new Date().toISOString().split('T')[0],
+          });
+          setPrintDocType('TOPUP_RECEIPT');
+        }
         alert(json.message || 'Tranche updated');
         setActiveModal('NONE');
         setTrancheAmount('');
@@ -416,11 +430,10 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   Girvi Contract #{data?.loanNo || girviId}
                 </h2>
                 {data?.status && (
-                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${
-                    data.status === 'ACTIVE' ? 'bg-amber-100 text-amber-900 border-amber-300' :
+                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${data.status === 'ACTIVE' ? 'bg-amber-100 text-amber-900 border-amber-300' :
                     data.status === 'REDEEMED' ? 'bg-emerald-100 text-emerald-900 border-emerald-300' :
-                    'bg-surface-2 text-text-muted border-border'
-                  }`}>
+                      'bg-surface-2 text-text-muted border-border'
+                    }`}>
                     {data.status}
                   </span>
                 )}
@@ -438,9 +451,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
             {data && data.status !== 'REDEEMED' && (
               <button
                 onClick={() => setIsEditing(!isEditing)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
-                  isEditing ? 'bg-primary text-white border-primary' : 'bg-surface border-border text-text hover:bg-border'
-                }`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${isEditing ? 'bg-primary text-white border-primary' : 'bg-surface border-border text-text hover:bg-border'
+                  }`}
               >
                 <Edit2 className="w-3.5 h-3.5" /> {isEditing ? 'Cancel Edit' : 'Edit Details'}
               </button>
@@ -628,9 +640,9 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                       <span className="text-[10px] text-text-muted block">Live Metal Value</span>
                       <span className="font-black text-text font-mono">₹{liveMetalVal.toLocaleString('en-IN')}</span>
                     </div>
-                    <div className="p-2 bg-surface rounded-xl border border-border">
-                      <span className="text-[10px] text-primary font-bold block">25% Security (−25%)</span>
-                      <span className="font-black text-primary font-mono">₹{(data.loanAt25SecurityRupees || 0).toLocaleString('en-IN')}</span>
+                    <div className="p-2 bg-[#0a2e0e]/5 rounded-xl border border-[#0a2e0e]/25">
+                      <span className="text-[10px] text-[#0a2e0e] font-bold block">35% Security (−35%)</span>
+                      <span className="font-black text-[#0a2e0e] font-mono">₹{(data.loanAt35SecurityRupees || 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="p-2 bg-surface rounded-xl border border-border">
                       <span className="text-[10px] text-emerald-700 font-bold block">50% Security (−50%)</span>
@@ -638,33 +650,87 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span className="text-text-muted font-semibold">
-                        Principal LTV: <strong className="text-text">{data.ltvPct}%</strong> · Total Due (w/ Interest) Coverage:
-                      </span>
-                      <span className={`font-extrabold ${
-                        payableVsLivePct <= 50 ? 'text-emerald-700' :
-                        payableVsLivePct <= 75 ? 'text-amber-700' :
-                        'text-rose-600'
-                      }`}>
-                        {payableVsLivePct}% of Live Value
-                      </span>
+                  {/* Dual LTV Meters: Actual Metal Value vs Girvi Benchmark Value */}
+                  <div className="space-y-2 pt-1">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-text-muted font-semibold">
+                          Actual Metal LTV: <strong className="text-text">{data.dualLtvMeters?.actualLtvPct ?? data.ltvPct}%</strong> · Total Due Coverage:
+                        </span>
+                        <span className={`font-extrabold ${
+                          payableVsLivePct <= 65 ? 'text-emerald-700' :
+                          payableVsLivePct < 100 ? 'text-amber-700' :
+                          'text-rose-600'
+                        }`}>
+                          {payableVsLivePct}% of Live Market Value
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full ${
+                            payableVsLivePct <= 65 ? 'bg-emerald-500' :
+                            payableVsLivePct < 100 ? 'bg-amber-500' :
+                            'bg-rose-500'
+                          }`}
+                          style={{ width: `${Math.min(100, payableVsLivePct)}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${
-                          payableVsLivePct <= 50 ? 'bg-emerald-500' :
-                          payableVsLivePct <= 75 ? 'bg-amber-500' :
-                          'bg-rose-500'
-                        }`}
-                        style={{ width: `${Math.min(100, payableVsLivePct)}%` }}
-                      />
-                    </div>
+
+                    {data.dualLtvMeters && (
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[11px]">
+                          <span className="text-[#0f766e] font-semibold">
+                            Girvi Benchmark LTV (Max Lend @35%: ₹{data.dualLtvMeters.maxLendableAtDefaultRupees.toLocaleString('en-IN')})
+                          </span>
+                          <span className="font-bold text-[#0f766e]">
+                            {data.dualLtvMeters.benchmarkLtvPct}% Value · {data.dualLtvMeters.lendableUsedPct}% Cap
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-teal-50 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${data.dualLtvMeters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#ff385c]'}`}
+                            style={{ width: `${Math.min(100, data.dualLtvMeters.lendableUsedPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
             })()}
+
+            {/* Multi-Tranche Breakdown Table (Original + Top-Ups) */}
+            {Array.isArray(data.trancheInterestBreakdown) && data.trancheInterestBreakdown.length > 0 && (
+              <div className="p-3.5 bg-teal-50/40 border border-teal-200 rounded-2xl space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#0f766e] uppercase tracking-wider text-[11px]">
+                    Tranche-Wise Interest Breakdown ({data.trancheInterestBreakdown.length} Open)
+                  </span>
+                  <span className="font-bold text-[#0f766e]">
+                    Total Interest: ₹{data.estimatedInterestRupees.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="divide-y divide-teal-200/70 bg-white rounded-xl border border-teal-100 px-3">
+                  {data.trancheInterestBreakdown.map((tr: any) => (
+                    <div key={tr.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-text">
+                          #{tr.seqNo} {tr.kind}
+                        </span>
+                        <span className="text-text-muted ml-2">
+                          From {tr.startDate} ({tr.elapsedText}) @ {tr.ratePerMonthPct}%/mo ({tr.interestMode})
+                        </span>
+                      </div>
+                      <div className="text-right font-bold tabular-nums">
+                        <span className="text-text">₹{tr.principalRupees.toLocaleString('en-IN')}</span>
+                        <span className="text-amber-700 ml-2">+ ₹{tr.suggestedInterestRupees.toLocaleString('en-IN')} Int</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Pledged Ornaments Section */}
             <div className="space-y-3">
@@ -861,21 +927,21 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
         {activeModal === 'REDEEM' && (() => {
           const liveCalc = data
             ? calculateGirviInterest({
-                principalPaise: rupeesToPaise(data.principalRupees),
-                ratePerMonthPct: data.interestRatePerMonthPct,
-                pledgeDate: data.date,
-                asOfDate: settleDate,
-                interestMode: settleMode,
-              })
+              principalPaise: rupeesToPaise(data.principalRupees),
+              ratePerMonthPct: data.interestRatePerMonthPct,
+              pledgeDate: data.date,
+              asOfDate: settleDate,
+              interestMode: settleMode,
+            })
             : null;
 
           const liveComp = data
             ? compareSimpleVsCompound({
-                principalPaise: rupeesToPaise(data.principalRupees),
-                ratePerMonthPct: data.interestRatePerMonthPct,
-                pledgeDate: data.date,
-                asOfDate: settleDate,
-              })
+              principalPaise: rupeesToPaise(data.principalRupees),
+              ratePerMonthPct: data.interestRatePerMonthPct,
+              pledgeDate: data.date,
+              asOfDate: settleDate,
+            })
             : null;
 
           const suggestedInterestNum = liveCalc ? paiseToRupees(liveCalc.suggestedInterestPaise) : 0;
@@ -925,76 +991,36 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   {/* Interest Mode Selector Tabs */}
                   <div>
                     <label className="font-semibold text-text-muted block mb-1">Interest Calculation Terms</label>
-                    <div className="grid grid-cols-3 gap-1.5 p-1 bg-surface-2 rounded-xl border border-border">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettleMode('SIMPLE');
-                          if (data) {
-                            const updated = calculateGirviInterest({
-                              principalPaise: rupeesToPaise(data.principalRupees),
-                              ratePerMonthPct: data.interestRatePerMonthPct,
-                              pledgeDate: data.date,
-                              asOfDate: settleDate,
-                              interestMode: 'SIMPLE',
-                            });
-                            setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
-                          }
-                        }}
-                        className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
-                          settleMode === 'SIMPLE'
-                            ? 'bg-primary text-white shadow-xs'
-                            : 'text-text-muted hover:text-text'
-                        }`}
-                      >
-                        Simple (P×r×m)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettleMode('COMPOUND_YEARLY');
-                          if (data) {
-                            const updated = calculateGirviInterest({
-                              principalPaise: rupeesToPaise(data.principalRupees),
-                              ratePerMonthPct: data.interestRatePerMonthPct,
-                              pledgeDate: data.date,
-                              asOfDate: settleDate,
-                              interestMode: 'COMPOUND_YEARLY',
-                            });
-                            setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
-                          }
-                        }}
-                        className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
-                          settleMode === 'COMPOUND_YEARLY'
-                            ? 'bg-amber-600 text-white shadow-xs'
-                            : 'text-text-muted hover:text-text'
-                        }`}
-                      >
-                        Chakravriddhi (Yr)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettleMode('COMPOUND_MONTHLY');
-                          if (data) {
-                            const updated = calculateGirviInterest({
-                              principalPaise: rupeesToPaise(data.principalRupees),
-                              ratePerMonthPct: data.interestRatePerMonthPct,
-                              pledgeDate: data.date,
-                              asOfDate: settleDate,
-                              interestMode: 'COMPOUND_MONTHLY',
-                            });
-                            setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
-                          }
-                        }}
-                        className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
-                          settleMode === 'COMPOUND_MONTHLY'
-                            ? 'bg-purple-600 text-white shadow-xs'
-                            : 'text-text-muted hover:text-text'
-                        }`}
-                      >
-                        Monthly Comp.
-                      </button>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-surface-2 rounded-xl border border-border">
+                      {([
+                        ['COMPOUND_YEARLY', 'Yearly (Default)', 'bg-amber-600 text-white'],
+                        ['COMPOUND_HALF_YEARLY', '6-Month', 'bg-[#0f766e] text-white'],
+                        ['SIMPLE', 'Simple', 'bg-primary text-white'],
+                        ['COMPOUND_MONTHLY', 'Monthly', 'bg-purple-600 text-white'],
+                      ] as const).map(([mKey, mLabel, activeCls]) => (
+                        <button
+                          key={mKey}
+                          type="button"
+                          onClick={() => {
+                            setSettleMode(mKey);
+                            if (data) {
+                              const updated = calculateGirviInterest({
+                                principalPaise: rupeesToPaise(data.principalRupees),
+                                ratePerMonthPct: data.interestRatePerMonthPct,
+                                pledgeDate: data.date,
+                                asOfDate: settleDate,
+                                interestMode: mKey,
+                              });
+                              setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
+                            }
+                          }}
+                          className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
+                            settleMode === mKey ? `${activeCls} shadow-xs` : 'text-text-muted hover:text-text'
+                          }`}
+                        >
+                          {mLabel}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
@@ -1112,14 +1138,45 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
           );
         })()}
 
-        {/* Modal: Partial Payment */}
+        {/* Modal: Partial Payment (Explicit Principal vs Interest Selector) */}
         {activeModal === 'PART_PAYMENT' && (
           <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-surface border border-border rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
               <div className="flex items-center justify-between border-b border-border pb-2">
-                <h3 className="text-sm font-bold text-text">Record Partial Payment</h3>
+                <h3 className="text-sm font-bold text-text">Record Payment (Principal / Interest)</h3>
                 <button onClick={() => setActiveModal('NONE')} className="p-1 rounded-lg text-text-muted hover:text-text">
                   <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-surface-2 rounded-xl border border-border text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPartPayFocus('INTEREST_ONLY');
+                    setPartPrincipal('0');
+                    setPartInterest(String(data?.estimatedInterestRupees || '0'));
+                  }}
+                  className={`py-1.5 rounded-lg ${partPayFocus === 'INTEREST_ONLY' ? 'bg-amber-600 text-white' : 'text-text-muted'}`}
+                >
+                  Interest Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPartPayFocus('PRINCIPAL_ONLY');
+                    setPartInterest('0');
+                  }}
+                  className={`py-1.5 rounded-lg ${partPayFocus === 'PRINCIPAL_ONLY' ? 'bg-[#0f766e] text-white' : 'text-text-muted'}`}
+                >
+                  Principal Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPartPayFocus('CUSTOM_SPLIT')}
+                  className={`py-1.5 rounded-lg ${partPayFocus === 'CUSTOM_SPLIT' ? 'bg-primary text-white' : 'text-text-muted'}`}
+                >
+                  Custom Split
                 </button>
               </div>
 
@@ -1131,18 +1188,22 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                     placeholder="0"
                     value={partPrincipal}
                     onChange={(e) => setPartPrincipal(e.target.value)}
-                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
+                    disabled={partPayFocus === 'INTEREST_ONLY'}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text disabled:opacity-60"
                   />
                 </div>
 
                 <div>
-                  <label className="font-semibold text-text-muted block mb-1">Interest Amount Paid (₹)</label>
+                  <label className="font-semibold text-text-muted block mb-1">
+                    Interest Paid (₹) — Est. Due ₹{data?.estimatedInterestRupees?.toLocaleString('en-IN') || 0}
+                  </label>
                   <input
                     type="number"
                     placeholder="0"
                     value={partInterest}
                     onChange={(e) => setPartInterest(e.target.value)}
-                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
+                    disabled={partPayFocus === 'PRINCIPAL_ONLY'}
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text disabled:opacity-60"
                   />
                 </div>
 
@@ -1214,9 +1275,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                     return (
                       <label
                         key={item.id}
-                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer text-xs transition-colors ${
-                          isChecked ? 'bg-primary/10 border-primary' : 'bg-surface-2 border-border'
-                        }`}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer text-xs transition-colors ${isChecked ? 'bg-primary/10 border-primary' : 'bg-surface-2 border-border'
+                          }`}
                       >
                         <div className="flex items-center gap-2.5">
                           <input
@@ -1282,9 +1342,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
 
                 {/* Real-time LTV Collateral Health Card */}
                 {selectedItemsForRelease.length > 0 && (
-                  <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${
-                    isSafeLtv ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-rose-50 text-rose-900 border-rose-200'
-                  }`}>
+                  <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${isSafeLtv ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-rose-50 text-rose-900 border-rose-200'
+                    }`}>
                     <div className="flex justify-between items-center font-bold">
                       <span>LTV Margin Status:</span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider border">
@@ -1466,7 +1525,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   </>
                 )}
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div>
                     <label className="font-semibold text-text-muted block mb-1">Rate (% / mo)</label>
                     <input
@@ -1489,6 +1548,19 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                       <option value="UPI">UPI</option>
                     </select>
                   </div>
+                  <div>
+                    <label className="font-semibold text-text-muted block mb-1">Interest Mode</label>
+                    <select
+                      value={trancheInterestMode}
+                      onChange={(e) => setTrancheInterestMode(e.target.value as InterestMode)}
+                      className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold"
+                    >
+                      <option value="COMPOUND_YEARLY">Yearly Compound</option>
+                      <option value="COMPOUND_HALF_YEARLY">6-Month Compound</option>
+                      <option value="SIMPLE">Simple Interest</option>
+                      <option value="COMPOUND_MONTHLY">Monthly Compound</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div>
@@ -1502,7 +1574,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="font-semibold text-text-muted block mb-1">Owner PIN (if LTV &gt;75% / With Vendor / Capitalized)</label>
+                  <label className="font-semibold text-text-muted block mb-1">Owner PIN (if LTV &gt;65% / With Vendor / Capitalized)</label>
                   <input
                     type="password"
                     maxLength={6}
@@ -1558,18 +1630,16 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setClaimType('LOST_TICKET')}
-                    className={`py-2 rounded-xl border font-bold ${
-                      claimType === 'LOST_TICKET' ? 'bg-primary text-white border-primary' : 'bg-surface-2 border-border'
-                    }`}
+                    className={`py-2 rounded-xl border font-bold ${claimType === 'LOST_TICKET' ? 'bg-primary text-white border-primary' : 'bg-surface-2 border-border'
+                      }`}
                   >
                     Lost Ticket Indemnity
                   </button>
                   <button
                     type="button"
                     onClick={() => setClaimType('NOMINEE_DEATH_CLAIM')}
-                    className={`py-2 rounded-xl border font-bold ${
-                      claimType === 'NOMINEE_DEATH_CLAIM' ? 'bg-primary text-white border-primary' : 'bg-surface-2 border-border'
-                    }`}
+                    className={`py-2 rounded-xl border font-bold ${claimType === 'NOMINEE_DEATH_CLAIM' ? 'bg-primary text-white border-primary' : 'bg-surface-2 border-border'
+                      }`}
                   >
                     Nominee / Death Claim
                   </button>
@@ -1677,6 +1747,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
           <GirviPrintModal
             loan={data}
             docType={printDocType}
+            topupInfo={lastTopupInfo}
             onClose={() => setPrintDocType(null)}
             onPrinted={() => fetchLoanDetail()}
           />

@@ -57,8 +57,59 @@ export async function POST(req: NextRequest) {
       benchmarkPurityPpt = 999, // 999 | 916 | 750
       rateRupeesPer10g,
       silverRupeesPerKg,
+      girviBenchmarkGoldPerGram,
+      girviBenchmarkSilverPerGram,
+      resetGirviBenchmark100 = false,
       notes,
     } = body;
+
+    // Allow updating Girvi Benchmark Rate independently or resetting to 100% live market rate
+    if (
+      resetGirviBenchmark100 ||
+      girviBenchmarkGoldPerGram !== undefined ||
+      girviBenchmarkSilverPerGram !== undefined
+    ) {
+      if (resetGirviBenchmark100) {
+        await Promise.all([
+          db.setting.upsert({
+            where: { key: 'girvi.benchmarkGoldPerGram' },
+            update: { value: 0, updatedById: user.id },
+            create: { key: 'girvi.benchmarkGoldPerGram', value: 0, updatedById: user.id },
+          }),
+          db.setting.upsert({
+            where: { key: 'girvi.benchmarkSilverPerGram' },
+            update: { value: 0, updatedById: user.id },
+            create: { key: 'girvi.benchmarkSilverPerGram', value: 0, updatedById: user.id },
+          }),
+        ]);
+      } else {
+        if (girviBenchmarkGoldPerGram !== undefined) {
+          const val = Math.max(0, Number(girviBenchmarkGoldPerGram) || 0);
+          await db.setting.upsert({
+            where: { key: 'girvi.benchmarkGoldPerGram' },
+            update: { value: val, updatedById: user.id },
+            create: { key: 'girvi.benchmarkGoldPerGram', value: val, updatedById: user.id },
+          });
+        }
+        if (girviBenchmarkSilverPerGram !== undefined) {
+          const val = Math.max(0, Number(girviBenchmarkSilverPerGram) || 0);
+          await db.setting.upsert({
+            where: { key: 'girvi.benchmarkSilverPerGram' },
+            update: { value: val, updatedById: user.id },
+            create: { key: 'girvi.benchmarkSilverPerGram', value: val, updatedById: user.id },
+          });
+        }
+      }
+
+      if (!rateRupeesPer10g && !silverRupeesPerKg) {
+        return NextResponse.json({
+          ok: true,
+          message: resetGirviBenchmark100
+            ? 'Girvi Benchmark Rate reset to 100% of Live Market Rate.'
+            : 'Girvi Benchmark Rate updated.',
+        });
+      }
+    }
 
     const rate10g = parseFloat(rateRupeesPer10g);
     const silver1kg = parseFloat(silverRupeesPerKg);

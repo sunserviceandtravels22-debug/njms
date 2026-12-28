@@ -25,6 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       collectedInterestRupees = 0,
       capitalizeInterest = false,
       newRatePerMonthPct,
+      newInterestMode,
       newDueDate,
       paymentMode = 'CASH',
       effectiveDate,
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const projectedLtvPct = totalLiveValueRupees > 0 ? (projectedPrincipalRupees / totalLiveValueRupees) * 100 : 100;
 
     const needsOwnerPin =
-      (kind === 'TOPUP' && (projectedLtvPct > 75 || vendorHolds.length > 0)) ||
+      (kind === 'TOPUP' && (projectedLtvPct > 65 || vendorHolds.length > 0)) ||
       (kind === 'RENEWAL' && capitalizeInterest);
 
     let pinApprovedBy: string | undefined;
@@ -103,13 +104,24 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             ok: false,
             error:
               pinRes.error ||
-              'Owner PIN required when Top-up exceeds 75% LTV, items are with Vendor, or interest is capitalized.',
+              'Owner PIN required when Top-up exceeds 65% LTV (35% Security Margin), items are with Vendor, or interest is capitalized.',
           },
           { status: 403 }
         );
       }
       pinApprovedBy = pinRes.authorizedByUserId;
     }
+
+    const effectiveTrancheMode = (newInterestMode || loan.interestMode || 'COMPOUND_YEARLY').toString().toUpperCase();
+    const resolvedCompounding =
+      effectiveTrancheMode === 'COMPOUND_HALF_YEARLY'
+        ? 'HALF_YEARLY'
+        : effectiveTrancheMode === 'COMPOUND_MONTHLY'
+        ? 'MONTHLY'
+        : effectiveTrancheMode === 'SIMPLE'
+        ? 'SIMPLE'
+        : 'YEARLY';
+    const resolvedInterestType = effectiveTrancheMode === 'SIMPLE' ? 'SIMPLE' : 'COMPOUND';
 
     const result = await db.$transaction(async (tx) => {
       const maxTranche = await tx.girviTranche.findFirst({
@@ -125,9 +137,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             seqNo: nextSeq,
             kind: 'TOPUP',
             principalOpenPaise: amountPaise,
-            interestType: loan.interestMode.includes('COMPOUND') ? 'COMPOUND' : 'SIMPLE',
+            interestType: resolvedInterestType,
             ratePerMonthPct: ratePct,
-            compounding: 'MONTHLY',
+            compounding: resolvedCompounding,
             startDate: txDate,
             dueDate: newDueDate ? new Date(newDueDate) : loan.dueDate,
             status: 'OPEN',
@@ -138,9 +150,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           where: { id: loan.id },
           data: {
             principalPaise: projectedPrincipalPaise,
-            interestRatePerMonthPct: ratePct,
             dueDate: newDueDate ? new Date(newDueDate) : loan.dueDate,
-            notes: `${loan.notes || ''} [Top-up ₹${paiseToRupees(amountPaise)} on ${txDate.toISOString().split('T')[0]}${notes ? `: ${notes}` : ''}]`.trim(),
+            notes: `${loan.notes || ''} [Top-up +₹${paiseToRupees(amountPaise)} @ ${ratePct}%/mo on ${txDate.toISOString().split('T')[0]}${notes ? `: ${notes}` : ''}]`.trim(),
           },
         });
 
@@ -185,7 +196,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           tx,
         });
 
-        return { tranche, newPrincipalRupees: projectedPrincipalRupees };
+        return {
+          tranche,
+          previousPrincipalRupees: paiseToRupees(loan.principalPaise),
+          topupRupees: paiseToRupees(amountPaise),
+          newPrincipalRupees: projectedPrincipalRupees,
+          ratePerMonthPct: ratePct,
+          interestMode: effectiveTrancheMode,
+        };
       } else {
         // RENEWAL
         await tx.girviTranche.updateMany({
@@ -199,9 +217,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             seqNo: nextSeq,
             kind: 'RENEWAL',
             principalOpenPaise: projectedPrincipalPaise,
-            interestType: loan.interestMode.includes('COMPOUND') ? 'COMPOUND' : 'SIMPLE',
+            interestType: resolvedInterestType,
             ratePerMonthPct: ratePct,
-            compounding: 'MONTHLY',
+            compounding: resolvedCompounding,
             startDate: txDate,
             dueDate: newDueDate ? new Date(newDueDate) : loan.dueDate,
             status: 'OPEN',

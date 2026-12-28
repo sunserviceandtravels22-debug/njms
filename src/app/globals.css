@@ -2,38 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
-/* DESIGN-airtable.md editorial workflow palette + NJMS operational tokens */
+/* Airbnb-design-analysis strict typography + multi-colour module diversification palette */
 :root {
+  --font-airbnb: 'Airbnb Cereal VF', Circular, -apple-system, system-ui, Roboto, 'Helvetica Neue', sans-serif;
+
   /* Core Canvas & Surfaces */
   --bg: #ffffff;
   --canvas: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f8fafc;
-  --surface-soft: #f8fafc;
-  --surface-strong: #e0e2e6;
-  --surface-dark: #181d26;
-  --surface-dark-elevated: #1d1f25;
+  --surface-2: #f7f7f7;
+  --surface-soft: #f7f7f7;
+  --surface-strong: #f2f2f2;
+  --surface-dark: #222222;
+  --surface-dark-elevated: #2d2d2d;
 
   /* Hairlines & Borders */
   --border: #dddddd;
   --hairline: #dddddd;
-  --border-strong: #9297a0;
+  --hairline-soft: #ebebeb;
+  --border-strong: #c1c1c1;
 
   /* Ink & Typography Colors */
-  --text: #181d26;
-  --ink: #181d26;
-  --body: #333840;
-  --text-muted: #41454d;
-  --muted: #41454d;
+  --text: #222222;
+  --ink: #222222;
+  --body: #3f3f3f;
+  --text-muted: #6a6a6a;
+  --muted: #6a6a6a;
+  --muted-soft: #929292;
 
-  /* Brand Actions (near-black primary, blue link) */
-  --primary: #181d26;
-  --primary-hover: #0d1218;
+  /* Brand Actions */
+  --primary: #ff385c;
+  --primary-hover: #e00b41;
   --on-primary: #ffffff;
-  --link: #1b61c9;
+  --link: #428bff;
   --link-active: #1a3866;
 
-  /* Signature Focal Surfaces */
+  /* Signature Multi-Colour Focal Surfaces (Gold, Silver, Forest, Rausch, Luxe, Indigo, Teal, Copper) */
+  --sig-rausch: #ff385c;
+  --sig-luxe: #460479;
+  --sig-plus: #92174d;
   --sig-coral: #aa2d00;
   --sig-forest: #0a2e0e;
   --sig-cream: #f5e9d4;
@@ -41,6 +48,20 @@
   --sig-mint: #a8d8c4;
   --sig-yellow: #f4d35e;
   --sig-mustard: #d9a441;
+  --sig-teal: #0f766e;
+  --sig-indigo: #4f46e5;
+  --sig-slate: #334155;
+
+  /* Module & Tab Diversification Accents */
+  --tab-gold: #d97706;
+  --tab-silver: #475569;
+  --tab-customer: #0f766e;
+  --tab-sales: #059669;
+  --tab-girvi: #0a2e0e;
+  --tab-vendor: #4f46e5;
+  --tab-oldgold: #c2410c;
+  --tab-khata: #ff385c;
+  --tab-timeline: #7c3aed;
 
   /* Semantic Status */
   --accent: #d9a441;
@@ -48,7 +69,7 @@
   --success: #006400;
   --success-border: #39bf45;
   --warning: #b26a00;
-  --danger: #aa2d00;
+  --danger: #c13515;
   --info: #254fad;
   --info-border: #458fff;
 }
@@ -64,15 +85,17 @@
   --surface-dark-elevated: #141923;
   --border: #323946;
   --hairline: #323946;
+  --hairline-soft: #282e39;
   --border-strong: #6b7280;
   --text: #ffffff;
   --ink: #ffffff;
   --body: #e0e2e6;
   --text-muted: #9ca3af;
   --muted: #9ca3af;
-  --primary: #ffffff;
-  --primary-hover: #e0e2e6;
-  --on-primary: #181d26;
+  --muted-soft: #6b7280;
+  --primary: #ff385c;
+  --primary-hover: #e00b41;
+  --on-primary: #ffffff;
   --link: #60a5fa;
   --link-active: #93c5fd;
   --accent: #f4d35e;
@@ -88,11 +111,28 @@
 body {
   background-color: var(--canvas);
   color: var(--ink);
-  font-family: 'Inter', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-airbnb);
   font-size: 14px;
-  line-height: 1.35;
+  font-weight: 400;
+  line-height: 1.43;
   min-height: 100dvh;
 }
+
+/* Enforce Airbnb Cereal VF typography hierarchy across classes */
+.type-rating-display { font-family: var(--font-airbnb); font-size: 64px; font-weight: 700; line-height: 1.1; letter-spacing: -1px; }
+.type-display-xl { font-family: var(--font-airbnb); font-size: 28px; font-weight: 700; line-height: 1.43; letter-spacing: 0; }
+.type-display-lg { font-family: var(--font-airbnb); font-size: 22px; font-weight: 500; line-height: 1.18; letter-spacing: -0.44px; }
+.type-display-md { font-family: var(--font-airbnb); font-size: 21px; font-weight: 700; line-height: 1.43; letter-spacing: 0; }
+.type-display-sm { font-family: var(--font-airbnb); font-size: 20px; font-weight: 600; line-height: 1.2; letter-spacing: -0.18px; }
+.type-title-md { font-family: var(--font-airbnb); font-size: 16px; font-weight: 600; line-height: 1.25; letter-spacing: 0; }
+.type-title-sm { font-family: var(--font-airbnb); font-size: 16px; font-weight: 500; line-height: 1.25; letter-spacing: 0; }
+.type-body-md { font-family: var(--font-airbnb); font-size: 16px; font-weight: 400; line-height: 1.5; letter-spacing: 0; }
+.type-body-sm { font-family: var(--font-airbnb); font-size: 14px; font-weight: 400; line-height: 1.43; letter-spacing: 0; }
+.type-caption { font-family: var(--font-airbnb); font-size: 14px; font-weight: 500; line-height: 1.29; letter-spacing: 0; }
+.type-caption-sm { font-family: var(--font-airbnb); font-size: 13px; font-weight: 400; line-height: 1.23; letter-spacing: 0; }
+.type-micro-label { font-family: var(--font-airbnb); font-size: 12px; font-weight: 700; line-height: 1.33; letter-spacing: 0; }
+.type-badge { font-family: var(--font-airbnb); font-size: 11px; font-weight: 600; line-height: 1.18; letter-spacing: 0; }
+.type-uppercase-tag { font-family: var(--font-airbnb); font-size: 8px; font-weight: 700; line-height: 1.25; letter-spacing: 0.32px; text-transform: uppercase; }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;

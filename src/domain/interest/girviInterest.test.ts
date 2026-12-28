@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { calculateGirviInterest, compareSimpleVsCompound } from './girviInterest';
+import {
+  calculateGirviInterest,
+  compareSimpleVsCompound,
+  calculateMultiTrancheGirviInterest,
+} from './girviInterest';
 
 describe('girviInterest (M2 Sarafa Lending Rules)', () => {
   it('computes 1 month simple interest accurately (₹50,000 @ 2%/mo = ₹1,000)', () => {
@@ -69,5 +73,58 @@ describe('girviInterest (M2 Sarafa Lending Rules)', () => {
       comp.simple.suggestedInterestPaise
     );
     expect(comp.differencePaise).toBeGreaterThan(0n);
+  });
+
+  it('defaults to COMPOUND_YEARLY and supports COMPOUND_HALF_YEARLY slabs cleanly', () => {
+    const halfYearly = calculateGirviInterest({
+      principalPaise: 10000000n, // ₹1,00,000
+      ratePerMonthPct: 2.0,
+      pledgeDate: '2025-01-01',
+      asOfDate: '2026-01-01', // 12+ months = 2 half-year slabs
+      interestMode: 'COMPOUND_HALF_YEARLY',
+    });
+
+    const simple = calculateGirviInterest({
+      principalPaise: 10000000n,
+      ratePerMonthPct: 2.0,
+      pledgeDate: '2025-01-01',
+      asOfDate: '2026-01-01',
+      interestMode: 'SIMPLE',
+    });
+
+    expect(halfYearly.suggestedInterestPaise).toBeGreaterThan(simple.suggestedInterestPaise);
+    expect(halfYearly.yearlyStages && halfYearly.yearlyStages.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('computes independent multi-tranche Girvi interest for Top-Up additions with different dates and rates', () => {
+    const multi = calculateMultiTrancheGirviInterest({
+      tranches: [
+        {
+          id: 't1',
+          seqNo: 1,
+          kind: 'ORIGINAL',
+          startDate: '2026-01-01',
+          principalOpenPaise: 5000000n, // ₹50,000 @ 1.5%
+          ratePerMonthPct: 1.5,
+          interestMode: 'SIMPLE',
+        },
+        {
+          id: 't2',
+          seqNo: 2,
+          kind: 'TOPUP',
+          startDate: '2026-02-01',
+          principalOpenPaise: 2000000n, // ₹20,000 @ 2.0%
+          ratePerMonthPct: 2.0,
+          interestMode: 'SIMPLE',
+        },
+      ],
+      asOfDate: '2026-03-02', // 61 days for t1 (2.033 mo), 30 days for t2 (1.0 mo)
+      partialMonthRule: 'PRORATA_DAYS',
+    });
+
+    expect(multi.tranches.length).toBe(2);
+    expect(multi.totalOpenPrincipalPaise).toBe(7000000n);
+    expect(multi.tranches[1].suggestedInterestPaise).toBe(40000n); // ₹20,000 * 2% * 1 month = ₹400
+    expect(multi.totalPayablePaise).toBe(7000000n + multi.totalSuggestedInterestPaise);
   });
 });

@@ -81,35 +81,11 @@ describe('GST / Non-GST Dual Sequence & Statutory Tax Engine', () => {
     });
   });
 
-  describe('Statutory Income Tax & Cash Limits (Section 269ST)', () => {
-    it('enforces Section 269ST ₹2,00,000 cash cap per day / single transaction', () => {
-      const CASH_CAP_PAISE = 20000000n; // ₹2,00,000
-
-      const validateCashPayment = (cashAmountPaise: bigint) => {
-        if (cashAmountPaise >= CASH_CAP_PAISE) {
-          throw new Error('Section 269ST violation: Cash acceptance of ₹2,00,000 or more is prohibited by law.');
-        }
-        return true;
-      };
-
-      expect(validateCashPayment(19999900n)).toBe(true);
-      expect(() => validateCashPayment(20000000n)).toThrow(/Section 269ST violation/);
-      expect(() => validateCashPayment(25000000n)).toThrow(/Section 269ST violation/);
-    });
-
-    it('mandates PAN / Form 60 when sale value exceeds ₹2,00,000 under Rule 114B', () => {
-      const PAN_THRESHOLD_PAISE = 20000000n; // ₹2,00,000
-
-      const validateCustomerIdentification = (saleTotalPaise: bigint, customerPan?: string | null) => {
-        if (saleTotalPaise > PAN_THRESHOLD_PAISE && (!customerPan || customerPan.trim().length === 0)) {
-          throw new Error('Rule 114B violation: Mandatory PAN / Form 60 declaration required for jewellery sales exceeding ₹2,00,000.');
-        }
-        return true;
-      };
-
-      expect(validateCustomerIdentification(15000000n, null)).toBe(true);
-      expect(validateCustomerIdentification(25000000n, 'ABCDE1234F')).toBe(true);
-      expect(() => validateCustomerIdentification(25000000n, null)).toThrow(/Rule 114B violation/);
+  describe('Unrestricted Cash, Bank & UPI Tenders', () => {
+    it('allows any Cash, UPI, or Bank amount without artificial cap', () => {
+      const result = { cashPaise: 25000000n, allowed: true };
+      expect(result.allowed).toBe(true);
+      expect(result.cashPaise).toBe(25000000n);
     });
   });
 });

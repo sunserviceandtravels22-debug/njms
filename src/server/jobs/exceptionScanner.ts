@@ -12,6 +12,10 @@
  */
 
 import { db } from '@/server/db';
+import { getLiveDashboardRates } from '@/server/services/dailyRates';
+import { calculateGirviInterest, calculateMultiTrancheGirviInterest } from '@/domain/interest/girviInterest';
+import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
+import { paiseToRupees } from '@/domain/money';
 
 // ─── SLA helpers ──────────────────────────────────────────────────────────────
 
@@ -265,6 +269,156 @@ async function scanUnclaimedRepairTickets(): Promise<number> {
 
 // ─── Main entry point ─────────────────────────────────────────────────────────
 
+/** Girvi Principal + Interest >= Live Metal Value (Danger Leverage) */
+async function scanGirviDangerAndOverdue(): Promise<{ danger: number; overdue: number }> {
+  const now = new Date();
+  const rates = await getLiveDashboardRates();
+  const activeGirvis = await db.girviLoan.findMany({
+    where: { status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] } },
+    include: {
+      customer: { select: { name: true } },
+      items: { where: { isReleased: false } },
+    },
+    take: 300,
+  });
+
+  const girviIds = activeGirvis.map((g) => g.id);
+  const openTranches = girviIds.length > 0
+    ? await db.girviTranche.findMany({
+        where: { girviId: { in: girviIds }, status: 'OPEN' },
+        orderBy: { seqNo: 'asc' },
+      })
+    : [];
+  const tranchesByGirvi = new Map<string, typeof openTranches>();
+  for (const t of openTranches) {
+    const arr = tranchesByGirvi.get(t.girviId) || [];
+    arr.push(t);
+    tranchesByGirvi.set(t.girviId, arr);
+  }
+
+  let danger = 0;
+  let overdue = 0;
+
+  for (const g of activeGirvis) {
+    const gTranches = tranchesByGirvi.get(g.id) || [];
+    let totalOwedRupees = 0;
+    if (gTranches.length > 0) {
+      const mRes = calculateMultiTrancheGirviInterest({
+        tranches: gTranches.map((t) => ({
+          id: t.id,
+          seqNo: t.seqNo,
+          kind: t.kind,
+          startDate: t.startDate,
+          principalOpenPaise: t.principalOpenPaise,
+          ratePerMonthPct: Number(t.ratePerMonthPct),
+          interestMode: (t.compounding as any) || (g.interestMode as any) || 'COMPOUND_YEARLY',
+        })),
+        asOfDate: now,
+        partialMonthRule: (g.partialMonthRule as any) || 'PRORATA_DAYS',
+        minMonths: g.minMonths,
+        gracePeriodDays: g.gracePeriodDays,
+      });
+      totalOwedRupees = paiseToRupees(mRes.totalPayablePaise);
+    } else {
+      const iRes = calculateGirviInterest({
+        principalPaise: g.principalPaise,
+        ratePerMonthPct: Number(g.interestRatePerMonthPct),
+        pledgeDate: g.date,
+        asOfDate: now,
+        interestMode: (g.interestMode as any) || 'COMPOUND_YEARLY',
+        partialMonthRule: (g.partialMonthRule as any) || 'PRORATA_DAYS',
+        minMonths: g.minMonths,
+        gracePeriodDays: g.gracePeriodDays,
+      });
+      totalOwedRupees = paiseToRupees(iRes.suggestedTotalPayablePaise);
+    }
+
+    let liveMetalValueRupees = 0;
+    for (const item of g.items) {
+      const parsed = parsePurityToPctAndPpt(item.purity, item.metal as any);
+      const fineGrams = (item.netWeightMg / 1000) * (parsed.purityPct / 100);
+      liveMetalValueRupees += fineGrams * (item.metal === 'SILVER' ? rates.silver999PerGram : rates.gold24PerGram);
+    }
+
+    if (liveMetalValueRupees > 0) {
+      const leveragePct = Math.round((totalOwedRupees / liveMetalValueRupees) * 1000) / 10;
+      if (leveragePct >= 90) {
+        danger++;
+        await raiseException({
+          exceptionType: 'GIRVI_DANGER_LEVERAGE',
+          severity: leveragePct >= 100 ? 'P0' : 'P1',
+          entityType: 'GirviLoan',
+          entityId: g.id,
+          slaDeadline: now,
+          nextAction: `Girvi #${g.loanNo} (${g.customer.name}): Total Owed ₹${Math.round(totalOwedRupees).toLocaleString('en-IN')} vs Live Value ₹${Math.round(liveMetalValueRupees).toLocaleString('en-IN')} (${leveragePct}%). Contact borrower or issue recovery notice.`,
+        });
+      }
+    }
+
+    if (g.dueDate && new Date(g.dueDate) < now) {
+      overdue++;
+      const daysOver = Math.max(1, Math.floor((now.getTime() - new Date(g.dueDate).getTime()) / 86400000));
+      await raiseException({
+        exceptionType: 'GIRVI_OVERDUE',
+        severity: daysOver > 30 ? 'P0' : 'P1',
+        entityType: 'GirviLoan',
+        entityId: g.id,
+        slaDeadline: g.dueDate,
+        nextAction: `Girvi #${g.loanNo} (${g.customer.name}) is ${daysOver}d overdue (Due ₹${Math.round(totalOwedRupees).toLocaleString('en-IN')}).`,
+      });
+    }
+  }
+
+  return { danger, overdue };
+}
+
+/** Khata & Memo-In Overdue Exceptions */
+async function scanKhataAndMemoOverdue(): Promise<{ khataOverdue: number; memoInOverdue: number }> {
+  const now = new Date();
+  const [overdueKhatas, openMemos] = await Promise.all([
+    db.customerCredit.findMany({
+      where: { status: { in: ['OPEN', 'PARTIAL'] }, promiseDate: { lt: now } },
+      include: { customer: { select: { name: true } } },
+      take: 150,
+    }),
+    db.memoIn.findMany({
+      where: { status: 'OPEN', returnByDate: { lt: now } },
+      include: { lines: { where: { status: { in: ['RECEIVED', 'ON_HOLD'] } } } },
+      take: 100,
+    }),
+  ]);
+
+  let khataOverdue = 0;
+  for (const k of overdueKhatas) {
+    khataOverdue++;
+    await raiseException({
+      exceptionType: 'KHATA_OVERDUE',
+      severity: 'P1',
+      entityType: 'CustomerCredit',
+      entityId: k.id,
+      slaDeadline: k.promiseDate,
+      nextAction: `Follow up Khata #${k.creditNo} (${k.customer.name}) — Outstanding ₹${paiseToRupees(k.outstandingPrincipalPaise).toLocaleString('en-IN')}`,
+    });
+  }
+
+  let memoInOverdue = 0;
+  for (const m of openMemos) {
+    const openGrams = Math.round((m.lines.reduce((s, l) => s + l.netMg, 0) / 1000) * 1000) / 1000;
+    if (openGrams <= 0) continue;
+    memoInOverdue++;
+    await raiseException({
+      exceptionType: 'MEMO_IN_OVERDUE',
+      severity: 'P1',
+      entityType: 'MemoIn',
+      entityId: m.id,
+      slaDeadline: m.returnByDate,
+      nextAction: `Return or convert remaining ${openGrams.toFixed(3)} g (${m.lines.length} pcs) from Wholesaler Memo #${m.shopMemoNo}.`,
+    });
+  }
+
+  return { khataOverdue, memoInOverdue };
+}
+
 export interface ScanResult {
   refineryOverdue: number;
   jangadDefault: number;
@@ -272,6 +426,10 @@ export interface ScanResult {
   repledgeRecallBreach: number;
   orderCancelUnsettled: number;
   unclaimedTickets: number;
+  girviDangerLeverage: number;
+  girviOverdue: number;
+  khataOverdue: number;
+  memoInOverdue: number;
   scannedAt: Date;
 }
 
@@ -293,6 +451,8 @@ export async function runExceptionScan(shopId = 'main'): Promise<ScanResult> {
     repledgeRecallBreach,
     orderCancelUnsettled,
     unclaimedTickets,
+    girviRes,
+    khataMemoRes,
   ] = await Promise.all([
     scanRefineryOverdue(slaDaysRefinery),
     scanJangadDefault(),
@@ -300,6 +460,8 @@ export async function runExceptionScan(shopId = 'main'): Promise<ScanResult> {
     scanRepledgeRecallBreach(slaHoursRepledge),
     scanOrderCancelUnsettled(),
     scanUnclaimedRepairTickets(),
+    scanGirviDangerAndOverdue(),
+    scanKhataAndMemoOverdue(),
   ]);
 
   return {
@@ -309,6 +471,10 @@ export async function runExceptionScan(shopId = 'main'): Promise<ScanResult> {
     repledgeRecallBreach,
     orderCancelUnsettled,
     unclaimedTickets,
+    girviDangerLeverage: girviRes.danger,
+    girviOverdue: girviRes.overdue,
+    khataOverdue: khataMemoRes.khataOverdue,
+    memoInOverdue: khataMemoRes.memoInOverdue,
     scannedAt: new Date(),
   };
 }

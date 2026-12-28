@@ -113,14 +113,14 @@ export function CustomerOmniSelector({
     setCreateError(null);
 
     const cleanName = newName.trim();
-    const cleanPhone = newPhone.trim();
+    const cleanPhone = newPhone.replace(/\D/g, '').trim();
 
     if (!cleanName) {
       setCreateError('Customer name is required');
       return;
     }
-    if (!cleanPhone || cleanPhone.length < 10) {
-      setCreateError('Valid 10-digit mobile number is required');
+    if (cleanPhone.length > 0 && cleanPhone.length < 10) {
+      setCreateError('If provided, mobile number must be 10 digits');
       return;
     }
 
@@ -241,7 +241,7 @@ export function CustomerOmniSelector({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-border/50 text-xs">
             <div className="flex items-center gap-1.5 text-text-muted">
               <Phone className="w-3.5 h-3.5 text-primary shrink-0" />
-              <span className="font-mono font-bold text-text">{selectedCustomer.phone}</span>
+              <span className="font-bold text-text">{selectedCustomer.phone || 'No Phone'}</span>
               {selectedCustomer.altPhone && <span>/ {selectedCustomer.altPhone}</span>}
             </div>
             <div className="flex items-center gap-1.5 text-text-muted">
@@ -291,16 +291,15 @@ export function CustomerOmniSelector({
 
             <div>
               <label className="text-[11px] font-bold text-text-muted uppercase block mb-1">
-                Mobile Number *
+                Mobile Number (Optional)
               </label>
               <input
                 type="tel"
-                required
                 maxLength={10}
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value.replace(/\D/g, ''))}
-                placeholder="10-digit mobile"
-                className="w-full p-2 bg-surface border border-border rounded-lg text-xs font-semibold font-mono text-text focus:outline-none focus:ring-1 focus:ring-primary"
+                placeholder="10-digit mobile (optional)"
+                className="w-full p-2 bg-surface border border-border rounded-lg text-xs font-semibold text-text focus:outline-none focus:ring-1 focus:ring-primary"
               />
             </div>
 

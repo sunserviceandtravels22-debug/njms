@@ -32,14 +32,23 @@ interface ExceptionRow {
 }
 
 const ENTITY_LINKS: Record<string, (id: string) => string> = {
-  OldGoldItem: (id) => `/old-gold`,
-  JangadVoucher: (id) => `/inventory/jangad`,
-  KarigarJobCard: (id) => `/orders/custom`,
-  RepledgeLink: (id) => `/repledge`,
-  CustomOrder: (id) => `/orders/custom`,
+  GirviLoan: () => `/girvi`,
+  CustomerCredit: () => `/credit`,
+  MemoIn: () => `/memo-in`,
+  RepledgeLoan: () => `/repledge`,
+  RepledgeLink: () => `/repledge`,
+  DailyCashSnapshot: () => `/cashbook`,
+  OldGoldItem: () => `/old-gold`,
+  JangadVoucher: () => `/inventory/jangad`,
+  KarigarJobCard: () => `/orders/custom`,
+  CustomOrder: () => `/orders/custom`,
 };
 
 const TYPE_LABELS: Record<string, string> = {
+  GIRVI_DANGER_LEVERAGE: "Girvi Danger Leverage (Prin + Int ≥ Metal Value)",
+  GIRVI_OVERDUE: "Girvi Due Date Overdue",
+  KHATA_OVERDUE: "Customer Khata Overdue",
+  MEMO_IN_OVERDUE: "Memo-In Open Consignment Overdue",
   REFINERY_OVERDUE: "Refinery Overdue",
   JANGAD_DEFAULT: "Jangad Default",
   KARIGAR_OVERDUE: "Karigar Overdue",

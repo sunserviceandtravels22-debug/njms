@@ -4,6 +4,7 @@ import { db } from '@/server/db';
 import { paiseToRupees, rupeesToPaise } from '@/domain/money';
 import {
   calculateGirviInterest,
+  calculateMultiTrancheGirviInterest,
   compareSimpleVsCompound,
   InterestMode,
   PartialMonthRule,
@@ -18,12 +19,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const loan = await db.girviLoan.findUnique({
-      where: { id: params.id },
-      include: {
-        customer: true,
-      },
-    });
+    const [loan, rawOpenTranches] = await Promise.all([
+      db.girviLoan.findUnique({
+        where: { id: params.id },
+        include: {
+          customer: true,
+        },
+      }),
+      db.girviTranche.findMany({
+        where: { girviId: params.id, status: 'OPEN' },
+        orderBy: { seqNo: 'asc' },
+      }),
+    ]);
 
     if (!loan) {
       return NextResponse.json({ ok: false, error: 'Girvi loan not found' }, { status: 404 });
@@ -31,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const body = await req.json().catch(() => ({}));
     const asOfDate = body.asOfDate || new Date();
-    const interestMode: InterestMode = body.interestMode || (loan.interestMode as InterestMode) || 'SIMPLE';
+    const interestMode: InterestMode = body.interestMode || (loan.interestMode as InterestMode) || 'COMPOUND_YEARLY';
     const partialMonthRule: PartialMonthRule =
       body.partialMonthRule || (loan.partialMonthRule as PartialMonthRule) || 'PRORATA_DAYS';
     const minMonths = body.minMonths !== undefined ? Number(body.minMonths) : loan.minMonths ?? 1;
@@ -48,7 +55,35 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         ? rupeesToPaise(parseFloat(body.customAgreedTotalRupees) || 0)
         : null;
 
-    // Run Sarafa mathematical engine
+    // Run Sarafa mathematical engine (supports multi-tranche top-up loans cleanly)
+    const openTranches = rawOpenTranches.filter((t) => t.principalOpenPaise > 0n);
+    const resolveTrancheMode = (t: any): InterestMode => {
+      if (body.interestMode) return interestMode;
+      if (t.interestType === 'SIMPLE' || t.compounding === 'SIMPLE') return 'SIMPLE';
+      if (t.compounding === 'HALF_YEARLY') return 'COMPOUND_HALF_YEARLY';
+      if (t.compounding === 'MONTHLY') return 'COMPOUND_MONTHLY';
+      return 'COMPOUND_YEARLY';
+    };
+
+    const multiResult =
+      openTranches.length > 0
+        ? calculateMultiTrancheGirviInterest({
+            tranches: openTranches.map((t) => ({
+              id: t.id,
+              seqNo: t.seqNo,
+              kind: t.kind,
+              principalOpenPaise: t.principalOpenPaise,
+              ratePerMonthPct: Number(t.ratePerMonthPct),
+              startDate: t.startDate,
+              interestMode: resolveTrancheMode(t),
+            })),
+            asOfDate,
+            partialMonthRule,
+            minMonths,
+            gracePeriodDays,
+          })
+        : null;
+
     const result = calculateGirviInterest({
       principalPaise: loan.principalPaise,
       ratePerMonthPct: Number(loan.interestRatePerMonthPct),
@@ -61,6 +96,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       customAgreedInterestPaise,
       customAgreedTotalPaise,
     });
+
+    const effectiveSuggestedPaise = multiResult
+      ? multiResult.totalSuggestedInterestPaise
+      : result.suggestedInterestPaise;
+    const effectiveSuggestedTotalPaise = loan.principalPaise + effectiveSuggestedPaise;
 
     // Run side-by-side comparison for counter-negotiation
     const comparison = compareSimpleVsCompound({
@@ -87,18 +127,36 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         partialMonthRule: result.partialMonthRule,
         duration: result.duration,
         effectiveMonths: result.effectiveMonths,
-        suggestedInterestRupees: paiseToRupees(result.suggestedInterestPaise),
-        suggestedTotalPayableRupees: paiseToRupees(result.suggestedTotalPayablePaise),
-        customInterestRupees: paiseToRupees(result.customInterestPaise),
-        customTotalPayableRupees: paiseToRupees(result.customTotalPayablePaise),
+        suggestedInterestRupees: paiseToRupees(effectiveSuggestedPaise),
+        suggestedTotalPayableRupees: paiseToRupees(effectiveSuggestedTotalPaise),
+        customInterestRupees: paiseToRupees(
+          result.isCustomOverridden ? result.customInterestPaise : effectiveSuggestedPaise
+        ),
+        customTotalPayableRupees: paiseToRupees(
+          result.isCustomOverridden ? result.customTotalPayablePaise : effectiveSuggestedTotalPaise
+        ),
         isCustomOverridden: result.isCustomOverridden,
         varianceRupees: paiseToRupees(result.variancePaise),
         comparison: {
           simpleInterestRupees: paiseToRupees(comparison.simple.suggestedInterestPaise),
+          compoundHalfYearlyInterestRupees: paiseToRupees(comparison.compoundHalfYearly.suggestedInterestPaise),
           compoundYearlyInterestRupees: paiseToRupees(comparison.compoundYearly.suggestedInterestPaise),
           differenceRupees: paiseToRupees(comparison.differencePaise),
           savingsPercentage: comparison.savingsPercentage,
         },
+        trancheBreakdown: multiResult
+          ? multiResult.tranches.map((t) => ({
+              id: t.id,
+              seqNo: t.seqNo,
+              kind: t.kind,
+              startDate: t.startDate,
+              principalRupees: paiseToRupees(t.principalOpenPaise),
+              ratePerMonthPct: t.ratePerMonthPct,
+              interestMode: t.interestMode,
+              elapsedText: t.elapsedText,
+              suggestedInterestRupees: paiseToRupees(t.suggestedInterestPaise),
+            }))
+          : [],
         yearlyStages: result.yearlyStages?.map((stage) => ({
           yearNumber: stage.yearNumber,
           openingPrincipalRupees: paiseToRupees(stage.openingPrincipalPaise),

@@ -43,35 +43,35 @@ export async function GET(
     // Extract all girvi loan IDs for this customer
     const girviIds = customer.girviLoans.map((g) => g.id);
 
-    // Fetch repledge links + old-gold vouchers in parallel
-    const [repledgeLinks, oldGoldPayments] = await Promise.all([
+    // Fetch repledge links + direct OldGoldVouchers + CustomerCredit (Khata) in parallel
+    const [repledgeLinks, oldGoldVouchersRaw, customerCreditsRaw] = await Promise.all([
       girviIds.length > 0
         ? db.repledgeLink.findMany({
             where: { girviId: { in: girviIds } },
             include: { loan: true },
           })
         : Promise.resolve([]),
-      // Old-gold vouchers: We find them via ActivityLog for this customer.
-      db.activityLog.findMany({
+      db.oldGoldVoucher.findMany({
         where: {
-          action: 'CREATE_OLD_GOLD_VOUCHER',
+          OR: [
+            { customerId: params.id },
+            ...(customer.phone && customer.phone.trim().length >= 10
+              ? [{ customerPhone: customer.phone.trim() }]
+              : []),
+          ],
         },
-        orderBy: { at: 'desc' },
-        take: 200,
+        include: { items: true },
+        orderBy: { voucherDate: 'desc' },
+        take: 100,
+      }),
+      db.customerCredit.findMany({
+        where: { customerId: params.id },
+        include: {
+          payments: { orderBy: { paymentDate: 'desc' } },
+        },
+        orderBy: { createdAt: 'desc' },
       }),
     ]);
-
-    // Filter old-gold audit entries that belong to this customer by name or phone
-    const myPhone = customer.phone;
-    const myName = customer.name.toLowerCase();
-    const filteredOGPayments = oldGoldPayments.filter((al: any) => {
-      try {
-        const after: any = al.after || {};
-        const aName = (after.sellerName || '').toLowerCase();
-        const aPhone = (after.sellerPhone || '').replace(/\D/g, '');
-        return aName === myName || (myPhone && aPhone === myPhone.replace(/\D/g, ''));
-      } catch { return false; }
-    });
 
     // Format Sales History
     let totalSalesPaise = BigInt(0);
@@ -169,16 +169,61 @@ export async function GET(
       returnedOn: rl.returnedOn ? rl.returnedOn.toISOString().split('T')[0] : null,
     }));
 
-    // Format Old Gold Vouchers
-    const formattedOldGold = (filteredOGPayments as any[]).map((al: any) => {
-      const after: any = al.after || {};
+    // Format Old Gold Vouchers directly from OldGoldVoucher table
+    const formattedOldGold = oldGoldVouchersRaw.map((v) => {
+      const totalGrossMg = v.items.reduce((s, it) => s + (it.grossWeightMg || 0), 0);
+      const totalFineMg = v.items.reduce((s, it) => s + (it.fineWeightMg || 0), 0);
       return {
-        id: al.id.toString(),
-        voucherNo: after.voucherNo || al.entityId,
-        date: al.at ? al.at.toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-        grossWeightGrams: after.grossWeightGrams || 0,
-        payableRupees: after.payableRupees || 0,
-        sellerName: after.sellerName || customer.name,
+        id: v.id,
+        voucherNo: v.voucherNo,
+        date: v.voucherDate.toISOString().split('T')[0],
+        disposition: v.disposition,
+        paymentMode: v.paymentMode,
+        grossWeightGrams: mgToGrams(totalGrossMg),
+        fineWeightGrams: mgToGrams(totalFineMg),
+        payableRupees: paiseToRupees(v.totalAgreedPaise),
+        sellerName: v.customerName || customer.name,
+        itemsCount: v.items.length,
+        items: v.items.map((it) => ({
+          id: it.id,
+          metal: it.metal,
+          category: it.category,
+          purityLabel: it.purityLabel,
+          grossWeightGrams: mgToGrams(it.grossWeightMg),
+          netWeightGrams: mgToGrams(it.netWeightMg),
+          agreedRupees: paiseToRupees(it.agreedPricePaise),
+        })),
+      };
+    });
+
+    // Format Khata / CustomerCredit Accounts
+    let activeKhataCount = 0;
+    let khataOutstandingPaise = 0n;
+    const formattedCredits = customerCreditsRaw.map((c) => {
+      const totalPaidPrincipal = c.payments.reduce((s, p) => s + p.principalPaise, 0n);
+      const totalPaidInterest = c.payments.reduce((s, p) => s + p.interestPaise, 0n);
+      const openPrincipal = c.principalPaise > totalPaidPrincipal ? c.principalPaise - totalPaidPrincipal : 0n;
+      const linkedSale = c.saleId ? customer.sales.find((s) => s.id === c.saleId) : null;
+      if (c.status !== 'CLOSED' && c.status !== 'WRITTEN_OFF' && openPrincipal > 0n) {
+        activeKhataCount++;
+        khataOutstandingPaise += openPrincipal;
+      }
+      return {
+        id: c.id,
+        creditNo: c.creditNo,
+        invoiceNo: linkedSale?.invoiceNo || c.creditNo,
+        saleDate: linkedSale?.date ? linkedSale.date.toISOString().split('T')[0] : c.agreementDate.toISOString().split('T')[0],
+        promiseDate: c.promiseDate.toISOString().split('T')[0],
+        status: c.status,
+        principalRupees: paiseToRupees(c.principalPaise),
+        openPrincipalRupees: paiseToRupees(openPrincipal),
+        paidPrincipalRupees: paiseToRupees(totalPaidPrincipal),
+        paidInterestRupees: paiseToRupees(totalPaidInterest),
+        chargeInterestIfOverdue: c.chargeInterestIfOverdue,
+        ratePerMonthPct: Number(c.ratePerMonthPct),
+        compoundingMode: c.compoundingMode,
+        paymentsCount: c.payments.length,
+        notes: c.notes || '',
       };
     });
 
@@ -191,19 +236,21 @@ export async function GET(
       totalPledgedNetWeightGrams: mgToGrams(totalPledgedNetWeightMg),
       activeRepledgedCount: formattedRepledges.filter((r: any) => !r.isReturned && r.status === 'ACTIVE').length,
       oldGoldVouchersCount: formattedOldGold.length,
+      activeKhataCount,
+      khataOutstandingRupees: paiseToRupees(khataOutstandingPaise),
     };
 
     return NextResponse.json({
       ok: true,
       data: {
         ...customer,
-        creditLimitRupees: paiseToRupees(customer.creditLimitPaise),
         creditLimitPaise: customer.creditLimitPaise.toString(),
         dob: customer.dob ? customer.dob.toISOString().split('T')[0] : null,
         sales: formattedSales,
         girviLoans: formattedGirvis,
         repledges: formattedRepledges,
         oldGoldVouchers: formattedOldGold,
+        credits: formattedCredits,
         summary,
       },
     });
@@ -249,14 +296,30 @@ export async function PUT(
       notes,
     } = body;
 
+    const cleanPhone =
+      phone !== undefined ? (phone ? phone.replace(/\D/g, '') : '') : existing.phone;
+    if (phone !== undefined && cleanPhone.length > 0 && cleanPhone.length < 10) {
+      return NextResponse.json({ ok: false, error: 'If provided, phone number must be 10 digits' }, { status: 400 });
+    }
+
+    // UIDAI GRV-P5 compliance: mask first 8 digits if full 12-digit Aadhaar entered
+    const effectiveDocType = identityDocType !== undefined ? identityDocType?.trim() || null : existing.identityDocType;
+    let effectiveDocNum = identityDocNumber !== undefined ? identityDocNumber?.trim() || null : existing.identityDocNumber;
+    if ((effectiveDocType || '').toUpperCase().includes('AADHA') && effectiveDocNum) {
+      const digitsOnly = effectiveDocNum.replace(/\D/g, '');
+      if (digitsOnly.length === 12) {
+        effectiveDocNum = `XXXX-XXXX-${digitsOnly.slice(-4)}`;
+      }
+    }
+
     const updated = await db.customer.update({
       where: { id: params.id },
       data: {
         name: name ? name.trim() : existing.name,
         nameHindi: nameHindi !== undefined ? nameHindi?.trim() || null : existing.nameHindi,
-        phone: phone ? phone.trim() : existing.phone,
-        altPhone: altPhone !== undefined ? altPhone?.trim() || null : existing.altPhone,
-        dob: dob ? new Date(dob) : existing.dob,
+        phone: cleanPhone,
+        altPhone: altPhone !== undefined ? (altPhone ? altPhone.replace(/\D/g, '') : null) : existing.altPhone,
+        dob: dob !== undefined ? (dob ? new Date(dob) : null) : existing.dob,
         relationType: relationType ? (relationType as RelationType) : existing.relationType,
         relationName: relationName !== undefined ? relationName?.trim() || null : existing.relationName,
         address: address !== undefined ? address?.trim() || null : existing.address,
@@ -264,8 +327,8 @@ export async function PUT(
         pincode: pincode !== undefined ? pincode?.trim() || null : existing.pincode,
         photoUrl: photoUrl !== undefined ? photoUrl?.trim() || null : existing.photoUrl,
         photoDriveUrl: photoDriveUrl !== undefined ? photoDriveUrl?.trim() || null : existing.photoDriveUrl,
-        identityDocType: identityDocType !== undefined ? identityDocType?.trim() || null : existing.identityDocType,
-        identityDocNumber: identityDocNumber !== undefined ? identityDocNumber?.trim() || null : existing.identityDocNumber,
+        identityDocType: effectiveDocType,
+        identityDocNumber: effectiveDocNum,
         identityDocPhotoUrl: identityDocPhotoUrl !== undefined ? identityDocPhotoUrl?.trim() || null : existing.identityDocPhotoUrl,
         tag: tag ? (tag as CustomerTag) : existing.tag,
         notes: notes !== undefined ? notes?.trim() || null : existing.notes,
@@ -277,11 +340,18 @@ export async function PUT(
       action: 'UPDATE_CUSTOMER',
       entity: 'Customer',
       entityId: updated.id,
-      before: existing,
-      after: updated,
+      before: { name: existing.name, phone: existing.phone, city: existing.city, tag: existing.tag },
+      after: { name: updated.name, phone: updated.phone, city: updated.city, tag: updated.tag },
     });
 
-    return NextResponse.json({ ok: true, data: updated });
+    return NextResponse.json({
+      ok: true,
+      data: {
+        ...updated,
+        creditLimitPaise: updated.creditLimitPaise.toString(),
+        dob: updated.dob ? updated.dob.toISOString().split('T')[0] : null,
+      },
+    });
   } catch (error: any) {
     console.error('Update customer error:', error);
     return NextResponse.json({ ok: false, error: error.message || 'Failed to update customer' }, { status: 500 });

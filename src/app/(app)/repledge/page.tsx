@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { TradePartnerSelector } from '@/components/partners/TradePartnerSelector';
 import {
   Building2,
   Plus,
@@ -1021,19 +1022,26 @@ export default function VendorGirviPage() {
               <h3 className="text-sm font-semibold text-text">Send Girvi Packets to Vendor (Section 179 Protected)</h3>
               <button onClick={() => setIsWizardOpen(false)}><X className="w-4 h-4" /></button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div>
-                <label className="text-text-muted block mb-1">Search Shop Girvis</label>
-                <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Loan #, name, phone..." className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg" />
-              </div>
-              <div>
-                <label className="text-text-muted block mb-1">Vendor Name / Firm</label>
-                <input type="text" value={vendorName} onChange={(e) => setVendorName(e.target.value)} className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg font-medium" />
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
+            <div className="space-y-3">
+              <TradePartnerSelector
+                partnerType="GIRVI_VENDOR"
+                value={vendorName}
+                onChange={(name, partner) => {
+                  setVendorName(name);
+                  if (partner && partner.defaultRatePerMonthPct > 0) {
+                    setVendorRate(String(partner.defaultRatePerMonthPct));
+                  }
+                }}
+                label="Girvi Vendor (Select Predefined or Add New)"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
-                  <label className="text-text-muted block mb-1">Vendor Rate %/mo</label>
-                  <input type="number" step="0.05" value={vendorRate} onChange={(e) => setVendorRate(e.target.value)} className="w-full px-2 py-2 bg-surface-2 border border-border rounded-lg font-mono" />
+                  <label className="text-text-muted block mb-1">Search Shop Girvis</label>
+                  <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Loan #, name, phone..." className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg" />
+                </div>
+                <div>
+                  <label className="text-text-muted block mb-1">Vendor Rate (%/mo)</label>
+                  <input type="number" step="0.05" value={vendorRate} onChange={(e) => setVendorRate(e.target.value)} className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg font-bold" />
                 </div>
                 <div>
                   <label className="text-text-muted block mb-1">Receipt Mode</label>

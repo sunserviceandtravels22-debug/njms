@@ -108,21 +108,22 @@ export default function MemoInListPage() {
     });
   }, [memos, statusFilter, search]);
 
-  // Overall KPI statistics
+  // Overall KPI statistics (compute ONLY open weights currently with us)
   const stats = useMemo(() => {
     const totalMemos = memos.length;
     const openMemos = memos.filter((m) => m.status === 'OPEN').length;
     const allLines = memos.flatMap((m) => m.lines);
-    const inStockPieces = allLines.filter((l) => l.status === 'RECEIVED' || l.status === 'ON_HOLD').length;
+    const openLines = allLines.filter((l) => l.status === 'RECEIVED' || l.status === 'ON_HOLD');
+    const inStockPieces = openLines.length;
     const soldPieces = allLines.filter((l) => l.status === 'SOLD').length;
-    const totalNetMg = allLines.reduce((acc, l) => acc + (l.netMg || 0), 0);
+    const openNetMg = openLines.reduce((acc, l) => acc + (l.netMg || 0), 0);
     const overdueCount = memos.filter((m) => {
       if (m.status === 'CLOSED') return false;
       const diffDays = Math.ceil((new Date(m.returnByDate).getTime() - Date.now()) / (1000 * 3600 * 24));
       return diffDays < 0;
     }).length;
 
-    return { totalMemos, openMemos, inStockPieces, soldPieces, totalNetMg, overdueCount };
+    return { totalMemos, openMemos, inStockPieces, soldPieces, openNetMg, overdueCount };
   }, [memos]);
 
   return (
@@ -195,11 +196,11 @@ export default function MemoInListPage() {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl border border-border bg-surface shadow-2xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Total Net Weight</p>
+        <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40 shadow-2xs">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">Open Weight With Us</p>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-black text-amber-600 font-mono">
-              {(stats.totalNetMg / 1000).toFixed(2)}g
+            <span className="text-2xl font-black text-amber-700 tabular-nums">
+              {(stats.openNetMg / 1000).toFixed(3)} g
             </span>
             {stats.overdueCount > 0 && (
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 border border-rose-500/20">
@@ -285,8 +286,10 @@ export default function MemoInListPage() {
           {filteredMemos.map((memo) => {
             const isClosed = memo.status === 'CLOSED';
             const returnPill = getReturnStatus(memo.returnByDate, isClosed);
-            const totalNetMg = memo.lines.reduce((acc, l) => acc + (l.netMg || 0), 0);
-            const inStockCount = memo.lines.filter((l) => l.status === 'RECEIVED' || l.status === 'ON_HOLD').length;
+            const openLines = memo.lines.filter((l) => l.status === 'RECEIVED' || l.status === 'ON_HOLD');
+            const openNetMg = openLines.reduce((acc, l) => acc + (l.netMg || 0), 0);
+            const originalNetMg = memo.lines.reduce((acc, l) => acc + (l.netMg || 0), 0);
+            const inStockCount = openLines.length;
             const soldCount = memo.lines.filter((l) => l.status === 'SOLD').length;
             const returnedCount = memo.lines.filter((l) => l.status === 'RETURNED').length;
 
@@ -333,7 +336,14 @@ export default function MemoInListPage() {
                         <span>·</span>
                         <span>Received: {new Date(memo.receivedOn).toLocaleDateString()}</span>
                         <span>·</span>
-                        <span>Total Net: <strong className="text-amber-700 dark:text-amber-400 font-mono font-bold">{formatWeightMg(totalNetMg)}</strong></span>
+                        <span>
+                          With Us: <strong className={`tabular-nums font-bold ${openNetMg > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                            {formatWeightMg(openNetMg)}
+                          </strong>
+                          {openNetMg !== originalNetMg && (
+                            <span className="text-text-muted ml-1">(Orig {formatWeightMg(originalNetMg)})</span>
+                          )}
+                        </span>
                       </p>
                     </div>
                   </div>

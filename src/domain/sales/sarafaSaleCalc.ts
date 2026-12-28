@@ -253,8 +253,8 @@ export function computeSaleTenderSplit(input: SaleTenderSplitInput): SaleTenderS
   const promissoryCreditPaise = diff > 0n ? diff : 0n;
   const excessPaymentPaise = diff < 0n ? -diff : 0n;
 
-  // Section 269ST check: Cash must be < ₹2,00,000 (20,000,000 paise)
-  const cashLimitExceeded = cash >= 20000000n;
+  // No Cash / Bank / UPI cap enforcement
+  const cashLimitExceeded = false;
 
   return {
     totalPaidUpfrontPaise,

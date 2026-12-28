@@ -131,7 +131,7 @@ export default function CustomersPage() {
       header: 'Mobile Phone',
       cell: (c) => (
         <div className="text-xs font-semibold text-stone-800">
-          📞 +91 {c.phone}
+          {c.phone ? `📞 +91 ${c.phone}` : <span className="text-stone-400 italic">Not provided</span>}
         </div>
       ),
     },
@@ -200,7 +200,9 @@ export default function CustomersPage() {
           <div>
             <h4 className="font-bold text-amber-950 text-base">{c.name}</h4>
             {c.nameHindi && <p className="text-xs text-amber-800 font-medium">{c.nameHindi}</p>}
-            <p className="text-xs font-semibold text-stone-700 mt-0.5">📞 +91 {c.phone}</p>
+            <p className="text-xs font-semibold text-stone-700 mt-0.5">
+              {c.phone ? `📞 +91 ${c.phone}` : 'No mobile added'}
+            </p>
           </div>
         </div>
 
@@ -252,7 +254,7 @@ export default function CustomersPage() {
           <div>
             <h1 className="text-xl font-bold text-amber-950">Customer Base CRM</h1>
             <p className="text-xs text-stone-500">
-              Manage customer identity, WebP photo avatars, exposure limits, and duplicate prevention
+              Manage customer profiles, optional phone/KYC details, WebP photo avatars, and 360° ledger history
             </p>
           </div>
         </div>

@@ -98,8 +98,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (pm === 'UPI') mode = PayMode.UPI;
     else if (pm === 'BANK') mode = PayMode.BANK;
 
-    const policy = await getGirviPolicySettings();
-    const cashOverLimit = mode === PayMode.CASH && totalPaidPaise >= policy.cashLimitPaise;
+    const cashOverLimit = false;
 
     const payDate = paymentDate ? new Date(paymentDate) : new Date();
 
@@ -250,9 +249,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     return NextResponse.json({
       ok: true,
-      warning: cashOverLimit
-        ? `Note: Cash receipt ₹${totalPaid.toLocaleString('en-IN')} exceeds ₹${paiseToRupees(policy.cashLimitPaise).toLocaleString('en-IN')} (Income-tax s.185/188).`
-        : undefined,
       message: `Partial payment of ₹${totalPaid} recorded successfully.`,
       data: {
         id: updatedLoan.id,

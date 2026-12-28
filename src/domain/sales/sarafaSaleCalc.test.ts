@@ -124,12 +124,13 @@ describe('computeSaleTenderSplit', () => {
     expect(split.cashLimitExceeded).toBe(false);
   });
 
-  it('flags Section 269ST alert when cash reaches or exceeds ₹2,00,000', () => {
+  it('allows any cash amount without Section 269ST block (cashLimitExceeded stays false)', () => {
     const split = computeSaleTenderSplit({
       finalInvoiceTotalPaise: 25000000n,
-      cashPaise: 20000000n, // ₹2,00,000 exactly
+      cashPaise: 25000000n, // ₹2,50,000
     });
 
-    expect(split.cashLimitExceeded).toBe(true);
+    expect(split.cashLimitExceeded).toBe(false);
+    expect(split.isFullyPaid).toBe(true);
   });
 });

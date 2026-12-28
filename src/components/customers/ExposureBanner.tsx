@@ -50,7 +50,7 @@ export function ExposureBanner({
         {getTagBadge()}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
         <div className="p-2.5 bg-white rounded-lg border border-amber-100">
           <p className="text-stone-500 font-medium">Credit Balance</p>
           <p className={`font-bold text-sm ${creditPaise > 0 ? 'text-amber-900' : 'text-stone-900'}`}>
@@ -64,15 +64,8 @@ export function ExposureBanner({
         </div>
 
         <div className="p-2.5 bg-white rounded-lg border border-amber-100">
-          <p className="text-stone-500 font-medium">Credit Limit</p>
-          <p className="font-bold text-sm text-stone-700">
-            {limitPaise > 0 ? formatMoney(limitPaise) : 'No Limit'}
-          </p>
-        </div>
-
-        <div className="p-2.5 bg-white rounded-lg border border-amber-100">
           <p className="text-stone-500 font-medium">Total Exposure</p>
-          <p className={`font-bold text-sm ${isOverLimit ? 'text-red-600' : 'text-amber-950'}`}>
+          <p className="font-bold text-sm text-amber-950">
             {formatMoney(totalExposurePaise)}
           </p>
         </div>

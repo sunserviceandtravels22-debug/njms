@@ -158,54 +158,7 @@ export async function POST(req: NextRequest) {
     });
 
     const variancePaise = totalAgreedPaise - totalSuggestedPaise;
-
-    // M7 Statutory Rules:
-    // 1. Income-tax s.36(4) / oldGold.cashLimitPaise (default ₹10,000/day cash payout cap; configurable)
-    // 2. Rule 114B / 269ST PAN/Aadhaar check above ₹2,00,000
-    const ogPolicyRows = await db.setting.findMany({
-      where: { key: { in: ['oldGold.cashLimitPaise', 'oldGold.requireIdOnCash'] } },
-    });
-    const ogMap = new Map(ogPolicyRows.map((r) => [r.key, r.value]));
-    const ogCashLimitRaw = ogMap.get('oldGold.cashLimitPaise');
-    const ogCashLimitPaise =
-      typeof ogCashLimitRaw === 'number' || typeof ogCashLimitRaw === 'string'
-        ? BigInt(ogCashLimitRaw)
-        : 1000000n; // ₹10,000 default s.36(4) limit
-
-    if (disposition === 'CASH_PAYOUT' && paymentMode === 'CASH' && totalAgreedPaise > ogCashLimitPaise) {
-      return NextResponse.json(
-        {
-          ok: false,
-          code: 'OLD_GOLD_CASH_LIMIT',
-          error: `Income-tax s.36(4) Cash Block: Old-metal cash payout ₹${Number(totalAgreedPaise) / 100} exceeds ₹${Number(ogCashLimitPaise) / 100}/day cap. Use Bank Transfer / UPI or Sale Exchange.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    if (totalAgreedPaise >= 20000000n && !finalPanAadhaar) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            'Income Tax Rule 269ST: PAN or Aadhaar is strictly mandatory for transactions of ₹2,00,000 or more',
-        },
-        { status: 400 }
-      );
-    }
-
-    if (!finalPanAadhaar && Boolean(ogMap.get('oldGold.requireIdOnCash') ?? true) && disposition === 'CASH_PAYOUT') {
-      // Allow if customer is linked with existing ID doc, otherwise require ID string
-      if (!customerId) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: `Seller ID (${sellerIdType} / PAN) is mandatory for old-gold cash purchases.`,
-          },
-          { status: 400 }
-        );
-      }
-    }
+    // Unrestricted Cash / Bank / UPI payouts & optional PAN/ID KYC (no caps enforced)
 
     const vDate = voucherDate ? new Date(voucherDate) : new Date();
     const datePrefix = vDate.toISOString().slice(2, 10).replace(/-/g, '');

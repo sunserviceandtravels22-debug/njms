@@ -33,20 +33,50 @@ export async function GET(req: NextRequest) {
       _count: { _all: true },
     });
 
-    // ── 2. Active credit outstanding — sum of customers' creditLimitPaise usage
-    //    Credit exposure: total (creditLimitPaise) used across customers
-    const customersWithCredit = await db.customer.aggregate({
-      where: { creditLimitPaise: { gt: 0 } },
-      _sum: { creditLimitPaise: true },
-      _count: { _all: true },
+    // ── 2. Active Khata / Credit outstanding — from live CustomerCredit open accounts
+    const openCredits = await db.customerCredit.findMany({
+      where: { status: { in: ['OPEN', 'PARTIAL', 'OVERDUE'] } },
+      select: { outstandingPrincipalPaise: true, customerId: true },
     });
+    const creditOutstandingPaise = openCredits.reduce(
+      (s, c) => s + (c.outstandingPrincipalPaise || 0n),
+      0n
+    );
+    const creditCustomerCount = new Set(openCredits.map((c) => c.customerId)).size;
 
-    // ── 3. Active girvi (GirviLoan model, principalPaise, status ACTIVE) ────
-    const girviActive = await db.girviLoan.aggregate({
-      where: { status: 'ACTIVE' },
-      _sum: { principalPaise: true },
-      _count: { _all: true },
-    });
+    // ── 3. Active girvi + Active Vendor Girvi (Re-Pledge) ───────────────────
+    const [girviActive, repledgeActive] = await Promise.all([
+      db.girviLoan.aggregate({
+        where: { status: { in: ['ACTIVE', 'PARTIAL'] } },
+        _sum: { principalPaise: true },
+        _count: { _all: true },
+      }),
+      db.repledgeLoan.findMany({
+        where: { status: { in: ['ACTIVE', 'PARTIAL'] } },
+        include: {
+          links: {
+            where: { returnedOn: null },
+            select: { allocatedPrincipalPaise: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    let vendorPrincipalPaise = 0n;
+    let vendorPacketsOut = 0;
+    let vendorMonthlyIntPaise = 0n;
+    const vendorMap = new Map<string, { vendorId: string; lots: number; packets: number; principalPaise: bigint }>();
+    for (const rl of repledgeActive) {
+      vendorPrincipalPaise += rl.principalPaise;
+      vendorPacketsOut += rl.links.length;
+      vendorMonthlyIntPaise += BigInt(Math.round((Number(rl.principalPaise) * rl.rateBp) / 10000));
+      const cur = vendorMap.get(rl.vendorId) || { vendorId: rl.vendorId, lots: 0, packets: 0, principalPaise: 0n };
+      cur.lots += 1;
+      cur.packets += rl.links.length;
+      cur.principalPaise += rl.principalPaise;
+      vendorMap.set(rl.vendorId, cur);
+    }
 
     // ── 4. Total inventory value (using latest rate snapshot) ────────────────
     const latestSnapshot = await db.rateSnapshot.findFirst({
@@ -143,10 +173,22 @@ export async function GET(req: NextRequest) {
       data: {
         todaySalesAmountPaise: (todaySales._sum.totalPaise ?? BigInt(0)).toString(),
         todaySalesCount: todaySales._count._all,
-        creditOutstandingPaise: (customersWithCredit._sum.creditLimitPaise ?? BigInt(0)).toString(),
-        creditCustomerCount: customersWithCredit._count._all,
+        creditOutstandingPaise: creditOutstandingPaise.toString(),
+        creditCustomerCount,
         girviPrincipalPaise: (girviActive._sum.principalPaise ?? BigInt(0)).toString(),
         girviCount: girviActive._count._all,
+        vendorGirvi: {
+          activeLotsCount: repledgeActive.length,
+          packetsOutCount: vendorPacketsOut,
+          vendorPrincipalPaise: vendorPrincipalPaise.toString(),
+          vendorMonthlyIntPaise: vendorMonthlyIntPaise.toString(),
+          topVendors: Array.from(vendorMap.values()).slice(0, 4).map((v) => ({
+            vendorId: v.vendorId,
+            lots: v.lots,
+            packets: v.packets,
+            principalPaise: v.principalPaise.toString(),
+          })),
+        },
         vaultValuePaise: vaultValuePaise.toString(),
         totalStockCount,
         totalGoldWeightGrams: (totalGoldWeightMg / 1000).toFixed(2),

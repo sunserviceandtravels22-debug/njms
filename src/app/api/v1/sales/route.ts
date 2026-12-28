@@ -60,6 +60,18 @@ export async function POST(req: NextRequest) {
         });
       }
       if (cust) resolvedCustomerId = cust.id;
+    } else if (!resolvedCustomerId && paymentMethod?.toUpperCase() === 'CREDIT' && customerName?.trim()) {
+      const cust = await db.customer.create({
+        data: {
+          name: customerName.trim(),
+          phone: '',
+          relationType: RelationType.FATHER,
+          tag: CustomerTag.STANDARD,
+          city: 'Local',
+          createdById: user.id,
+        },
+      });
+      resolvedCustomerId = cust.id;
     }
 
     const sellingPaise = rupeesToPaise(sellingVal);
@@ -80,7 +92,8 @@ export async function POST(req: NextRequest) {
 
     // Execute transaction: create Sale, mark Item as SOLD, and create Cashbook Payment record
     const [saleRecord, updatedItem, paymentRecord] = await db.$transaction(async (tx) => {
-      // 1. Create Sale
+      // 1. Create Sale (0 paid when full CREDIT)
+      const isCreditSale = mode === PayMode.CREDIT;
       const sale = await tx.sale.create({
         data: {
           invoiceNo,
@@ -93,7 +106,8 @@ export async function POST(req: NextRequest) {
           roundOffPaise: BigInt(0),
           oldGoldAdjPaise,
           totalPaise: sellingPaise,
-          paidPaise: netPayablePaise,
+          paidPaise: isCreditSale ? BigInt(0) : netPayablePaise,
+          promissoryCreditPaise: isCreditSale ? netPayablePaise : BigInt(0),
           status: 'COMPLETED',
           idempotencyKey,
           createdById: user.id,
@@ -136,9 +150,34 @@ export async function POST(req: NextRequest) {
         }).catch(() => {});
       }
 
-      // 3. Post Cashbook Payment In (if net payable > 0 and not full credit)
+      // 3. Post Cashbook Payment In or create Khata CustomerCredit if CREDIT
       let pmt = null;
-      if (netPayablePaise > BigInt(0) && mode !== PayMode.CREDIT) {
+      if (netPayablePaise > BigInt(0) && mode === PayMode.CREDIT && resolvedCustomerId) {
+        const promiseDt = body.promiseDate
+          ? new Date(body.promiseDate)
+          : new Date(now.getTime() + 30 * 86400000);
+        const cr = await tx.customerCredit.create({
+          data: {
+            creditNo: `CR-${Date.now().toString().slice(-8)}`,
+            saleId: sale.id,
+            customerId: resolvedCustomerId,
+            principalPaise: netPayablePaise,
+            agreementDate: now,
+            promiseDate: promiseDt,
+            gracePeriodDays: Number(body.gracePeriodDays) || 7,
+            chargeInterestIfOverdue: Boolean(body.chargeInterestIfOverdue ?? false),
+            interestPolicy: 'INTEREST_FREE_IF_ON_TIME',
+            interestStartTrigger: body.interestStartTrigger || 'AFTER_PROMISE_DATE',
+            ratePerMonthPct: body.chargeInterestIfOverdue ? Number(body.ratePerMonthPct || 0) : 0,
+            compoundingMode: body.compoundingMode || 'SIMPLE',
+            status: 'OPEN',
+            outstandingPrincipalPaise: netPayablePaise,
+            notes: notes || `Quick Credit Sale #${sale.invoiceNo}`,
+            createdById: user.id,
+          },
+        });
+        await tx.sale.update({ where: { id: sale.id }, data: { creditId: cr.id } });
+      } else if (netPayablePaise > BigInt(0) && mode !== PayMode.CREDIT) {
         pmt = await tx.payment.create({
           data: {
             businessDate: now,

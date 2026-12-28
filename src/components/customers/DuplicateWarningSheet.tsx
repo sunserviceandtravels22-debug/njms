@@ -15,6 +15,8 @@ export interface CandidateCustomer {
   relationName?: string | null;
   address?: string | null;
   city?: string;
+  pincode?: string | null;
+  notes?: string | null;
   photoUrl?: string | null;
   photoDriveUrl?: string | null;
   identityDocType?: string | null;

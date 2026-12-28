@@ -35,7 +35,7 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
 }) => {
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SALES' | 'GIRVI' | 'REPLEDGE' | 'OLD_GOLD' | 'TIMELINE'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SALES' | 'GIRVI' | 'REPLEDGE' | 'OLD_GOLD' | 'KHATA' | 'TIMELINE'>('OVERVIEW');
 
   useEffect(() => {
     setLoading(true);
@@ -130,7 +130,9 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-4 text-xs text-text-muted pt-1">
                   <div className="flex items-center gap-1.5 justify-center sm:justify-start">
                     <Phone className="w-3.5 h-3.5 text-primary shrink-0" />
-                    <span className="font-semibold text-text">+91 {data.phone}</span>
+                    <span className="font-semibold text-text">
+                      {data.phone ? `+91 ${data.phone}` : 'Phone not provided'}
+                    </span>
                     {data.altPhone && <span className="text-text-muted">/ {data.altPhone}</span>}
                   </div>
 
@@ -158,50 +160,78 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
               </div>
             </div>
 
-            {/* Lifetime KPI Summary Metric Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="p-3 bg-surface rounded-xl border border-border shadow-2xs text-center space-y-0.5">
-                <span className="text-[10px] font-bold text-text-muted uppercase">Total Purchases</span>
-                <p className="text-base font-black text-emerald-600">₹{data.summary.totalSalesRupees.toLocaleString('en-IN')}</p>
-                <span className="text-[10px] text-text-muted">{data.summary.salesCount} Invoices</span>
-              </div>
+            {/* Lifetime KPI Summary Metric Strip (Multi-Colour Cards) */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setActiveTab('SALES')}
+                className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200 shadow-2xs text-center space-y-0.5 hover:border-emerald-400 transition cursor-pointer"
+              >
+                <span className="text-[10px] font-bold text-emerald-800 uppercase block">Total Sales</span>
+                <p className="text-base font-black text-emerald-700">₹{data.summary.totalSalesRupees.toLocaleString('en-IN')}</p>
+                <span className="text-[10px] text-emerald-700/80">{data.summary.salesCount} Invoices</span>
+              </button>
 
-              <div className="p-3 bg-surface rounded-xl border border-border shadow-2xs text-center space-y-0.5">
-                <span className="text-[10px] font-bold text-text-muted uppercase">Active Girvi Loan</span>
-                <p className="text-base font-black text-amber-600">₹{data.summary.activeGirviPrincipalRupees.toLocaleString('en-IN')}</p>
-                <span className="text-[10px] text-text-muted">{data.summary.activeGirviCount} Active Loans</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('GIRVI')}
+                className="p-3 bg-amber-50/70 rounded-xl border border-amber-200 shadow-2xs text-center space-y-0.5 hover:border-amber-400 transition cursor-pointer"
+              >
+                <span className="text-[10px] font-bold text-amber-900 uppercase block">Active Girvi</span>
+                <p className="text-base font-black text-amber-700">₹{data.summary.activeGirviPrincipalRupees.toLocaleString('en-IN')}</p>
+                <span className="text-[10px] text-amber-800/80">{data.summary.activeGirviCount} Active</span>
+              </button>
 
-              <div className="p-3 bg-surface rounded-xl border border-border shadow-2xs text-center space-y-0.5">
-                <span className="text-[10px] font-bold text-text-muted uppercase">Pledged Gold</span>
-                <p className="text-base font-black text-amber-800">{data.summary.totalPledgedNetWeightGrams} g</p>
-                <span className="text-[10px] text-text-muted">Net Weight in Vault</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('GIRVI')}
+                className="p-3 bg-orange-50/70 rounded-xl border border-orange-200 shadow-2xs text-center space-y-0.5 hover:border-orange-400 transition cursor-pointer"
+              >
+                <span className="text-[10px] font-bold text-orange-900 uppercase block">Pledged Metal</span>
+                <p className="text-base font-black text-orange-700">{data.summary.totalPledgedNetWeightGrams.toFixed(3)} g</p>
+                <span className="text-[10px] text-orange-800/80">Vault Weight</span>
+              </button>
 
-              <div className="p-3 bg-surface rounded-xl border border-border shadow-2xs text-center space-y-0.5">
-                <span className="text-[10px] font-bold text-text-muted uppercase">Repledged to Financier</span>
-                <p className={`text-base font-black ${data.summary.activeRepledgedCount > 0 ? 'text-indigo-600' : 'text-text-muted'}`}>
-                  {data.summary.activeRepledgedCount} Loans
+              <button
+                type="button"
+                onClick={() => setActiveTab('REPLEDGE')}
+                className="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200 shadow-2xs text-center space-y-0.5 hover:border-indigo-400 transition cursor-pointer"
+              >
+                <span className="text-[10px] font-bold text-indigo-900 uppercase block">With Vendor</span>
+                <p className={`text-base font-black ${data.summary.activeRepledgedCount > 0 ? 'text-indigo-700' : 'text-text-muted'}`}>
+                  {data.summary.activeRepledgedCount} Lots
                 </p>
-                <span className="text-[10px] text-text-muted">Third-party exposure</span>
-              </div>
+                <span className="text-[10px] text-indigo-700/80">Repledged</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('KHATA')}
+                className="p-3 bg-rose-50/70 rounded-xl border border-rose-200 shadow-2xs text-center space-y-0.5 hover:border-rose-400 transition cursor-pointer col-span-2 sm:col-span-1"
+              >
+                <span className="text-[10px] font-bold text-rose-900 uppercase block">Khata / Udhar</span>
+                <p className="text-base font-black text-rose-700">₹{(data.summary.khataOutstandingRupees || 0).toLocaleString('en-IN')}</p>
+                <span className="text-[10px] text-rose-700/80">{data.summary.activeKhataCount || 0} Open Bills</span>
+              </button>
             </div>
 
-            {/* Navigation Tabs */}
-            <div className="flex items-center gap-2 border-b border-border pb-2 overflow-x-auto custom-scrollbar">
+            {/* Colour-Diversified Interactive Navigation Tabs */}
+            <div className="flex items-center gap-2 border-b border-border pb-2.5 overflow-x-auto custom-scrollbar">
               {([
-                ['OVERVIEW', 'Overview & KYC'],
-                ['TIMELINE', `Timeline`],
-                ['SALES', `Sales (${data.sales.length})`],
-                ['GIRVI', `Girvi (${data.girviLoans.length})`],
-                ['REPLEDGE', `Repledge (${data.repledges.length})`],
-                ['OLD_GOLD', `Old Gold (${(data.oldGoldVouchers || []).length})`],
-              ] as [string, string][]).map(([tab, label]) => (
+                ['OVERVIEW', 'Overview & KYC', 'bg-[#0f766e] text-white border-[#0f766e]', 'bg-teal-50 text-teal-800 border-teal-200'],
+                ['SALES', `Sales (${data.sales.length})`, 'bg-[#059669] text-white border-[#059669]', 'bg-emerald-50 text-emerald-800 border-emerald-200'],
+                ['GIRVI', `Girvi (${data.girviLoans.length})`, 'bg-[#d97706] text-white border-[#d97706]', 'bg-amber-50 text-amber-800 border-amber-200'],
+                ['REPLEDGE', `Vendor Repledge (${data.repledges.length})`, 'bg-[#4f46e5] text-white border-[#4f46e5]', 'bg-indigo-50 text-indigo-800 border-indigo-200'],
+                ['OLD_GOLD', `Old Gold (${(data.oldGoldVouchers || []).length})`, 'bg-[#c2410c] text-white border-[#c2410c]', 'bg-orange-50 text-orange-800 border-orange-200'],
+                ['KHATA', `Khata / Credit (${(data.credits || []).length})`, 'bg-[#ff385c] text-white border-[#ff385c]', 'bg-rose-50 text-rose-800 border-rose-200'],
+                ['TIMELINE', 'Timeline', 'bg-[#7c3aed] text-white border-[#7c3aed]', 'bg-violet-50 text-violet-800 border-violet-200'],
+              ] as [string, string, string, string][]).map(([tab, label, activeCls, idleCls]) => (
                 <button
                   key={tab}
+                  type="button"
                   onClick={() => setActiveTab(tab as any)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
-                    activeTab === tab ? 'bg-primary text-white' : 'bg-surface-2 text-text-muted hover:text-text'
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
+                    activeTab === tab ? `${activeCls} shadow-sm scale-[1.02]` : `${idleCls} hover:opacity-90`
                   }`}
                 >
                   {label}
@@ -213,23 +243,22 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
             {activeTab === 'OVERVIEW' && (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-4 bg-surface rounded-xl border border-border space-y-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">Contact & Family Info</h4>
+                  <div className="p-4 bg-teal-50/40 rounded-xl border border-teal-200 space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-teal-900">Contact & Family Info</h4>
                     <div className="space-y-1.5 text-xs">
-                      <div><span className="text-text-muted">Primary Phone:</span> <span className="font-semibold text-text">+91 {data.phone}</span></div>
+                      <div><span className="text-text-muted">Primary Phone:</span> <span className="font-semibold text-text">{data.phone ? `+91 ${data.phone}` : 'Not provided'}</span></div>
                       {data.altPhone && <div><span className="text-text-muted">Alternate Phone:</span> <span className="font-semibold text-text">+91 {data.altPhone}</span></div>}
                       <div><span className="text-text-muted">Relationship:</span> <span className="font-semibold text-text">{data.relationType}: {data.relationName || 'N/A'}</span></div>
                       <div><span className="text-text-muted">Date of Birth:</span> <span className="font-semibold text-text">{data.dob || 'Not provided'}</span></div>
                     </div>
                   </div>
 
-                  <div className="p-4 bg-surface rounded-xl border border-border space-y-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">Address & Documents</h4>
+                  <div className="p-4 bg-amber-50/40 rounded-xl border border-amber-200 space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-amber-900">Address & Documents</h4>
                     <div className="space-y-1.5 text-xs">
                       <div><span className="text-text-muted">Address:</span> <span className="font-semibold text-text">{data.address || 'Local'}</span></div>
                       <div><span className="text-text-muted">City & Pincode:</span> <span className="font-semibold text-text">{data.city || 'Local'} {data.pincode ? `(${data.pincode})` : ''}</span></div>
                       <div><span className="text-text-muted">ID Document:</span> <span className="font-semibold text-text">{data.identityDocType || 'Aadhaar'}: {data.identityDocNumber || 'Not on file'}</span></div>
-                      <div><span className="text-text-muted">Credit Limit:</span> <span className="font-semibold text-text">₹{data.creditLimitRupees.toLocaleString('en-IN')}</span></div>
                     </div>
                   </div>
                 </div>
@@ -368,17 +397,68 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
                   <div className="p-8 text-center text-xs text-text-muted">No old gold / silver buyback vouchers recorded for this customer.</div>
                 ) : (
                   (data.oldGoldVouchers || []).map((v: any) => (
-                    <div key={v.id} className="p-3.5 bg-surface rounded-xl border border-border flex items-center justify-between gap-3 shadow-2xs">
+                    <div key={v.id} className="p-3.5 bg-orange-50/40 rounded-xl border border-orange-200 space-y-2 shadow-2xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-text">{v.voucherNo}</span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-orange-500/10 text-orange-800 border border-orange-500/20">
+                              {v.disposition || 'Buyback'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-text-muted mt-0.5">
+                            {v.date} • {(v.grossWeightGrams || 0).toFixed(3)} g gross • Fine {(v.fineWeightGrams || 0).toFixed(3)} g
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-base font-black text-orange-700">₹{(v.payableRupees || 0).toLocaleString('en-IN')}</span>
+                          <p className="text-[10px] text-text-muted">{v.paymentMode || 'Settled'}</p>
+                        </div>
+                      </div>
+                      {Array.isArray(v.items) && v.items.length > 0 && (
+                        <div className="bg-white/80 p-2 rounded-lg text-[11px] divide-y divide-orange-100">
+                          {v.items.map((it: any) => (
+                            <div key={it.id} className="py-1 flex justify-between first:pt-0 last:pb-0">
+                              <span>{it.metal} • {it.category} ({it.purityLabel})</span>
+                              <span className="font-bold">{it.netWeightGrams.toFixed(3)} g · ₹{it.agreedRupees.toLocaleString('en-IN')}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Tab 6: Khata / Udhari Ledgers */}
+            {activeTab === 'KHATA' && (
+              <div className="space-y-2.5">
+                {(data.credits || []).length === 0 ? (
+                  <div className="p-8 text-center text-xs text-text-muted">No Khata / Credit ledgers recorded for this customer.</div>
+                ) : (
+                  (data.credits || []).map((cr: any) => (
+                    <div key={cr.id} className="p-3.5 bg-rose-50/40 rounded-xl border border-rose-200 flex items-center justify-between gap-3 shadow-2xs">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-text">{v.voucherNo}</span>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-500/10 text-amber-800 border border-amber-500/20">Buyback</span>
+                          <span className="font-bold text-sm text-text">{cr.invoiceNo || 'Credit Account'}</span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold ${
+                            cr.status === 'SETTLED' ? 'bg-emerald-100 text-emerald-800' :
+                            cr.status === 'OVERDUE' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
+                          }`}>{cr.status}</span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-rose-200 text-rose-700">
+                            {cr.chargeInterestIfOverdue ? `${cr.ratePerMonthPct}%/mo` : 'Interest OFF'}
+                          </span>
                         </div>
-                        <p className="text-xs text-text-muted mt-0.5">{v.date} • {v.grossWeightGrams}g gross</p>
+                        <p className="text-xs text-text-muted mt-0.5">
+                          Sale: {cr.saleDate} • Promise: {cr.promiseDate} • Paid Principal: ₹{cr.paidPrincipalRupees.toLocaleString('en-IN')}
+                        </p>
                       </div>
-                      <div className="text-right">
-                        <span className="text-base font-black text-amber-700">₹{(v.payableRupees || 0).toLocaleString('en-IN')}</span>
-                        <p className="text-[10px] text-text-muted">Paid to Seller</p>
+                      <div className="text-right space-y-1">
+                        <div className="text-base font-black text-rose-700">₹{cr.openPrincipalRupees.toLocaleString('en-IN')}</div>
+                        <Link href={`/credit?customerId=${customerId}`} onClick={onClose} className="text-[11px] font-bold text-[#ff385c] hover:underline block">
+                          Open in Khata 360° →
+                        </Link>
                       </div>
                     </div>
                   ))

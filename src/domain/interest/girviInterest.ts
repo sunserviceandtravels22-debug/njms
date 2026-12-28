@@ -9,7 +9,11 @@
  * 6. Side-by-side comparison matrix for counter negotiations.
  */
 
-export type InterestMode = 'SIMPLE' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY';
+export type InterestMode =
+  | 'SIMPLE'
+  | 'COMPOUND_HALF_YEARLY'
+  | 'COMPOUND_YEARLY'
+  | 'COMPOUND_MONTHLY';
 
 export type PartialMonthRule =
   | 'PRORATA_DAYS'
@@ -147,7 +151,7 @@ export function calculateGirviInterest(input: GirviInterestInput): GirviInterest
     ratePerMonthPct,
     pledgeDate,
     asOfDate,
-    interestMode = 'SIMPLE',
+    interestMode = 'COMPOUND_YEARLY',
     partialMonthRule = 'PRORATA_DAYS',
     minMonths = 1,
     gracePeriodDays = 0,
@@ -174,9 +178,35 @@ export function calculateGirviInterest(input: GirviInterestInput): GirviInterest
     // P * r * months
     const interestAmt = Number(principalPaise) * rateFraction * effectiveMonths;
     suggestedInterestPaise = BigInt(Math.round(interestAmt));
+  } else if (interestMode === 'COMPOUND_HALF_YEARLY') {
+    /**
+     * 6-Month Compounding (Chhamahi Chakravriddhi Byaj):
+     * - Every 6 Sarafa months, accrued interest adds into principal for next 6-month slab.
+     * - Remaining months/days accrue simple interest on the compounded principal.
+     */
+    const totalFullHalfYears = Math.floor(effectiveMonths / 6);
+    const remainingFractionalMonths = effectiveMonths - totalFullHalfYears * 6;
+
+    let currentPrincipal = Number(principalPaise);
+
+    for (let halfYr = 1; halfYr <= totalFullHalfYears; halfYr++) {
+      const slabInterest = currentPrincipal * rateFraction * 6;
+      const closing = currentPrincipal + slabInterest;
+      yearlyStages.push({
+        yearNumber: halfYr,
+        openingPrincipalPaise: BigInt(Math.round(currentPrincipal)),
+        interestAccruedPaise: BigInt(Math.round(slabInterest)),
+        closingBalancePaise: BigInt(Math.round(closing)),
+      });
+      currentPrincipal = closing;
+    }
+
+    const tailInterest = currentPrincipal * rateFraction * remainingFractionalMonths;
+    const finalBalance = currentPrincipal + tailInterest;
+    suggestedInterestPaise = BigInt(Math.round(finalBalance - Number(principalPaise)));
   } else if (interestMode === 'COMPOUND_YEARLY') {
     /**
-     * Standard Indian Sarafa Yearly Compounding (Chakravriddhi Byaj):
+     * Standard Indian Sarafa Yearly Compounding (Chakravriddhi Byaj - Default):
      * - Within year 1: Simple interest is charged for the elapsed period.
      * - At year end (12 months): 12 months' interest is added to principal.
      * - Remaining months/days accrue simple interest on the compounded principal.
@@ -246,15 +276,17 @@ export function calculateGirviInterest(input: GirviInterestInput): GirviInterest
 }
 
 /**
- * Side-by-side comparison helper between Simple Interest and Compound Yearly Interest
+ * Side-by-side comparison helper between Simple, 6-Month Compound, and Compound Yearly Interest
  */
 export function compareSimpleVsCompound(input: Omit<GirviInterestInput, 'interestMode'>): {
   simple: GirviInterestResult;
+  compoundHalfYearly: GirviInterestResult;
   compoundYearly: GirviInterestResult;
   differencePaise: bigint;
   savingsPercentage: number;
 } {
   const simple = calculateGirviInterest({ ...input, interestMode: 'SIMPLE' });
+  const compoundHalfYearly = calculateGirviInterest({ ...input, interestMode: 'COMPOUND_HALF_YEARLY' });
   const compoundYearly = calculateGirviInterest({ ...input, interestMode: 'COMPOUND_YEARLY' });
 
   const differencePaise = compoundYearly.suggestedInterestPaise - simple.suggestedInterestPaise;
@@ -265,8 +297,101 @@ export function compareSimpleVsCompound(input: Omit<GirviInterestInput, 'interes
 
   return {
     simple,
+    compoundHalfYearly,
     compoundYearly,
     differencePaise,
     savingsPercentage: Math.round(savingsPercentage * 10) / 10,
+  };
+}
+
+export interface GirviTrancheCalcInput {
+  id: string;
+  seqNo: number;
+  kind: string;
+  principalOpenPaise: bigint;
+  ratePerMonthPct: number;
+  startDate: Date | string;
+  interestMode: InterestMode;
+}
+
+export interface GirviTrancheInterestItem {
+  id: string;
+  seqNo: number;
+  kind: string;
+  startDate: string;
+  principalOpenPaise: bigint;
+  ratePerMonthPct: number;
+  interestMode: InterestMode;
+  effectiveMonths: number;
+  totalDays: number;
+  elapsedText: string;
+  suggestedInterestPaise: bigint;
+  totalDuePaise: bigint;
+}
+
+/**
+ * Multi-tranche calculator: Each open tranche (Original Loan + Top-Up #2, #3...)
+ * accrues interest independently from its own startDate at its own rate & compounding rule.
+ */
+export function calculateMultiTrancheGirviInterest(params: {
+  tranches: GirviTrancheCalcInput[];
+  asOfDate: Date | string;
+  partialMonthRule?: PartialMonthRule;
+  minMonths?: number;
+  gracePeriodDays?: number;
+}): {
+  tranches: GirviTrancheInterestItem[];
+  totalOpenPrincipalPaise: bigint;
+  totalSuggestedInterestPaise: bigint;
+  totalPayablePaise: bigint;
+} {
+  const {
+    tranches,
+    asOfDate,
+    partialMonthRule = 'PRORATA_DAYS',
+    minMonths = 1,
+    gracePeriodDays = 0,
+  } = params;
+
+  const items: GirviTrancheInterestItem[] = [];
+  let totalOpenPrincipalPaise = 0n;
+  let totalSuggestedInterestPaise = 0n;
+
+  for (const t of tranches) {
+    if (t.principalOpenPaise <= 0n) continue;
+    const res = calculateGirviInterest({
+      principalPaise: t.principalOpenPaise,
+      ratePerMonthPct: t.ratePerMonthPct,
+      pledgeDate: t.startDate,
+      asOfDate,
+      interestMode: t.interestMode,
+      partialMonthRule,
+      minMonths,
+      gracePeriodDays,
+    });
+    const startIso = new Date(t.startDate).toISOString().split('T')[0];
+    items.push({
+      id: t.id,
+      seqNo: t.seqNo,
+      kind: t.kind,
+      startDate: startIso,
+      principalOpenPaise: t.principalOpenPaise,
+      ratePerMonthPct: t.ratePerMonthPct,
+      interestMode: t.interestMode,
+      effectiveMonths: res.effectiveMonths,
+      totalDays: res.duration.totalDays,
+      elapsedText: res.duration.elapsedText,
+      suggestedInterestPaise: res.suggestedInterestPaise,
+      totalDuePaise: t.principalOpenPaise + res.suggestedInterestPaise,
+    });
+    totalOpenPrincipalPaise += t.principalOpenPaise;
+    totalSuggestedInterestPaise += res.suggestedInterestPaise;
+  }
+
+  return {
+    tranches: items,
+    totalOpenPrincipalPaise,
+    totalSuggestedInterestPaise,
+    totalPayablePaise: totalOpenPrincipalPaise + totalSuggestedInterestPaise,
   };
 }

@@ -37,7 +37,6 @@ export function CustomerFormDrawer({
   const [identityDocType, setIdentityDocType] = useState('AADHAR');
   const [identityDocNumber, setIdentityDocNumber] = useState('');
   const [tag, setTag] = useState<CustomerTag>('STANDARD');
-  const [creditLimitRupees, setCreditLimitRupees] = useState('0');
   const [notes, setNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -45,6 +44,15 @@ export function CustomerFormDrawer({
 
   const [duplicateCandidates, setDuplicateCandidates] = useState<DuplicateMatchItem[]>([]);
   const [showDuplicateSheet, setShowDuplicateSheet] = useState(false);
+
+  const normalizeDocType = (raw?: string | null) => {
+    const up = (raw || 'AADHAR').toUpperCase();
+    if (up.includes('PAN')) return 'PAN';
+    if (up.includes('VOTER')) return 'VOTER';
+    if (up.includes('DRIV')) return 'DRIVING_LICENCE';
+    if (up.includes('OTHER')) return 'OTHER';
+    return 'AADHAR';
+  };
 
   useEffect(() => {
     if (initialData) {
@@ -57,11 +65,14 @@ export function CustomerFormDrawer({
       setRelationName(initialData.relationName || '');
       setAddress(initialData.address || '');
       setCity(initialData.city || 'Local');
+      setPincode(initialData.pincode || '');
       setPhotoUrl(initialData.photoUrl || '');
       setPhotoDriveUrl(initialData.photoDriveUrl || '');
-      setIdentityDocType(initialData.identityDocType || 'AADHAR');
+      setIdentityDocType(normalizeDocType(initialData.identityDocType));
       setIdentityDocNumber(initialData.identityDocNumber || '');
       setTag(initialData.tag || 'STANDARD');
+      setNotes(initialData.notes || '');
+      setError(null);
     } else {
       resetForm();
     }
@@ -83,7 +94,6 @@ export function CustomerFormDrawer({
     setIdentityDocType('AADHAR');
     setIdentityDocNumber('');
     setTag('STANDARD');
-    setCreditLimitRupees('0');
     setNotes('');
     setError(null);
   };
@@ -93,8 +103,9 @@ export function CustomerFormDrawer({
       setError('Customer name is required.');
       return;
     }
-    if (!phone || phone.length < 10) {
-      setError('Valid 10-digit mobile number is required.');
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanPhone.length > 0 && cleanPhone.length < 10) {
+      setError('If provided, mobile number must be 10 digits.');
       return;
     }
 
@@ -106,7 +117,7 @@ export function CustomerFormDrawer({
         const checkRes = await fetch('/api/v1/customers/check-duplicate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone, name, relationName }),
+          body: JSON.stringify({ phone: cleanPhone, name, relationName }),
         });
         const checkJson = await checkRes.json();
 
@@ -118,7 +129,6 @@ export function CustomerFormDrawer({
         }
       }
 
-      const creditLimitPaise = Math.round(parseFloat(creditLimitRupees || '0') * 100);
       const endpoint = initialData ? `/api/v1/customers/${initialData.id}` : '/api/v1/customers';
       const method = initialData ? 'PUT' : 'POST';
 
@@ -128,7 +138,7 @@ export function CustomerFormDrawer({
         body: JSON.stringify({
           name: name.trim(),
           nameHindi: nameHindi.trim() || null,
-          phone,
+          phone: cleanPhone,
           altPhone: altPhone || null,
           dob: dob || null,
           relationType,
@@ -141,7 +151,6 @@ export function CustomerFormDrawer({
           identityDocType: identityDocType?.trim() || null,
           identityDocNumber: identityDocNumber.trim() || null,
           tag,
-          creditLimitPaise,
           notes: notes.trim() || null,
         }),
       });
@@ -228,13 +237,12 @@ export function CustomerFormDrawer({
               </div>
             </div>
 
-            {/* Phone & Alt Phone */}
+            {/* Phone & Alt Phone (Both Optional) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <PhoneInput
                 value={phone}
                 onChange={setPhone}
-                label="Mobile Phone"
-                required
+                label="Mobile Phone (Optional)"
               />
               <PhoneInput
                 value={altPhone}
@@ -357,30 +365,30 @@ export function CustomerFormDrawer({
               </div>
             </div>
 
-            {/* Tags & Credit Limit */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 rounded-xl bg-amber-50/50 border border-amber-100">
+            {/* Category Tag & Notes */}
+            <div className="grid grid-cols-1 gap-4 p-3.5 rounded-xl bg-teal-50/60 border border-teal-200">
               <div>
-                <label className="block text-sm font-medium text-amber-900 mb-1">Customer Category Tag</label>
+                <label className="block text-sm font-medium text-teal-950 mb-1">Customer Category Tag</label>
                 <select
                   value={tag}
                   onChange={(e) => setTag(e.target.value as CustomerTag)}
-                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-amber-200 bg-white font-semibold min-h-[44px]"
+                  className="w-full px-3 py-2.5 text-sm rounded-lg border border-teal-200 bg-white font-semibold min-h-[44px]"
                 >
                   <option value="STANDARD">STANDARD (Normal)</option>
                   <option value="VIP">VIP (High Value)</option>
                   <option value="RISK">RISK (Watchlist)</option>
-                  <option value="BLOCKED">BLOCKED (No Credit)</option>
+                  <option value="BLOCKED">BLOCKED (Blocked Account)</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-amber-900 mb-1">Credit Limit (₹)</label>
-                <input
-                  type="number"
-                  value={creditLimitRupees}
-                  onChange={(e) => setCreditLimitRupees(e.target.value)}
-                  placeholder="50000"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-amber-200 focus:ring-2 focus:ring-amber-500 min-h-[44px]"
+                <label className="block text-sm font-medium text-teal-950 mb-1">Notes (Optional)</label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Special preference, family reference, instructions..."
+                  className="w-full px-3.5 py-2 text-sm rounded-lg border border-teal-200 bg-white focus:ring-2 focus:ring-teal-500"
                 />
               </div>
             </div>

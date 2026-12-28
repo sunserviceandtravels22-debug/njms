@@ -37,69 +37,18 @@ export const ComplianceEngine = {
     const { totalInvoicePaise, cashPaise, panOrAadhaar, customerId, userId, entityType, entityId, isInterState } = input;
 
     // Threshold constants (in paise)
-    const PAN_THRESHOLD_PAISE = 20_000_000n; // ₹2,00,000
-    const CASH_LIMIT_269ST_PAISE = 20_000_000n; // ₹2,00,000
-    const HIGH_VALUE_PMLA_PAISE = 100_000_000n; // ₹10,00,000
+    const HIGH_VALUE_PMLA_PAISE = 100_000_000n; // ₹10,00,000 (optional PMLA flag only, never blocks)
     const EWAY_BILL_THRESHOLD_PAISE = 5_000_000n; // ₹50,000
 
     const cleanPan = (panOrAadhaar || '').trim();
 
-    // 1. Strict Section 269ST check on single cash tender
-    if (cashPaise >= CASH_LIMIT_269ST_PAISE) {
-      return {
-        allowed: false,
-        action: 'BLOCK',
-        ruleCode: 'SEC_269ST_BREACH',
-        message:
-          'Section 269ST of Income Tax Act strictly prohibits receiving ₹2,00,000 or more in cash for a single transaction. Please tender the balance via UPI, Card, or Bank Transfer.',
-      };
-    }
+    // Cash / Bank / UPI / PAN blocking caps removed per shop owner rules:
+    // accept any Cash, UPI, Card, or Bank tender amount cleanly without blocking save.
 
-    // 2. Cumulative Section 269ST check (aggregate cash received today from this customer)
-    if (customerId && cashPaise > 0n) {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-
-      const todayCashPayments = await client.payment.findMany({
-        where: {
-          direction: 'IN',
-          mode: 'CASH',
-          businessDate: { gte: todayStart },
-          sale: { customerId },
-        },
-        select: { amountPaise: true },
-      }).catch(() => []);
-
-      const priorCashPaise = todayCashPayments.reduce(
-        (acc: bigint, p: { amountPaise: bigint }) => acc + BigInt(p.amountPaise),
-        0n
-      );
-
-      if (priorCashPaise + cashPaise >= CASH_LIMIT_269ST_PAISE) {
-        return {
-          allowed: false,
-          action: 'BLOCK',
-          ruleCode: 'SEC_269ST_CUMULATIVE_BREACH',
-          message: `Aggregate cash received from this customer today is ₹${Number(priorCashPaise) / 100}. Adding ₹${Number(cashPaise) / 100} breaches Section 269ST limit (₹2,00,000). Payment must be made digitally.`,
-        };
-      }
-    }
-
-    // 3. Rule 114B: PAN required for sale >= ₹2,00,000
-    if (totalInvoicePaise >= PAN_THRESHOLD_PAISE && !cleanPan) {
-      return {
-        allowed: false,
-        action: 'COLLECT_PAN',
-        ruleCode: 'RULE_114B_PAN_REQUIRED',
-        message:
-          'Income Tax Rule 114B requires Customer PAN or Form 60 for any jewelry purchase transaction of ₹2,00,000 or more.',
-      };
-    }
-
-    // 4. Interstate e-Way Bill check
+    // Interstate e-Way Bill notice (advisory only)
     const eWayBillRequired = Boolean(isInterState && totalInvoicePaise >= EWAY_BILL_THRESHOLD_PAISE);
 
-    // 5. PMLA High Value Transaction Flagging (>= ₹10 Lakhs)
+    // Optional High Value Flagging (non-blocking audit metadata)
     let isReportable = false;
     if (totalInvoicePaise >= HIGH_VALUE_PMLA_PAISE) {
       isReportable = true;
@@ -121,7 +70,7 @@ export const ComplianceEngine = {
     if (client.complianceCheckLog && entityId) {
       await client.complianceCheckLog.create({
         data: {
-          ruleId: 'DEFAULT_STATUTORY_GATE',
+          ruleId: 'UNRESTRICTED_TENDER',
           entityType,
           entityId,
           customerId: customerId || null,

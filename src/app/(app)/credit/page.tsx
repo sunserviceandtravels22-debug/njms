@@ -1,42 +1,50 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  CreditCard,
+  BookOpen,
+  Calculator,
+  CheckCircle2,
+  Clock,
+  FileCheck2,
+  Filter,
+  IndianRupee,
+  MessageSquare,
   Plus,
   RefreshCw,
   Search,
-  ArrowDownLeft,
+  ShieldAlert,
+  SlidersHorizontal,
+  Sparkles,
+  UserCheck,
   X,
-  CheckCircle2,
-  AlertTriangle,
-  Calendar,
-  FileCheck,
-  Printer,
-  TrendingUp,
-  Clock,
-  Phone,
-  User,
-  ShieldCheck,
-  ChevronRight,
-  Filter,
 } from 'lucide-react';
-import { CustomerOmniSelector, CustomerOmniData } from '@/components/customers/CustomerOmniSelector';
-import { computeCreditInterest } from '@/domain/interest/creditInterest';
+import { CustomerOmniSelector, type CustomerOmniData } from '@/components/customers/CustomerOmniSelector';
 
-interface PromissoryCreditItem {
+interface CreditRow {
   id: string;
   creditNo: string;
   saleId: string | null;
+  saleInvoiceNo: string | null;
+  saleTotalRupees: number | null;
   customerId: string;
   customerName: string;
-  customerPhone: string | null;
+  customerPhone: string;
   principalRupees: number;
   paidPrincipalRupees: number;
   paidInterestRupees: number;
   outstandingRupees: number;
+  suggestedAccruedInterestRupees: number;
+  totalDueWithInterestRupees: number;
+  chargeInterestIfOverdue: boolean;
+  interestStartTrigger: string;
+  customInterestStartDate: string | null;
+  compoundingMode: string;
   agreementDate: string;
   promiseDate: string;
+  limitationExpiryDate: string;
+  limitationStatus: string;
+  daysToExpiry: number;
   gracePeriodDays: number;
   ratePerMonthPct: number;
   isOverdue: boolean;
@@ -49,818 +57,968 @@ interface PromissoryCreditItem {
   paymentsCount: number;
 }
 
-export default function CreditPage() {
-  const [activeTab, setActiveTab] = useState<'PROMISSORY' | 'CUSTOMERS'>('PROMISSORY');
-  const [promissoryCredits, setPromissoryCredits] = useState<PromissoryCreditItem[]>([]);
-  const [customerAccounts, setCustomerAccounts] = useState<any[]>([]);
-  const [summary, setSummary] = useState<any>(null);
+interface CustomerDirectoryRow {
+  id: string;
+  name: string;
+  phone: string;
+  tag: string;
+  outstandingRupees: number;
+  activeCreditsCount: number;
+}
+
+interface StatementBreakdownRow {
+  rowType: 'OPENING' | 'INTEREST_ACCRUAL' | 'PAYMENT';
+  fromDate: string;
+  date: string;
+  daysCharged: number;
+  eventDescription: string;
+  formulaText?: string;
+  openingPrincipalPaise: string;
+  interestAccruedPaise: string;
+  paymentPaise: string;
+  interestPaidPaise: string;
+  waivedInterestPaise: string;
+  principalPaidPaise: string;
+  closingPrincipalPaise: string;
+  closingInterestPoolPaise: string;
+}
+
+interface StatementData {
+  credit: any;
+  statement: {
+    principalPaise: string;
+    interestEnabled: boolean;
+    isOverdue: boolean;
+    daysSinceAgreement: number;
+    daysOverdue: number;
+    interestAccrualDays: number;
+    effectiveStartDate: string;
+    effectiveMonths: number;
+    ratePerMonthPct: number;
+    compoundingMode: string;
+    suggestedTotalInterestPaise: string;
+    accruedInterestPaise: string;
+    totalPaidPrincipalPaise: string;
+    totalPaidInterestPaise: string;
+    totalWaivedInterestPaise: string;
+    outstandingPrincipalPaise: string;
+    totalOutstandingPayablePaise: string;
+    periodBreakdown: StatementBreakdownRow[];
+  };
+  asOfDate: string;
+}
+
+const formatINR = (rupees: number) =>
+  `₹${(Number(rupees) || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+
+const paiseToINR = (paiseStr: string | number | undefined) => {
+  const num = Number(paiseStr || 0) / 100;
+  return formatINR(num);
+};
+
+const paiseToNum = (paiseStr: string | number | undefined) => Number(paiseStr || 0) / 100;
+
+const TRIGGER_LABELS: Record<string, string> = {
+  AFTER_PROMISE_DATE: 'From Agreed Due Date (+Grace)',
+  FROM_SALE_DATE: 'From Sale / Bill Date',
+  RETROACTIVE_FROM_SALE_DATE: 'Retroactive from Sale Date if Overdue',
+  CUSTOM_START_DATE: 'Custom Start Date',
+};
+
+const COMPOUNDING_LABELS: Record<string, string> = {
+  SIMPLE: 'Simple Interest',
+  COMPOUND_HALF_YEARLY: '6-Month Compounding',
+  COMPOUND_YEARLY: 'Yearly Compounding',
+  COMPOUND_MONTHLY: 'Monthly Compounding',
+};
+
+export default function CustomerKhata360Page() {
+  const [activeMainTab, setActiveMainTab] = useState<'LEDGER' | 'DIRECTORY'>('LEDGER');
+  const [credits, setCredits] = useState<CreditRow[]>([]);
+  const [customers, setCustomers] = useState<CustomerDirectoryRow[]>([]);
+  const [summary, setSummary] = useState({
+    totalOutstandingRupees: 0,
+    totalSuggestedInterestRupees: 0,
+    totalOverdueCount: 0,
+    aging0To30Rupees: 0,
+    aging31To60Rupees: 0,
+    aging60PlusRupees: 0,
+  });
   const [loading, setLoading] = useState(true);
+
+  // Filters
   const [search, setSearch] = useState('');
+  const [customerIdFilter, setCustomerIdFilter] = useState('');
+  const [interestFilter, setInterestFilter] = useState<'ALL' | 'ON' | 'OFF'>('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  // Customer Khata 360 Modal State
-  const [selectedCreditId, setSelectedCreditId] = useState<string | null>(null);
-  const [creditDetail, setCreditDetail] = useState<any | null>(null);
-  const [statementData, setStatementData] = useState<any | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  // New Khata Modal
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState<CustomerOmniData | null>(null);
+  const [newPrincipal, setNewPrincipal] = useState('');
+  const [newAgreementDate, setNewAgreementDate] = useState(new Date().toISOString().slice(0, 10));
+  const [newPromiseDate, setNewPromiseDate] = useState(
+    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+  );
+  const [newInterestOn, setNewInterestOn] = useState(false); // Default OFF
+  const [newRatePct, setNewRatePct] = useState('1.5');
+  const [newTrigger, setNewTrigger] = useState('AFTER_PROMISE_DATE');
+  const [newCustomStart, setNewCustomStart] = useState('');
+  const [newCompounding, setNewCompounding] = useState('SIMPLE');
+  const [newGraceDays, setNewGraceDays] = useState('7');
+  const [newNotes, setNewNotes] = useState('');
+  const [creatingKhata, setCreatingKhata] = useState(false);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+
+  // Khata 360 Modal
+  const [selectedCredit, setSelectedCredit] = useState<CreditRow | null>(null);
+  const [modalTab, setModalTab] = useState<'CALCULATOR' | 'PAYMENT' | 'BREAKDOWN'>('CALCULATOR');
+  const [statementData, setStatementData] = useState<StatementData | null>(null);
+  const [statementLoading, setStatementLoading] = useState(false);
+
+  // Saved Terms Editor (PATCH /api/v1/credit/[id])
+  const [editInterestOn, setEditInterestOn] = useState(false);
+  const [editRatePct, setEditRatePct] = useState('0');
+  const [editPromiseDate, setEditPromiseDate] = useState('');
+  const [editGraceDays, setEditGraceDays] = useState('0');
+  const [editTrigger, setEditTrigger] = useState('AFTER_PROMISE_DATE');
+  const [editCustomStart, setEditCustomStart] = useState('');
+  const [editCompounding, setEditCompounding] = useState('SIMPLE');
+  const [savingTerms, setSavingTerms] = useState(false);
+  const [termsBanner, setTermsBanner] = useState<string | null>(null);
+
+  // Interactive What-If Calculator (Simulation)
+  const [simAsOfDate, setSimAsOfDate] = useState(new Date().toISOString().slice(0, 10));
+  const [simMode, setSimMode] = useState<'SAVED' | 'ON' | 'OFF'>('SAVED');
+  const [simRate, setSimRate] = useState('');
+  const [simTrigger, setSimTrigger] = useState('');
+  const [simCompounding, setSimCompounding] = useState('');
+
+  // Settlement / Part-Payment State
+  const [allocMode, setAllocMode] = useState<
+    'INTEREST_FIRST' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY' | 'CUSTOM_SPLIT'
+  >('CUSTOM_SPLIT');
+  const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
+  const [payMode, setPayMode] = useState<'CASH' | 'UPI' | 'BANK' | 'CARD' | 'CHEQUE'>('CASH');
+  const [quickPayAmount, setQuickPayAmount] = useState('');
+  const [agreedInterestRupees, setAgreedInterestRupees] = useState('0');
+  const [agreedPrincipalRupees, setAgreedPrincipalRupees] = useState('0');
+  const [waivedInterestRupees, setWaivedInterestRupees] = useState('0');
+  const [settlementNote, setSettlementNote] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [submittingPay, setSubmittingPay] = useState(false);
+  const [payFeedback, setPayFeedback] = useState<string | null>(null);
+
+  // Balance confirmation / Write-off
+  const [writeOffOpen, setWriteOffOpen] = useState(false);
   const [writeOffReason, setWriteOffReason] = useState('');
   const [writeOffPin, setWriteOffPin] = useState('');
-  const [actionBusy, setActionBusy] = useState(false);
 
-  // Part-Payment in Khata 360 Modal
-  const [payAmountInput, setPayAmountInput] = useState('');
-  const [payMode, setPayMode] = useState<'CASH' | 'UPI' | 'BANK'>('CASH');
-  const [allocationOrder, setAllocationOrder] = useState<'INTEREST_FIRST' | 'PRINCIPAL_FIRST'>('INTEREST_FIRST');
-  const [payDateInput, setPayDateInput] = useState(() => new Date().toISOString().slice(0, 10));
-  const [submittingPay, setSubmittingPay] = useState(false);
-
-  // New Promissory Modal State
-  const [isNewCreditOpen, setIsNewCreditOpen] = useState(false);
-  const [newCustomer, setNewCustomer] = useState<CustomerOmniData | null>(null);
-  const [newPrincipalRupees, setNewPrincipalRupees] = useState('');
-  const [newPromiseDate, setNewPromiseDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 30);
-    return d.toISOString().slice(0, 10);
-  });
-  const [newRatePm, setNewRatePm] = useState('1.5');
-  const [newGuarantorName, setNewGuarantorName] = useState('');
-  const [newGuarantorPhone, setNewGuarantorPhone] = useState('');
-  const [newSigned, setNewSigned] = useState(false);
-  const [creatingCredit, setCreatingCredit] = useState(false);
-
-  // Print Legal Promissory Parchi Slip State
-  const [printableSlip, setPrintableSlip] = useState<any | null>(null);
-
-  const fetchCreditData = async () => {
+  const fetchCredits = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (search) params.set('search', search);
-      if (statusFilter !== 'ALL') params.set('status', statusFilter);
+      const qs = new URLSearchParams();
+      if (search.trim()) qs.set('search', search.trim());
+      if (customerIdFilter) qs.set('customerId', customerIdFilter);
+      if (interestFilter !== 'ALL') qs.set('interest', interestFilter);
+      if (statusFilter !== 'ALL') qs.set('status', statusFilter);
 
-      const res = await fetch(`/api/v1/credit?${params.toString()}`);
+      const res = await fetch(`/api/v1/credit?${qs.toString()}`, { credentials: 'include' });
       const json = await res.json();
       if (json.ok) {
-        setCustomerAccounts(json.data || []);
-        setPromissoryCredits(json.promissoryCredits || []);
-        setSummary(json.summary || null);
+        setCredits(json.promissoryCredits || []);
+        setCustomers(json.data || []);
+        if (json.summary) setSummary(json.summary);
       }
-    } catch (err) {
-      console.error('Fetch credit error', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, customerIdFilter, interestFilter, statusFilter]);
 
   useEffect(() => {
-    fetchCreditData();
-  }, [search, statusFilter]);
+    fetchCredits();
+  }, [fetchCredits]);
 
-  // Load statement when selectedCreditId changes
-  const loadCreditStatement = async (id: string) => {
-    setSelectedCreditId(id);
-    setDetailLoading(true);
-    try {
-      const res = await fetch(`/api/v1/credit/${id}/statement`);
-      const json = await res.json();
-      if (json.ok) {
-        setCreditDetail(json.data.credit);
-        setStatementData(json.data.statement);
+  const loadStatement = useCallback(
+    async (
+      creditId: string,
+      opts?: {
+        asOfDate?: string;
+        simMode?: 'SAVED' | 'ON' | 'OFF';
+        simRate?: string;
+        simTrigger?: string;
+        simCompounding?: string;
       }
-    } catch (err) {
-      console.error('Failed to load statement', err);
+    ) => {
+      setStatementLoading(true);
+      try {
+        const qs = new URLSearchParams();
+        qs.set('asOfDate', opts?.asOfDate || simAsOfDate);
+        const modeVal = opts?.simMode ?? simMode;
+        if (modeVal === 'ON') qs.set('simInterest', '1');
+        if (modeVal === 'OFF') qs.set('simInterest', '0');
+        const rateVal = opts?.simRate ?? simRate;
+        if (rateVal !== '') qs.set('simRate', rateVal);
+        const trigVal = opts?.simTrigger ?? simTrigger;
+        if (trigVal !== '') qs.set('simTrigger', trigVal);
+        const compVal = opts?.simCompounding ?? simCompounding;
+        if (compVal !== '') qs.set('simCompounding', compVal);
+
+        const res = await fetch(`/api/v1/credit/${creditId}/statement?${qs.toString()}`, {
+          credentials: 'include',
+        });
+        const json = await res.json();
+        if (json.ok) {
+          setStatementData(json.data);
+          // Sync default agreed numbers cleanly when statement loads
+          const sugInt = paiseToNum(json.data.statement.accruedInterestPaise);
+          const remPrin = paiseToNum(json.data.statement.outstandingPrincipalPaise);
+          setAgreedInterestRupees(String(Math.round(sugInt)));
+          setAgreedPrincipalRupees(String(Math.round(remPrin)));
+          setWaivedInterestRupees('0');
+        }
+      } finally {
+        setStatementLoading(false);
+      }
+    },
+    [simAsOfDate, simMode, simRate, simTrigger, simCompounding]
+  );
+
+  const openKhata360 = (c: CreditRow, initialTab: 'CALCULATOR' | 'PAYMENT' | 'BREAKDOWN' = 'CALCULATOR') => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    setSelectedCredit(c);
+    setModalTab(initialTab);
+    setTermsBanner(null);
+    setPayFeedback(null);
+    setWriteOffOpen(false);
+
+    // Populate saved terms editor
+    setEditInterestOn(c.chargeInterestIfOverdue);
+    setEditRatePct(String(c.ratePerMonthPct));
+    setEditPromiseDate(c.promiseDate);
+    setEditGraceDays(String(c.gracePeriodDays));
+    setEditTrigger(c.interestStartTrigger || 'AFTER_PROMISE_DATE');
+    setEditCustomStart(c.customInterestStartDate || '');
+    setEditCompounding(c.compoundingMode || 'SIMPLE');
+
+    // Reset simulator to Saved Terms
+    setSimAsOfDate(todayStr);
+    setSimMode('SAVED');
+    setSimRate('');
+    setSimTrigger('');
+    setSimCompounding('');
+
+    // Reset payment inputs
+    setPayDate(todayStr);
+    setAllocMode('CUSTOM_SPLIT');
+    setSettlementNote('');
+    setPayNotes('');
+    setQuickPayAmount('');
+
+    loadStatement(c.id, {
+      asOfDate: todayStr,
+      simMode: 'SAVED',
+      simRate: '',
+      simTrigger: '',
+      simCompounding: '',
+    });
+  };
+
+  const handleSaveTerms = async () => {
+    if (!selectedCredit) return;
+    setSavingTerms(true);
+    setTermsBanner(null);
+    try {
+      const res = await fetch(`/api/v1/credit/${selectedCredit.id}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chargeInterestIfOverdue: editInterestOn,
+          ratePerMonthPct: parseFloat(editRatePct) || 0,
+          promiseDate: editPromiseDate,
+          gracePeriodDays: parseInt(editGraceDays, 10) || 0,
+          interestStartTrigger: editTrigger,
+          customInterestStartDate: editTrigger === 'CUSTOM_START_DATE' ? editCustomStart || null : null,
+          compoundingMode: editCompounding,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setTermsBanner(`Error: ${json.error}`);
+      } else {
+        setTermsBanner('Khata interest terms updated & synced.');
+        await fetchCredits();
+        await loadStatement(selectedCredit.id, {
+          asOfDate: simAsOfDate,
+          simMode: 'SAVED',
+          simRate: '',
+          simTrigger: '',
+          simCompounding: '',
+        });
+      }
     } finally {
-      setDetailLoading(false);
+      setSavingTerms(false);
     }
   };
 
-  // Submit Part Payment
-  const handlePartPayment = async (e: React.FormEvent) => {
+  const handleCreateKhata = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCreditId) return;
-
-    const amt = parseFloat(payAmountInput);
-    if (!amt || amt <= 0) {
-      alert('Enter valid payment amount in ₹');
+    if (!newCustomer?.id) {
+      setCreateErr('Please select or create a customer.');
       return;
     }
-
-    setSubmittingPay(true);
+    const prin = parseFloat(newPrincipal);
+    if (!prin || prin <= 0) {
+      setCreateErr('Please enter a valid Principal amount in ₹.');
+      return;
+    }
+    setCreatingKhata(true);
+    setCreateErr(null);
     try {
-      const res = await fetch(`/api/v1/credit/${selectedCreditId}/part-payment`, {
+      const res = await fetch('/api/v1/credit/promissory', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          amountRupees: amt,
-          paymentDate: payDateInput,
-          paymentMode: payMode,
-          allocationOrder,
+          customerId: newCustomer.id,
+          principalRupees: prin,
+          agreementDate: newAgreementDate,
+          promiseDate: newPromiseDate,
+          gracePeriodDays: parseInt(newGraceDays, 10) || 7,
+          chargeInterestIfOverdue: newInterestOn,
+          interestStartTrigger: newTrigger,
+          customInterestStartDate: newTrigger === 'CUSTOM_START_DATE' ? newCustomStart || null : null,
+          ratePerMonthPct: newInterestOn ? parseFloat(newRatePct) || 0 : 0,
+          compoundingMode: newCompounding,
+          notes: newNotes.trim() || null,
         }),
       });
-
       const json = await res.json();
       if (!json.ok) {
-        throw new Error(json.error || 'Failed to record payment');
+        setCreateErr(json.error || 'Failed to create Khata agreement');
+      } else {
+        setNewModalOpen(false);
+        setNewCustomer(null);
+        setNewPrincipal('');
+        setNewNotes('');
+        await fetchCredits();
+      }
+    } finally {
+      setCreatingKhata(false);
+    }
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCredit) return;
+    setSubmittingPay(true);
+    setPayFeedback(null);
+
+    try {
+      const payload: any = {
+        paymentDate: payDate,
+        paymentMode: payMode,
+        allocationOrder: allocMode,
+        settlementNote: settlementNote.trim() || undefined,
+        notes: payNotes.trim() || undefined,
+      };
+
+      if (allocMode === 'CUSTOM_SPLIT') {
+        payload.agreedInterestRupees = parseFloat(agreedInterestRupees) || 0;
+        payload.agreedPrincipalRupees = parseFloat(agreedPrincipalRupees) || 0;
+        payload.waivedInterestRupees = parseFloat(waivedInterestRupees) || 0;
+        payload.amountRupees = payload.agreedInterestRupees + payload.agreedPrincipalRupees;
+      } else {
+        payload.amountRupees = parseFloat(quickPayAmount) || 0;
       }
 
-      alert(json.message || 'Payment recorded successfully!');
-      setPayAmountInput('');
-      loadCreditStatement(selectedCreditId);
-      fetchCreditData();
-    } catch (err: any) {
-      alert(err.message || 'Payment error');
+      const res = await fetch(`/api/v1/credit/${selectedCredit.id}/part-payment`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setPayFeedback(`Error: ${json.error}`);
+      } else {
+        setPayFeedback(json.message || 'Khata payment recorded successfully.');
+        setQuickPayAmount('');
+        setSettlementNote('');
+        setPayNotes('');
+        await fetchCredits();
+        await loadStatement(selectedCredit.id, { asOfDate: payDate });
+      }
     } finally {
       setSubmittingPay(false);
     }
   };
 
-  // Create Standalone Promissory Note
-  const handleCreateNewPromissory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCustomer?.id) {
-      alert('Please select or register a customer first');
-      return;
-    }
-
-    const pAmt = parseFloat(newPrincipalRupees);
-    if (!pAmt || pAmt <= 0) {
-      alert('Enter valid principal amount in ₹');
-      return;
-    }
-
-    setCreatingCredit(true);
-    try {
-      const res = await fetch('/api/v1/credit/promissory', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerId: newCustomer.id,
-          principalRupees: pAmt,
-          promiseDate: newPromiseDate,
-          ratePerMonthPct: parseFloat(newRatePm) || 1.5,
-          guarantorName: newGuarantorName.trim() || undefined,
-          guarantorPhone: newGuarantorPhone.trim() || undefined,
-          promissoryNoteSigned: newSigned,
-        }),
-      });
-
-      const json = await res.json();
-      if (!json.ok) {
-        throw new Error(json.error || 'Failed to create promissory credit');
-      }
-
-      alert(`Promissory agreement ${json.data.creditNo} created successfully!`);
-      setIsNewCreditOpen(false);
-      setNewCustomer(null);
-      setNewPrincipalRupees('');
-      fetchCreditData();
-    } catch (err: any) {
-      alert(err.message || 'Creation error');
-    } finally {
-      setCreatingCredit(false);
+  const handleConfirmBalance = async () => {
+    if (!selectedCredit) return;
+    const res = await fetch(`/api/v1/credit/${selectedCredit.id}/confirm-balance`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmedDate: new Date().toISOString().slice(0, 10), mode: 'SIGNED_SLIP' }),
+    });
+    const json = await res.json();
+    if (json.ok) {
+      setPayFeedback(json.message);
+      fetchCredits();
     }
   };
 
+  const handleWriteOff = async () => {
+    if (!selectedCredit || !writeOffReason.trim() || !writeOffPin.trim()) return;
+    const res = await fetch(`/api/v1/credit/${selectedCredit.id}/write-off`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: writeOffReason.trim(), ownerPin: writeOffPin.trim() }),
+    });
+    const json = await res.json();
+    if (json.ok) {
+      setPayFeedback(json.message);
+      setWriteOffOpen(false);
+      setWriteOffReason('');
+      setWriteOffPin('');
+      fetchCredits();
+      loadStatement(selectedCredit.id);
+    } else {
+      setPayFeedback(`Error: ${json.error}`);
+    }
+  };
+
+  const handleWhatsAppShare = (c: CreditRow) => {
+    const phoneDigits = (c.customerPhone || '').replace(/\D/g, '');
+    const msg = encodeURIComponent(
+      `Namaste ${c.customerName} ji,\nKhata Ref: ${c.creditNo}${
+        c.saleInvoiceNo ? ` (Bill: ${c.saleInvoiceNo})` : ''
+      }\nRemaining Principal: ${formatINR(c.outstandingRupees)}\nSuggested Accrued Interest: ${formatINR(
+        c.suggestedAccruedInterestRupees
+      )}\nTotal Due: ${formatINR(c.totalDueWithInterestRupees)}\nAgreed Due Date: ${c.promiseDate}`
+    );
+    const url = phoneDigits.length >= 10 ? `https://wa.me/91${phoneDigits.slice(-10)}?text=${msg}` : `https://wa.me/?text=${msg}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const suggestedIntNum = statementData ? paiseToNum(statementData.statement.accruedInterestPaise) : 0;
+  const remPrinNum = statementData ? paiseToNum(statementData.statement.outstandingPrincipalPaise) : 0;
+  const totalDueNum = statementData ? paiseToNum(statementData.statement.totalOutstandingPayablePaise) : 0;
+
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <CreditCard className="w-6 h-6 text-primary" />
-            <h1 className="text-xl sm:text-2xl font-black text-text">Customer Udhar & Promissory Khata</h1>
-            <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20">
-              Jamabandi & Overdue Engine
-            </span>
+    <div className="min-h-screen bg-[#f8f9fb] pb-16">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {/* Hero Header */}
+        <div className="mb-6 flex flex-col gap-4 rounded-2xl bg-gradient-to-r from-[#2c0b24] via-[#4a1236] to-[#12263f] p-6 text-white shadow-lg sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="mb-1 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-rose-200">
+                <BookOpen className="h-3.5 w-3.5" /> Customer Khata 360°
+              </span>
+              <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-200">
+                POS Synced · Interest OFF Default
+              </span>
+            </div>
+            <h1 className="type-title-main text-white">Udhari, Promissory & Khata Interest Engine</h1>
+            <p className="mt-1 text-sm text-rose-100/85">
+              Customize interest per credit bill anytime, simulate dates, track partial principal reductions, and settle with agreed waivers.
+            </p>
           </div>
-          <p className="text-xs text-text-muted mt-1">
-            Track promised balances, aging overdue interest calculations, staggered part-payments & legal promissory slips.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setIsNewCreditOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-primary text-white text-xs font-bold rounded-xl hover:bg-primary/90 transition-all shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            + New Promissory Agreement
-          </button>
-        </div>
-      </div>
-
-      {/* Summary KPI Cards & Overdue Aging Breakdown */}
-      {summary && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div className="bg-surface border border-border p-4 rounded-xl text-center">
-            <span className="text-[10px] text-text-muted font-bold block uppercase">Total Udhar Outstanding</span>
-            <strong className="text-base sm:text-lg font-black text-primary font-mono">
-              ₹{summary.totalOutstandingRupees.toLocaleString('en-IN')}
-            </strong>
-          </div>
-
-          <div className="bg-surface border border-border p-4 rounded-xl text-center">
-            <span className="text-[10px] text-text-muted font-bold block uppercase">Overdue Accounts</span>
-            <strong className="text-base sm:text-lg font-black text-red-600 font-mono">
-              {summary.totalOverdueCount} Accounts
-            </strong>
-          </div>
-
-          <div className="bg-surface border border-border p-4 rounded-xl text-center">
-            <span className="text-[10px] text-text-muted font-bold block uppercase">Aging 0-30 Days</span>
-            <strong className="text-base font-bold text-amber-600 font-mono">
-              ₹{summary.aging0To30Rupees.toLocaleString('en-IN')}
-            </strong>
-          </div>
-
-          <div className="bg-surface border border-border p-4 rounded-xl text-center">
-            <span className="text-[10px] text-text-muted font-bold block uppercase">Aging 31-60 Days</span>
-            <strong className="text-base font-bold text-amber-700 font-mono">
-              ₹{summary.aging31To60Rupees.toLocaleString('en-IN')}
-            </strong>
-          </div>
-
-          <div className="bg-surface border border-border p-4 rounded-xl text-center">
-            <span className="text-[10px] text-text-muted font-bold block uppercase">Aging 60+ Days (Critical)</span>
-            <strong className="text-base font-black text-red-700 font-mono">
-              ₹{summary.aging60PlusRupees.toLocaleString('en-IN')}
-            </strong>
-          </div>
-        </div>
-      )}
-
-      {/* Filter Tabs & Search Bar */}
-      <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-3">
-          <div className="flex bg-surface-2 p-1 rounded-xl border border-border">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
-              onClick={() => setActiveTab('PROMISSORY')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                activeTab === 'PROMISSORY' ? 'bg-primary text-white shadow-xs' : 'text-text-muted hover:text-text'
-              }`}
+              onClick={fetchCredits}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20"
             >
-              Promissory Agreements ({promissoryCredits.length})
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
             </button>
             <button
-              onClick={() => setActiveTab('CUSTOMERS')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                activeTab === 'CUSTOMERS' ? 'bg-primary text-white shadow-xs' : 'text-text-muted hover:text-text'
-              }`}
+              onClick={() => setNewModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#ff385c] px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#e02448]"
             >
-              Customer Khata Directory ({customerAccounts.length})
+              <Plus className="h-4 w-4" />
+              New Khata / Udhari
             </button>
-          </div>
-
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-text-muted" />
-            <input
-              type="text"
-              placeholder="Search customer, phone, or credit#..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 pr-3 py-1.5 bg-surface-2 border border-border rounded-xl font-medium text-text w-48 sm:w-64"
-            />
           </div>
         </div>
 
-        <button
-          onClick={fetchCreditData}
-          className="p-1.5 text-text-muted hover:text-text rounded-lg border border-border bg-surface-2"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+        {/* Multi-colour KPI Summary Bar */}
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 to-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-rose-700">Principal Outstanding</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{formatINR(summary.totalOutstandingRupees)}</p>
+            <p className="mt-1 text-xs text-slate-500">Across {credits.length} Khata bills</p>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Suggested Accrued Interest</p>
+            <p className="mt-1 text-2xl font-bold text-amber-900">
+              {formatINR(summary.totalSuggestedInterestRupees)}
+            </p>
+            <p className="mt-1 text-xs text-amber-700">Calculated per running principal balance</p>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">Total Recoverable Due</p>
+            <p className="mt-1 text-2xl font-bold text-emerald-950">
+              {formatINR(summary.totalOutstandingRupees + summary.totalSuggestedInterestRupees)}
+            </p>
+            <p className="mt-1 text-xs text-emerald-700">Overdue bills: {summary.totalOverdueCount}</p>
+          </div>
+          <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-800">Overdue Ageing Breakdown</p>
+            <div className="mt-1.5 space-y-1 text-xs font-medium">
+              <div className="flex justify-between text-emerald-700">
+                <span>0–30 Days:</span>
+                <span>{formatINR(summary.aging0To30Rupees)}</span>
+              </div>
+              <div className="flex justify-between text-amber-700">
+                <span>31–60 Days:</span>
+                <span>{formatINR(summary.aging31To60Rupees)}</span>
+              </div>
+              <div className="flex justify-between text-rose-700">
+                <span>60+ Days:</span>
+                <span>{formatINR(summary.aging60PlusRupees)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
 
-      {/* MAIN VIEW: Promissory Agreements List */}
-      {activeTab === 'PROMISSORY' ? (
-        <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-2 border-b border-border text-text-muted font-bold uppercase text-[10px] tracking-wider">
+        {/* Colour-coded Main Tabs & Filter Toolbar */}
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex gap-2">
+              <button
+                onClick={() => setActiveMainTab('LEDGER')}
+                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                  activeMainTab === 'LEDGER'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'bg-rose-50 text-rose-800 hover:bg-rose-100'
+                }`}
+              >
+                Khata Bills & Agreements ({credits.length})
+              </button>
+              <button
+                onClick={() => setActiveMainTab('DIRECTORY')}
+                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                  activeMainTab === 'DIRECTORY'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                }`}
+              >
+                Customer Khata Directory ({customers.length})
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search CR-#, Customer, Phone..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-rose-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <select
+              value={customerIdFilter}
+              onChange={(e) => setCustomerIdFilter(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
+            >
+              <option value="">All Customers</option>
+              {customers.map((cust) => (
+                <option key={cust.id} value={cust.id}>
+                  {cust.name} {cust.phone ? `(${cust.phone})` : ''}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+              <Filter className="ml-2 h-3.5 w-3.5 text-slate-400" />
+              {(['ALL', 'ON', 'OFF'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => setInterestFilter(mode)}
+                  className={`flex-1 rounded-lg px-2 py-1 text-xs font-semibold transition ${
+                    interestFilter === mode
+                      ? mode === 'ON'
+                        ? 'bg-emerald-600 text-white'
+                        : mode === 'OFF'
+                        ? 'bg-slate-800 text-white'
+                        : 'bg-indigo-600 text-white'
+                      : 'text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  {mode === 'ALL' ? 'All Rates' : `Int ${mode}`}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-rose-500 focus:bg-white focus:outline-none"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="OPEN">OPEN</option>
+              <option value="PARTIAL">PARTIAL</option>
+              <option value="CLOSED">CLOSED (Settled)</option>
+              <option value="WRITTEN_OFF">WRITTEN OFF</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Main Content Area */}
+        {activeMainTab === 'LEDGER' ? (
+          <div className="space-y-3">
+            {credits.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+                <BookOpen className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+                <p className="text-base font-semibold text-slate-700">No Khata records match your filters</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  POS credit sales automatically appear here, or add a standalone Khata entry above.
+                </p>
+              </div>
+            ) : (
+              credits.map((c) => (
+                <div
+                  key={c.id}
+                  className={`rounded-2xl border bg-white p-4 shadow-sm transition hover:shadow-md ${
+                    c.isOverdue && c.status !== 'CLOSED'
+                      ? 'border-l-4 border-rose-200 border-l-rose-500'
+                      : c.status === 'CLOSED'
+                      ? 'border-l-4 border-emerald-200 border-l-emerald-500'
+                      : 'border-l-4 border-slate-200 border-l-indigo-500'
+                  }`}
+                >
+                  <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-slate-900">{c.creditNo}</span>
+                        {c.saleInvoiceNo && (
+                          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                            POS Sale: {c.saleInvoiceNo}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            c.chargeInterestIfOverdue
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {c.chargeInterestIfOverdue
+                            ? `Interest ON · ${c.ratePerMonthPct}%/mo (${
+                                c.compoundingMode === 'COMPOUND_YEARLY'
+                                  ? 'Yearly'
+                                  : c.compoundingMode === 'COMPOUND_HALF_YEARLY'
+                                  ? '6-Mo'
+                                  : c.compoundingMode === 'COMPOUND_MONTHLY'
+                                  ? 'Monthly'
+                                  : 'Simple'
+                              })`
+                            : 'Interest OFF (0%)'}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            c.status === 'CLOSED'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : c.isOverdue
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {c.status === 'CLOSED'
+                            ? 'SETTLED'
+                            : c.isOverdue
+                            ? `OVERDUE (${c.daysOverdue}d)`
+                            : c.status}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                        <span className="font-semibold text-slate-900">{c.customerName}</span>
+                        <span className="text-slate-500">
+                          {c.customerPhone ? c.customerPhone : 'No phone'}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          Bill Date: <strong className="text-slate-700">{c.agreementDate}</strong> → Agreed Due:{' '}
+                          <strong className="text-slate-700">{c.promiseDate}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 lg:justify-end">
+                      <div className="grid grid-cols-3 gap-4 rounded-xl bg-slate-50 px-4 py-2 text-right">
+                        <div>
+                          <p className="text-[11px] font-medium text-slate-500">Principal Bal</p>
+                          <p className="text-sm font-bold text-slate-900">{formatINR(c.outstandingRupees)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] font-medium text-amber-700">Suggested Int</p>
+                          <p className="text-sm font-bold text-amber-800">
+                            {formatINR(c.suggestedAccruedInterestRupees)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] font-medium text-rose-700">Total Due</p>
+                          <p className="text-sm font-bold text-rose-900">
+                            {formatINR(c.totalDueWithInterestRupees)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleWhatsAppShare(c)}
+                          title="Share Reminder on WhatsApp"
+                          className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-emerald-700 transition hover:bg-emerald-100"
+                        >
+                          <MessageSquare className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => openKhata360(c, 'CALCULATOR')}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+                        >
+                          <Calculator className="h-3.5 w-3.5" />
+                          Khata 360° & Settle
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          /* Customer Khata Directory (NO Credit Limit column!) */
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead className="bg-indigo-50/70 text-left text-xs font-semibold uppercase tracking-wider text-indigo-900">
                 <tr>
-                  <th className="py-3 px-4">Agreement#</th>
-                  <th className="py-3 px-4">Customer & Phone</th>
-                  <th className="py-3 px-4">Agreement Date</th>
-                  <th className="py-3 px-4">Promise Date</th>
-                  <th className="py-3 px-4">Overdue Status</th>
-                  <th className="py-3 px-4 text-right">Principal</th>
-                  <th className="py-3 px-4 text-right">Remaining Due</th>
-                  <th className="py-3 px-4 text-center">Actions</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Phone</th>
+                  <th className="px-4 py-3 text-center">Active Khata Bills</th>
+                  <th className="px-4 py-3 text-right">Khata Principal Outstanding</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
-                {loading ? (
-                  <tr>
-                    <td colSpan={8} className="py-8 text-center text-text-muted">
-                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-primary" />
-                      Loading promissory agreements...
-                    </td>
-                  </tr>
-                ) : promissoryCredits.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="py-8 text-center text-text-muted">
-                      No active promissory agreements found.
-                    </td>
-                  </tr>
-                ) : (
-                  promissoryCredits.map((c) => (
-                    <tr key={c.id} className="hover:bg-surface-2/60 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-primary">{c.creditNo}</td>
-                      <td className="py-3 px-4">
-                        <strong className="text-text block">{c.customerName}</strong>
-                        {c.customerPhone && <span className="text-[10px] text-text-muted">📞 {c.customerPhone}</span>}
-                      </td>
-                      <td className="py-3 px-4 text-text-muted">{c.agreementDate}</td>
-                      <td className="py-3 px-4 font-bold text-text">{c.promiseDate}</td>
-                      <td className="py-3 px-4">
-                        {c.status === 'CLOSED' ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
-                            SETTLED
-                          </span>
-                        ) : c.status === 'WRITTEN_OFF' ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
-                            WRITTEN OFF
-                          </span>
-                        ) : c.isOverdue ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-red-700 border border-red-500/20 flex items-center gap-1 w-max">
-                            <AlertTriangle className="w-3 h-3" />
-                            {c.daysOverdue} Days Overdue ({c.ratePerMonthPct}%/mo)
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-700 border border-blue-500/20">
-                            On Time (Within Grace)
-                          </span>
-                        )}
-                        {(c as any).limitationStatus === 'EXPIRING_SOON' && (
-                          <span className="block mt-1 text-[10px] font-bold text-amber-700">
-                            Limitation expires {(c as any).limitationExpiryDate}
-                          </span>
-                        )}
-                        {(c as any).limitationStatus === 'EXPIRED' && (
-                          <span className="block mt-1 text-[10px] font-bold text-rose-700">
-                            3-Yr Limitation Expired ({(c as any).limitationExpiryDate})
+              <tbody className="divide-y divide-slate-100">
+                {customers.map((cust) => {
+                  const custBills = credits.filter((c) => c.customerId === cust.id && c.status !== 'CLOSED');
+                  const custPrincipalSum = custBills.reduce((s, c) => s + c.outstandingRupees, 0);
+                  return (
+                    <tr key={cust.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-semibold text-slate-900">
+                        {cust.name}
+                        {cust.tag && (
+                          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                            {cust.tag}
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-text">
-                        ₹{c.principalRupees.toLocaleString('en-IN')}
+                      <td className="px-4 py-3 text-slate-600">{cust.phone || 'Not provided'}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                          {cust.activeCreditsCount}
+                        </span>
                       </td>
-                      <td className="py-3 px-4 text-right font-mono font-black text-sm text-primary">
-                        ₹{c.outstandingRupees.toLocaleString('en-IN')}
+                      <td className="px-4 py-3 text-right font-bold text-rose-700">
+                        {formatINR(custPrincipalSum > 0 ? custPrincipalSum : cust.outstandingRupees)}
                       </td>
-                      <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            onClick={() => loadCreditStatement(c.id)}
-                            className="px-2.5 py-1 rounded-lg bg-primary text-white font-bold text-[10px] hover:bg-primary/90 transition-colors"
-                          >
-                            Khata 360°
-                          </button>
-                          <button
-                            onClick={() => setPrintableSlip(c)}
-                            className="p-1 rounded-lg bg-surface-2 hover:bg-border text-text transition-colors"
-                            title="Print Promissory Parchi"
-                          >
-                            <Printer className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          onClick={() => {
+                            setCustomerIdFilter(cust.id);
+                            setActiveMainTab('LEDGER');
+                          }}
+                          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                        >
+                          Filter Bills
+                        </button>
                       </td>
                     </tr>
-                  ))
-                )}
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        </div>
-      ) : (
-        /* CUSTOMER KHATA DIRECTORY VIEW */
-        <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-2 border-b border-border text-text-muted font-bold uppercase text-[10px] tracking-wider">
-                <tr>
-                  <th className="py-3 px-4">Customer</th>
-                  <th className="py-3 px-4">Phone</th>
-                  <th className="py-3 px-4">Status Tag</th>
-                  <th className="py-3 px-4">Active Agreements</th>
-                  <th className="py-3 px-4 text-right">Credit Limit</th>
-                  <th className="py-3 px-4 text-right">Total Outstanding Balance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {customerAccounts.map((a) => (
-                  <tr key={a.id} className="hover:bg-surface-2/60 transition-colors">
-                    <td className="py-3 px-4 font-bold text-text">{a.name}</td>
-                    <td className="py-3 px-4 font-mono text-text-muted">{a.phone || '-'}</td>
-                    <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-2 border border-border">
-                        {a.tag}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4">{a.activeCreditsCount} Active</td>
-                    <td className="py-3 px-4 text-right font-mono text-text-muted">
-                      ₹{a.creditLimitRupees.toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono font-black text-sm text-primary">
-                      ₹{a.outstandingRupees.toLocaleString('en-IN')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Customer Khata 360 Modal */}
-      {selectedCreditId && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
-          onClick={() => setSelectedCreditId(null)}
-        >
-          <div
-            className="bg-surface border border-border rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 text-xs max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-border pb-3">
+      {/* NEW KHATA MODAL */}
+      {newModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-base font-black text-text flex items-center gap-2">
-                  <CreditCard className="w-5 h-5 text-primary" />
-                  Customer Khata 360° Jamabandi #{creditDetail?.creditNo}
-                </h3>
-                <p className="text-xs text-text-muted">
-                  Customer: <strong>{creditDetail?.customer?.name}</strong> • Phone:{' '}
-                  {creditDetail?.customer?.phone || 'None'}
+                <h2 className="text-lg font-bold text-slate-900">Create New Khata / Udhari Agreement</h2>
+                <p className="text-xs text-slate-500">
+                  Interest defaults to OFF (0%) and can be enabled or customized anytime later.
                 </p>
               </div>
               <button
-                onClick={() => setSelectedCreditId(null)}
-                className="p-1 rounded-lg text-text-muted hover:text-text"
+                onClick={() => setNewModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                <X className="w-5 h-5" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            {detailLoading ? (
-              <div className="py-12 text-center text-text-muted">
-                <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
-                Calculating real-time Jamabandi schedule...
-              </div>
-            ) : statementData ? (
-              <div className="space-y-4">
-                {/* Status & Overdue Interest Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 bg-surface-2 border border-border rounded-xl">
-                    <span className="text-[10px] text-text-muted font-bold block uppercase">Agreed Principal</span>
-                    <strong className="text-sm font-mono text-text">
-                      ₹{(Number(statementData.principalPaise) / 100).toLocaleString('en-IN')}
-                    </strong>
-                  </div>
+            <form onSubmit={handleCreateKhata} className="space-y-4">
+              <CustomerOmniSelector
+                selectedCustomer={newCustomer}
+                onSelectCustomer={setNewCustomer}
+                title="Customer (Phone optional)"
+              />
 
-                  <div className="p-3 bg-surface-2 border border-border rounded-xl">
-                    <span className="text-[10px] text-text-muted font-bold block uppercase">Accrued Overdue Interest</span>
-                    <strong className="text-sm font-mono text-amber-600">
-                      ₹{(Number(statementData.accruedInterestPaise) / 100).toLocaleString('en-IN')}
-                    </strong>
-                  </div>
-
-                  <div className="p-3 bg-surface-2 border border-border rounded-xl">
-                    <span className="text-[10px] text-text-muted font-bold block uppercase">Total Principal Paid</span>
-                    <strong className="text-sm font-mono text-emerald-600">
-                      ₹{(Number(statementData.totalPaidPrincipalPaise) / 100).toLocaleString('en-IN')}
-                    </strong>
-                  </div>
-
-                  <div className="p-3 bg-surface-2 border border-border rounded-xl">
-                    <span className="text-[10px] text-text-muted font-bold block uppercase">Total Balance Due</span>
-                    <strong className="text-base font-black text-primary font-mono">
-                      ₹{(Number(statementData.totalOutstandingPayablePaise) / 100).toLocaleString('en-IN')}
-                    </strong>
-                  </div>
-                </div>
-
-                {/* Overdue Warning */}
-                {statementData.isOverdue && (
-                  <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center justify-between text-xs text-red-800">
-                    <span className="flex items-center gap-2 font-bold">
-                      <AlertTriangle className="w-4 h-4 text-red-600" />
-                      Account is {statementData.daysOverdue} days past agreed deadline. Overdue monthly interest is
-                      actively accruing at {statementData.ratePerMonthPct}% per month.
-                    </span>
-                  </div>
-                )}
-
-                {/* Record Part-Payment Form */}
-                <form
-                  onSubmit={handlePartPayment}
-                  className="p-4 bg-surface-2 border border-border rounded-xl space-y-3"
-                >
-                  <h4 className="font-bold text-text uppercase text-[11px] tracking-wider flex items-center justify-between">
-                    <span>Record Counter Part-Payment (Jamabandi Receipt)</span>
-                    <span className="text-text-muted font-normal">Auto-posts to Cashbook</span>
-                  </h4>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div>
-                      <label className="text-[10px] font-bold text-text-muted block mb-1">Payment Amount (₹) *</label>
-                      <input
-                        type="number"
-                        placeholder="₹0"
-                        value={payAmountInput}
-                        onChange={(e) => setPayAmountInput(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-surface border border-border rounded-lg font-bold font-mono text-text"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[10px] font-bold text-text-muted block mb-1">Payment Date</label>
-                      <input
-                        type="date"
-                        value={payDateInput}
-                        onChange={(e) => setPayDateInput(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-surface border border-border rounded-lg font-bold text-text"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[10px] font-bold text-text-muted block mb-1">Tender Mode</label>
-                      <select
-                        value={payMode}
-                        onChange={(e: any) => setPayMode(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-surface border border-border rounded-lg font-bold text-text"
-                      >
-                        <option value="CASH">Cash Drawer</option>
-                        <option value="UPI">UPI Instant</option>
-                        <option value="BANK">Bank Transfer</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[10px] font-bold text-text-muted block mb-1">Allocation Rule</label>
-                      <select
-                        value={allocationOrder}
-                        onChange={(e: any) => setAllocationOrder(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-surface border border-border rounded-lg font-bold text-text"
-                      >
-                        <option value="INTEREST_FIRST">Interest First</option>
-                        <option value="PRINCIPAL_FIRST">Principal First</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={submittingPay}
-                      className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-colors shadow-xs"
-                    >
-                      {submittingPay ? 'Recording...' : 'Accept Counter Payment'}
-                    </button>
-                  </div>
-                </form>
-
-                {/* M5 Legal Governance: Balance Confirmation (3-yr Limitation Reset) & Owner-PIN Write-Off */}
-                {creditDetail?.status !== 'CLOSED' && creditDetail?.status !== 'WRITTEN_OFF' && (
-                  <div className="p-4 bg-surface-2 border border-border rounded-xl space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-text text-[11px] uppercase tracking-wider">
-                        M5 Legal Controls (Limitation Act &amp; Write-Off)
-                      </span>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={async () => {
-                          setActionBusy(true);
-                          try {
-                            const r = await fetch(`/api/v1/credit/${selectedCreditId}/confirm-balance`, {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ mode: 'SIGNED_SLIP' }),
-                            });
-                            const j = await r.json();
-                            alert(j.message || j.error);
-                            if (j.ok) {
-                              fetchCreditData();
-                              loadCreditStatement(selectedCreditId!);
-                            }
-                          } finally {
-                            setActionBusy(false);
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-primary text-white text-[11px] font-bold hover:opacity-90"
-                      >
-                        Log Signed Balance Confirmation (+3 Yr Clock)
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-border">
-                      <input
-                        type="text"
-                        placeholder="Write-off reason (e.g. Settled / Bad Debt)"
-                        value={writeOffReason}
-                        onChange={(e) => setWriteOffReason(e.target.value)}
-                        className="px-2.5 py-1.5 bg-surface border border-border rounded-lg"
-                      />
-                      <input
-                        type="password"
-                        maxLength={6}
-                        placeholder="Owner PIN *"
-                        value={writeOffPin}
-                        onChange={(e) => setWriteOffPin(e.target.value)}
-                        className="px-2.5 py-1.5 bg-surface border border-border rounded-lg font-mono"
-                      />
-                      <button
-                        type="button"
-                        disabled={actionBusy || !writeOffReason.trim() || !writeOffPin}
-                        onClick={async () => {
-                          setActionBusy(true);
-                          try {
-                            const r = await fetch(`/api/v1/credit/${selectedCreditId}/write-off`, {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ reason: writeOffReason, ownerPin: writeOffPin }),
-                            });
-                            const j = await r.json();
-                            alert(j.message || j.error);
-                            if (j.ok) {
-                              setWriteOffReason('');
-                              setWriteOffPin('');
-                              setSelectedCreditId(null);
-                              fetchCreditData();
-                            }
-                          } finally {
-                            setActionBusy(false);
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold disabled:opacity-50"
-                      >
-                        Write Off Balance (Owner PIN)
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Staggered Jamabandi Schedule Table */}
-                <div className="border border-border rounded-xl overflow-hidden">
-                  <div className="p-3 bg-surface-2 border-b border-border font-bold text-text text-xs uppercase tracking-wider">
-                    Jamabandi Ledger Timeline & Part-Payment Allocations
-                  </div>
-                  <table className="w-full text-left text-[11px]">
-                    <thead className="bg-surface-2/60 text-text-muted text-[10px] uppercase border-b border-border">
-                      <tr>
-                        <th className="py-2 px-3">Date</th>
-                        <th className="py-2 px-3">Description</th>
-                        <th className="py-2 px-3 text-right">Payment</th>
-                        <th className="py-2 px-3 text-right">Interest Paid</th>
-                        <th className="py-2 px-3 text-right">Principal Paid</th>
-                        <th className="py-2 px-3 text-right">Balance Principal</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {statementData.schedule?.map((row: any, i: number) => (
-                        <tr key={i} className="hover:bg-surface-2/40">
-                          <td className="py-2 px-3 font-mono text-text-muted">{row.date}</td>
-                          <td className="py-2 px-3 font-medium text-text">{row.eventDescription}</td>
-                          <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
-                            {row.paymentPaise > 0n ? `₹${(Number(row.paymentPaise) / 100).toLocaleString('en-IN')}` : '-'}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono text-amber-700">
-                            {row.interestPaidPaise > 0n
-                              ? `₹${(Number(row.interestPaidPaise) / 100).toLocaleString('en-IN')}`
-                              : '-'}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono text-text">
-                            {row.principalPaidPaise > 0n
-                              ? `₹${(Number(row.principalPaidPaise) / 100).toLocaleString('en-IN')}`
-                              : '-'}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono font-bold text-primary">
-                            ₹{(Number(row.closingPrincipalPaise) / 100).toLocaleString('en-IN')}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {/* New Promissory Agreement Modal */}
-      {isNewCreditOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
-          onClick={() => setIsNewCreditOpen(false)}
-        >
-          <div
-            className="bg-surface border border-border rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 text-xs"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-black text-text">New Standalone Promissory Agreement</h3>
-              <button
-                onClick={() => setIsNewCreditOpen(false)}
-                className="p-1 rounded-lg text-text-muted hover:text-text"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateNewPromissory} className="space-y-3">
-              <div>
-                <label className="font-bold text-text-muted block mb-1">Customer / Buyer *</label>
-                <CustomerOmniSelector
-                  selectedCustomer={newCustomer}
-                  onSelectCustomer={setNewCustomer}
-                  title="Search Customer"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-text-muted block mb-1">Credit Principal Amount (₹) *</label>
-                <input
-                  type="number"
-                  placeholder="₹0"
-                  value={newPrincipalRupees}
-                  onChange={(e) => setNewPrincipalRupees(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-bold font-mono text-text"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="font-bold text-text-muted block mb-1">Promise Date (Vaada) *</label>
-                  <input
-                    type="date"
-                    value={newPromiseDate}
-                    onChange={(e) => setNewPromiseDate(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-text-muted block mb-1">Overdue Rate % / mo</label>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Principal Amount (₹) *</label>
                   <input
                     type="number"
-                    step="0.05"
-                    value={newRatePm}
-                    onChange={(e) => setNewRatePm(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text font-mono"
+                    step="0.01"
+                    required
+                    value={newPrincipal}
+                    onChange={(e) => setNewPrincipal(e.target.value)}
+                    placeholder="e.g. 50000"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold focus:border-rose-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Bill / Start Date</label>
+                  <input
+                    type="date"
+                    value={newAgreementDate}
+                    onChange={(e) => setNewAgreementDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Agreed Due Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={newPromiseDate}
+                    onChange={(e) => setNewPromiseDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="font-bold text-text-muted block mb-1">Guarantor (Jamandar) Name</label>
-                  <input
-                    type="text"
-                    placeholder="Name"
-                    value={newGuarantorName}
-                    onChange={(e) => setNewGuarantorName(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl text-text"
-                  />
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-indigo-950">Interest Terms (Default OFF)</p>
+                    <p className="text-xs text-indigo-700">Turn ON only if interest was agreed with the customer.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNewInterestOn(!newInterestOn)}
+                    className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                      newInterestOn ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {newInterestOn ? 'Interest ON' : 'Interest OFF (0%)'}
+                  </button>
                 </div>
-                <div>
-                  <label className="font-bold text-text-muted block mb-1">Guarantor Mobile</label>
-                  <input
-                    type="text"
-                    placeholder="Phone"
-                    value={newGuarantorPhone}
-                    onChange={(e) => setNewGuarantorPhone(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl text-text font-mono"
-                  />
-                </div>
+
+                {newInterestOn && (
+                  <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">Rate (% / month)</label>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={newRatePct}
+                        onChange={(e) => setNewRatePct(e.target.value)}
+                        className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">Start From</label>
+                      <select
+                        value={newTrigger}
+                        onChange={(e) => setNewTrigger(e.target.value)}
+                        className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm"
+                      >
+                        <option value="AFTER_PROMISE_DATE">After Agreed Due Date</option>
+                        <option value="FROM_SALE_DATE">From Bill Date</option>
+                        <option value="RETROACTIVE_FROM_SALE_DATE">Retroactive if Overdue</option>
+                        <option value="CUSTOM_START_DATE">Custom Date</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">Compounding</label>
+                      <select
+                        value={newCompounding}
+                        onChange={(e) => setNewCompounding(e.target.value)}
+                        className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm"
+                      >
+                        <option value="SIMPLE">Simple Interest</option>
+                        <option value="COMPOUND_HALF_YEARLY">6-Month Compounding</option>
+                        <option value="COMPOUND_YEARLY">Yearly Compounding</option>
+                        <option value="COMPOUND_MONTHLY">Monthly Compounding</option>
+                      </select>
+                    </div>
+                    {newTrigger === 'CUSTOM_START_DATE' && (
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Custom Start Date</label>
+                        <input
+                          type="date"
+                          value={newCustomStart}
+                          onChange={(e) => setNewCustomStart(e.target.value)}
+                          className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">Grace Days</label>
+                      <input
+                        type="number"
+                        value={newGraceDays}
+                        onChange={(e) => setNewGraceDays(e.target.value)}
+                        className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <label className="flex items-center gap-2 font-bold cursor-pointer pt-1">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Notes (Optional)</label>
                 <input
-                  type="checkbox"
-                  checked={newSigned}
-                  onChange={(e) => setNewSigned(e.target.checked)}
-                  className="w-4 h-4 rounded text-primary"
+                  type="text"
+                  value={newNotes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  placeholder="Reference item or customer understanding..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                 />
-                <span>Physical Promissory Note Signed by Customer</span>
-              </label>
+              </div>
 
-              <div className="flex gap-2 pt-2">
+              {createErr && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{createErr}</p>}
+
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setIsNewCreditOpen(false)}
-                  className="flex-1 py-2.5 bg-surface-2 border border-border rounded-xl font-bold text-text hover:bg-border"
+                  onClick={() => setNewModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={creatingCredit}
-                  className="flex-1 py-2.5 bg-primary text-white rounded-xl font-bold hover:bg-primary/90 disabled:opacity-50"
+                  disabled={creatingKhata}
+                  className="rounded-xl bg-rose-600 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                 >
-                  {creatingCredit ? 'Creating...' : 'Establish Agreement'}
+                  {creatingKhata ? 'Saving...' : 'Create Khata Record'}
                 </button>
               </div>
             </form>
@@ -868,96 +1026,647 @@ export default function CreditPage() {
         </div>
       )}
 
-      {/* Printable Legal Promissory Slip Modal */}
-      {printableSlip && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
-          onClick={() => setPrintableSlip(null)}
-        >
-          <div
-            className="bg-surface border border-border rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 text-xs"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-black text-text">Legal Promissory Note Slip (Rokad Parchi)</h3>
-              <button
-                onClick={() => setPrintableSlip(null)}
-                className="p-1 rounded-lg text-text-muted hover:text-text"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div id="promissory-print-area" className="p-5 bg-surface-2 border border-border rounded-xl space-y-4 font-mono">
-              <div className="text-center pb-2 border-b border-border">
-                <h3 className="text-sm font-black uppercase text-text">Narayan Jewellers</h3>
-                <p className="text-[10px] text-text-muted">Sarafa Bazaar • Customer Promissory Note (Khata Parchi)</p>
-                <div className="text-[10px] text-text-muted mt-1">
-                  Agreement No: <strong>{printableSlip.creditNo}</strong> • Date: {printableSlip.agreementDate}
+      {/* KHATA 360° INTERACTIVE MODAL */}
+      {selectedCredit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-3 backdrop-blur-sm sm:p-5">
+          <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            {/* Modal Header */}
+            <div className="flex flex-col justify-between gap-3 bg-gradient-to-r from-slate-900 via-[#2b102f] to-[#0f3429] px-6 py-4 text-white sm:flex-row sm:items-center">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-amber-300">{selectedCredit.creditNo}</span>
+                  {selectedCredit.saleInvoiceNo && (
+                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">
+                      POS Bill: {selectedCredit.saleInvoiceNo}
+                    </span>
+                  )}
+                  <span className="rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-xs font-semibold text-emerald-200">
+                    {selectedCredit.status}
+                  </span>
                 </div>
-              </div>
-
-              <div className="text-[11px] space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-text-muted">Borrower / Buyer:</span>
-                  <strong className="text-text">{printableSlip.customerName}</strong>
-                </div>
-                {printableSlip.customerPhone && (
-                  <div className="flex justify-between">
-                    <span className="text-text-muted">Mobile Phone:</span>
-                    <span>{printableSlip.customerPhone}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-text-muted">Agreed Due Date:</span>
-                  <strong className="text-primary">{printableSlip.promiseDate}</strong>
-                </div>
-                <div className="flex justify-between text-sm font-black text-text pt-1 border-t border-border">
-                  <span>Balance Due:</span>
-                  <span className="text-primary">₹{printableSlip.outstandingRupees.toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-
-              <div className="p-3 bg-surface border border-border rounded text-[10px] text-text-muted space-y-1 italic">
-                <p>
-                  "I hereby acknowledge receipt of jewelry ornaments and agree to settle the balance of ₹
-                  {printableSlip.outstandingRupees.toLocaleString('en-IN')} on or before {printableSlip.promiseDate}. If
-                  delayed beyond the agreed grace period of {printableSlip.gracePeriodDays} days, I undertake to pay
-                  monthly interest at {printableSlip.ratePerMonthPct}% per month until full clearance."
+                <h2 className="mt-1 text-xl font-bold">{selectedCredit.customerName}</h2>
+                <p className="text-xs text-slate-300">
+                  {selectedCredit.customerPhone || 'No phone recorded'} · Bill Date: {selectedCredit.agreementDate} · Agreed Due: {selectedCredit.promiseDate}
                 </p>
               </div>
 
-              {printableSlip.guarantorName && (
-                <div className="text-[10px] text-text-muted">
-                  Guarantor (Jamandar): <strong>{printableSlip.guarantorName}</strong> (
-                  {printableSlip.guarantorPhone || 'No Phone'})
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-white/10 px-4 py-2 text-right">
+                  <p className="text-[11px] uppercase tracking-wider text-slate-300">Total Due (As of {simAsOfDate})</p>
+                  <p className="text-lg font-bold text-amber-300">{formatINR(totalDueNum)}</p>
                 </div>
-              )}
-
-              <div className="pt-8 flex justify-between text-[10px] text-text-muted">
-                <div className="text-center">
-                  <div className="border-t border-border pt-1 w-28">Customer Signature</div>
-                </div>
-                <div className="text-center">
-                  <div className="border-t border-border pt-1 w-28">Shop Signatory</div>
-                </div>
+                <button
+                  onClick={() => setSelectedCredit(null)}
+                  className="rounded-xl bg-white/10 p-2 text-white hover:bg-white/20"
+                >
+                  <X className="h-5 w-5" />
+                </button>
               </div>
             </div>
 
-            <div className="flex gap-2">
+            {/* Modal Internal Multi-Colour Tabs */}
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50 px-6 py-3">
               <button
-                onClick={() => setPrintableSlip(null)}
-                className="flex-1 py-2.5 bg-surface-2 border border-border rounded-xl font-bold text-text hover:bg-border"
+                onClick={() => setModalTab('CALCULATOR')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  modalTab === 'CALCULATOR'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                }`}
               >
-                Close
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                1. Terms & Interest Simulator
               </button>
               <button
-                onClick={() => window.print()}
-                className="flex-1 py-2.5 bg-primary text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-primary/90"
+                onClick={() => setModalTab('PAYMENT')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  modalTab === 'PAYMENT'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                }`}
               >
-                <Printer className="w-4 h-4" />
-                Print Legal Slip
+                <IndianRupee className="h-3.5 w-3.5" />
+                2. Receive Payment & Agreed Settlement
               </button>
+              <button
+                onClick={() => setModalTab('BREAKDOWN')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  modalTab === 'BREAKDOWN'
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                3. Calculation Breakdown ({statementData?.statement.periodBreakdown.length || 0} rows)
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-6">
+              {/* Live Summary Strip */}
+              <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[11px] font-semibold text-slate-500">Original Principal</p>
+                  <p className="text-base font-bold text-slate-900">
+                    {paiseToINR(statementData?.statement.principalPaise)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                  <p className="text-[11px] font-semibold text-emerald-700">Remaining Principal</p>
+                  <p className="text-base font-bold text-emerald-950">{formatINR(remPrinNum)}</p>
+                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-[11px] font-semibold text-amber-700">
+                    Suggested Interest ({statementData?.statement.interestAccrualDays || 0}d)
+                  </p>
+                  <p className="text-base font-bold text-amber-950">{formatINR(suggestedIntNum)}</p>
+                </div>
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
+                  <p className="text-[11px] font-semibold text-rose-700">Suggested Total Payable</p>
+                  <p className="text-base font-bold text-rose-950">{formatINR(totalDueNum)}</p>
+                </div>
+              </div>
+
+              {modalTab === 'CALCULATOR' && (
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  {/* Left: Saved Terms Editor */}
+                  <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-indigo-950">Saved Khata Terms (Editable Anytime)</h3>
+                        <p className="text-xs text-indigo-700">Updates the permanent terms on this credit bill.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditInterestOn(!editInterestOn)}
+                        className={`rounded-full px-3.5 py-1 text-xs font-bold transition ${
+                          editInterestOn ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {editInterestOn ? 'Interest ON' : 'Interest OFF'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Rate (% / month)</label>
+                        <input
+                          type="number"
+                          step="0.05"
+                          value={editRatePct}
+                          onChange={(e) => setEditRatePct(e.target.value)}
+                          className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Agreed Due Date</label>
+                        <input
+                          type="date"
+                          value={editPromiseDate}
+                          onChange={(e) => setEditPromiseDate(e.target.value)}
+                          className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Calculate Interest From</label>
+                        <select
+                          value={editTrigger}
+                          onChange={(e) => setEditTrigger(e.target.value)}
+                          className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm"
+                        >
+                          {Object.entries(TRIGGER_LABELS).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Compounding</label>
+                        <select
+                          value={editCompounding}
+                          onChange={(e) => setEditCompounding(e.target.value)}
+                          className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm"
+                        >
+                          {Object.entries(COMPOUNDING_LABELS).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Grace Days</label>
+                        <input
+                          type="number"
+                          value={editGraceDays}
+                          onChange={(e) => setEditGraceDays(e.target.value)}
+                          className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      {editTrigger === 'CUSTOM_START_DATE' && (
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">Custom Start Date</label>
+                          <input
+                            type="date"
+                            value={editCustomStart}
+                            onChange={(e) => setEditCustomStart(e.target.value)}
+                            className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {termsBanner && (
+                      <p className="rounded-xl bg-white px-3 py-2 text-xs font-semibold text-emerald-700 shadow-sm">
+                        {termsBanner}
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleSaveTerms}
+                      disabled={savingTerms}
+                      className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      {savingTerms ? 'Saving Terms...' : 'Save Khata Terms'}
+                    </button>
+                  </div>
+
+                  {/* Right: What-If Interest Simulator */}
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-amber-950">What-If Khata Interest Calculator</h3>
+                        <p className="text-xs text-amber-800">
+                          Test future dates or negotiated rates without changing saved terms.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const todayStr = new Date().toISOString().slice(0, 10);
+                          setSimAsOfDate(todayStr);
+                          setSimMode('SAVED');
+                          setSimRate('');
+                          setSimTrigger('');
+                          setSimCompounding('');
+                          loadStatement(selectedCredit.id, {
+                            asOfDate: todayStr,
+                            simMode: 'SAVED',
+                            simRate: '',
+                            simTrigger: '',
+                            simCompounding: '',
+                          });
+                        }}
+                        className="text-xs font-semibold text-amber-800 underline"
+                      >
+                        Reset
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Calculate As-Of Date</label>
+                        <input
+                          type="date"
+                          value={simAsOfDate}
+                          onChange={(e) => setSimAsOfDate(e.target.value)}
+                          className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Simulate Interest</label>
+                        <select
+                          value={simMode}
+                          onChange={(e) => setSimMode(e.target.value as any)}
+                          className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="SAVED">Use Saved Setting</option>
+                          <option value="ON">Force Interest ON</option>
+                          <option value="OFF">Force Interest OFF (0%)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Override Rate %/mo</label>
+                        <input
+                          type="number"
+                          step="0.05"
+                          placeholder={String(selectedCredit.ratePerMonthPct)}
+                          value={simRate}
+                          onChange={(e) => setSimRate(e.target.value)}
+                          className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Override Compounding</label>
+                        <select
+                          value={simCompounding}
+                          onChange={(e) => setSimCompounding(e.target.value)}
+                          className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="">Use Saved</option>
+                          {Object.entries(COMPOUNDING_LABELS).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => loadStatement(selectedCredit.id)}
+                      disabled={statementLoading}
+                      className="w-full rounded-xl bg-amber-600 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-700"
+                    >
+                      {statementLoading ? 'Calculating...' : 'Run Calculation & View Breakdown'}
+                    </button>
+
+                    {statementData && (
+                      <div className="rounded-xl border border-amber-200 bg-white p-3 text-xs space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Effective Interest Start Date:</span>
+                          <span className="font-bold text-slate-900">
+                            {statementData.statement.effectiveStartDate?.slice(0, 10) || 'Interest OFF'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Total Interest Waived Earlier:</span>
+                          <span className="font-bold text-emerald-700">
+                            {paiseToINR(statementData.statement.totalWaivedInterestPaise)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600">Already Collected (Prin + Int):</span>
+                          <span className="font-bold text-slate-900">
+                            {paiseToINR(statementData.statement.totalPaidPrincipalPaise)} +{' '}
+                            {paiseToINR(statementData.statement.totalPaidInterestPaise)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {modalTab === 'PAYMENT' && (
+                <div className="space-y-5">
+                  <form onSubmit={handleRecordPayment} className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-4">
+                    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                      <div>
+                        <h3 className="text-sm font-bold text-emerald-950">
+                          Record Payment — System Suggested vs Agreed Amount
+                        </h3>
+                        <p className="text-xs text-emerald-800">
+                          Remaining Principal decreases immediately after every partial principal payment; future interest runs only on the reduced balance.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAllocMode('CUSTOM_SPLIT');
+                          setAgreedInterestRupees(String(Math.round(suggestedIntNum)));
+                          setAgreedPrincipalRupees(String(Math.round(remPrinNum)));
+                          setWaivedInterestRupees('0');
+                        }}
+                        className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      >
+                        Fill Suggested Full Settlement
+                      </button>
+                    </div>
+
+                    {/* Allocation Mode Selector */}
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {[
+                        { id: 'CUSTOM_SPLIT', label: 'Agreed Override Split' },
+                        { id: 'INTEREST_FIRST', label: 'Suggested Auto-Split' },
+                        { id: 'INTEREST_ONLY', label: 'Interest Only' },
+                        { id: 'PRINCIPAL_ONLY', label: 'Principal Only' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAllocMode(opt.id as any)}
+                          className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
+                            allocMode === opt.id
+                              ? 'bg-emerald-700 text-white shadow-sm'
+                              : 'border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Payment Date</label>
+                        <input
+                          type="date"
+                          value={payDate}
+                          onChange={(e) => {
+                            setPayDate(e.target.value);
+                            if (selectedCredit) loadStatement(selectedCredit.id, { asOfDate: e.target.value });
+                          }}
+                          className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          Tender Mode (No Cap)
+                        </label>
+                        <select
+                          value={payMode}
+                          onChange={(e) => setPayMode(e.target.value as any)}
+                          className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="CASH">Cash (₹)</option>
+                          <option value="UPI">UPI</option>
+                          <option value="BANK">Bank / NEFT / RTGS</option>
+                          <option value="CARD">Card</option>
+                          <option value="CHEQUE">Cheque</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Settlement Note</label>
+                        <input
+                          type="text"
+                          value={settlementNote}
+                          onChange={(e) => setSettlementNote(e.target.value)}
+                          placeholder="e.g. Agreed flat ₹500 interest"
+                          className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    {allocMode === 'CUSTOM_SPLIT' ? (
+                      <div className="grid grid-cols-1 gap-3 rounded-xl border border-emerald-300 bg-white p-4 sm:grid-cols-4">
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-amber-800">
+                            Agreed Interest Paid (₹)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={agreedInterestRupees}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAgreedInterestRupees(val);
+                              const num = parseFloat(val) || 0;
+                              setWaivedInterestRupees(
+                                String(Math.max(0, Math.round((suggestedIntNum - num) * 100) / 100))
+                              );
+                            }}
+                            className="w-full rounded-lg border border-amber-300 px-3 py-2 text-sm font-bold text-amber-900"
+                          />
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            Suggested: {formatINR(suggestedIntNum)}
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-emerald-800">
+                            Agreed Principal Paid (₹)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={agreedPrincipalRupees}
+                            onChange={(e) => setAgreedPrincipalRupees(e.target.value)}
+                            className="w-full rounded-lg border border-emerald-300 px-3 py-2 text-sm font-bold text-emerald-900"
+                          />
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            Rem Bal: {formatINR(remPrinNum)}
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-rose-700">
+                            Interest Waived / Discount (₹)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={waivedInterestRupees}
+                            onChange={(e) => setWaivedInterestRupees(e.target.value)}
+                            className="w-full rounded-lg border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-800"
+                          />
+                        </div>
+
+                        <div className="flex flex-col justify-center rounded-xl bg-slate-900 px-3 py-2 text-white">
+                          <span className="text-[11px] text-slate-300">Total Collected</span>
+                          <span className="text-lg font-bold text-emerald-300">
+                            {formatINR(
+                              (parseFloat(agreedInterestRupees) || 0) +
+                                (parseFloat(agreedPrincipalRupees) || 0)
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Amount Received (₹) *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          required
+                          value={quickPayAmount}
+                          onChange={(e) => setQuickPayAmount(e.target.value)}
+                          placeholder="Enter total received in ₹"
+                          className="w-full rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-base font-bold"
+                        />
+                      </div>
+                    )}
+
+                    {payFeedback && (
+                      <p
+                        className={`rounded-xl px-3 py-2 text-xs font-semibold ${
+                          payFeedback.startsWith('Error')
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-white text-emerald-800 shadow-sm'
+                        }`}
+                      >
+                        {payFeedback}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={handleConfirmBalance}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          <FileCheck2 className="h-3.5 w-3.5" />
+                          Log Signed Balance Confirm (3-Yr Clock)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setWriteOffOpen(!writeOffOpen)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          Bad Debt Write-Off
+                        </button>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={submittingPay || selectedCredit.status === 'CLOSED'}
+                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {submittingPay ? 'Posting Receipt...' : 'Post Khata Receipt'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {writeOffOpen && (
+                    <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 space-y-3">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-rose-900">
+                        Owner-Authorized Bad Debt Write-Off
+                      </h4>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <input
+                          type="text"
+                          placeholder="Reason for write-off..."
+                          value={writeOffReason}
+                          onChange={(e) => setWriteOffReason(e.target.value)}
+                          className="sm:col-span-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="password"
+                          placeholder="Owner PIN"
+                          value={writeOffPin}
+                          onChange={(e) => setWriteOffPin(e.target.value)}
+                          className="rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleWriteOff}
+                        className="rounded-xl bg-rose-700 px-4 py-2 text-xs font-bold text-white hover:bg-rose-800"
+                      >
+                        Confirm Write-Off
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {modalTab === 'BREAKDOWN' && (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-900">
+                    <strong>How it works:</strong> Each segment calculates interest only on the exact{' '}
+                    <strong>Opening Principal</strong> active during that date range. When Principal is partially paid,
+                    subsequent segments automatically recalculate on the smaller remaining Principal.
+                  </div>
+
+                  <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                    <table className="min-w-full divide-y divide-slate-200 text-xs">
+                      <thead className="bg-slate-900 text-left font-semibold uppercase tracking-wider text-white">
+                        <tr>
+                          <th className="px-3 py-2.5">Date / Span</th>
+                          <th className="px-3 py-2.5">Event & Formula Breakdown</th>
+                          <th className="px-3 py-2.5 text-right">Opening Prin</th>
+                          <th className="px-3 py-2.5 text-right">+ Interest</th>
+                          <th className="px-3 py-2.5 text-right">Paid (Prin / Int / Waived)</th>
+                          <th className="px-3 py-2.5 text-right">Closing Prin</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {(statementData?.statement.periodBreakdown || []).map((row, idx) => (
+                          <tr
+                            key={idx}
+                            className={
+                              row.rowType === 'PAYMENT'
+                                ? 'bg-emerald-50/50'
+                                : row.rowType === 'INTEREST_ACCRUAL'
+                                ? 'bg-amber-50/30'
+                                : ''
+                            }
+                          >
+                            <td className="whitespace-nowrap px-3 py-2.5 font-mono text-slate-700">
+                              {row.fromDate === row.date
+                                ? row.date.slice(0, 10)
+                                : `${row.fromDate.slice(0, 10)} → ${row.date.slice(0, 10)} (${row.daysCharged}d)`}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <p className="font-semibold text-slate-900">{row.eventDescription}</p>
+                              {row.formulaText && (
+                                <p className="mt-0.5 font-mono text-[11px] text-amber-800">{row.formulaText}</p>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-medium text-slate-700">
+                              {paiseToINR(row.openingPrincipalPaise)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-bold text-amber-800">
+                              {Number(row.interestAccruedPaise) > 0 ? `+${paiseToINR(row.interestAccruedPaise)}` : '—'}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-semibold text-emerald-700">
+                              {row.rowType === 'PAYMENT' ? (
+                                <span>
+                                  P: {paiseToINR(row.principalPaidPaise)} · I: {paiseToINR(row.interestPaidPaise)}
+                                  {Number(row.waivedInterestPaise) > 0
+                                    ? ` · W: ${paiseToINR(row.waivedInterestPaise)}`
+                                    : ''}
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-bold text-slate-900">
+                              {paiseToINR(row.closingPrincipalPaise)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

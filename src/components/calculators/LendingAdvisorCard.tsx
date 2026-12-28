@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   calculateGirviLoanValuation,
+  computeGirviDualLtvMeters,
   GirviMetal,
 } from '@/domain/girvi/girviValuation';
 
@@ -23,6 +24,7 @@ export interface LendingAdvisorOrnamentInput {
   stoneDeductionGrams?: number;
   purityPct: number;
   fineRateRupeesPerGram: number;
+  benchmarkRateRupeesPerGram?: number;
 }
 
 interface LendingAdvisorCardProps {
@@ -32,6 +34,8 @@ interface LendingAdvisorCardProps {
   fineRateRupeesPerGram?: number;
   goldRatePerGram?: number;
   silverRatePerGram?: number;
+  girviBenchmarkGoldPerGram?: number;
+  girviBenchmarkSilverPerGram?: number;
   isTodayRates?: boolean;
   monthlyInterestPct?: number;
   currentPrincipalRupees?: number;
@@ -45,13 +49,15 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
   fineRateRupeesPerGram = 7500,
   goldRatePerGram,
   silverRatePerGram,
+  girviBenchmarkGoldPerGram,
+  girviBenchmarkSilverPerGram,
   isTodayRates,
   monthlyInterestPct = 1.5,
   currentPrincipalRupees = 0,
   onApplySuggested,
 }) => {
-  const [selectedSecurityPct, setSelectedSecurityPct] = useState<25 | 50 | 'CUSTOM'>(25);
-  const [customSecurityPct, setCustomSecurityPct] = useState<string>('30');
+  const [selectedSecurityPct, setSelectedSecurityPct] = useState<35 | 50 | 'CUSTOM'>(35);
+  const [customSecurityPct, setCustomSecurityPct] = useState<string>('25');
   const [cushionMonths, setCushionMonths] = useState<0 | 12 | 18 | 24>(0);
   const [expanded, setExpanded] = useState(true);
 
@@ -67,6 +73,8 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
             stoneDeductionGrams: 0,
             purityPct: testedPurityPpt > 100 ? testedPurityPpt / 10 : testedPurityPpt,
             fineRateRupeesPerGram: goldRatePerGram || fineRateRupeesPerGram,
+            benchmarkRateRupeesPerGram:
+              girviBenchmarkGoldPerGram || goldRatePerGram || fineRateRupeesPerGram,
           },
         ]
       : [];
@@ -77,6 +85,17 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
       : selectedSecurityPct;
 
   const valuation = calculateGirviLoanValuation(effectiveItems, activeSecurityPct);
+  const benchmarkValuation = calculateGirviLoanValuation(
+    effectiveItems.map((it) => ({
+      ...it,
+      fineRateRupeesPerGram:
+        it.benchmarkRateRupeesPerGram ||
+        (it.metal === 'SILVER'
+          ? girviBenchmarkSilverPerGram || it.fineRateRupeesPerGram
+          : girviBenchmarkGoldPerGram || it.fineRateRupeesPerGram),
+    })),
+    activeSecurityPct
+  );
 
   if (valuation.totalNetGrams <= 0 || valuation.totalMetalValueRupees <= 0) {
     return null;
@@ -89,22 +108,24 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
     return Math.max(0, Math.floor((baseLoan - cut) / 100) * 100);
   };
 
-  const loan25Final = applyCushion(valuation.loanAt25SecurityRupees);
-  const loan50Final = applyCushion(valuation.loanAt50SecurityRupees);
-  const customFinal = applyCushion(valuation.safeLoanValueRupees);
+  const loan35Final = applyCushion(benchmarkValuation.loanAt35SecurityRupees);
+  const loan50Final = applyCushion(benchmarkValuation.loanAt50SecurityRupees);
+  const customFinal = applyCushion(benchmarkValuation.safeLoanValueRupees);
 
-  const currentLtvPct =
-    currentPrincipalRupees > 0 && valuation.totalMetalValueRupees > 0
-      ? Math.round((currentPrincipalRupees / valuation.totalMetalValueRupees) * 1000) / 10
-      : 0;
+  const dualMeters = computeGirviDualLtvMeters({
+    principalRupees: currentPrincipalRupees,
+    actualMetalValueRupees: valuation.totalMetalValueRupees,
+    benchmarkMetalValueRupees: benchmarkValuation.totalMetalValueRupees,
+    securityDeductionPct: 35,
+  });
 
   return (
-    <div className="p-4 bg-gradient-to-br from-primary/5 via-surface to-amber-500/5 border border-primary/25 rounded-2xl space-y-3 shadow-2xs">
+    <div className="p-4 bg-gradient-to-br from-[#0a2e0e]/5 via-[#f5e9d4]/45 to-white border-2 border-[#0a2e0e]/25 rounded-2xl space-y-3 shadow-2xs">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-primary font-extrabold text-xs uppercase tracking-wider">
-          <Sparkles className="w-4 h-4 text-primary shrink-0" />
-          <span>Girvi Valuation & Security Calculator</span>
+        <div className="flex items-center gap-2 text-[#0a2e0e] font-bold text-xs uppercase tracking-wider">
+          <Sparkles className="w-4 h-4 text-[#d9a441] shrink-0" />
+          <span>Girvi Valuation &amp; 35% Security Advisor</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -165,29 +186,31 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
         </div>
       </div>
 
-      {/* 25% vs 50% Security Value Comparison Cards */}
+      {/* 35% (Default) vs 50% Security Value Comparison Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {/* 25% Security Value (-25%) */}
+        {/* 35% Security Value (-35%, Default) */}
         <div
-          onClick={() => setSelectedSecurityPct(25)}
+          onClick={() => setSelectedSecurityPct(35)}
           className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2 ${
-            selectedSecurityPct === 25
-              ? 'bg-primary/10 border-primary shadow-xs'
-              : 'bg-surface border-border hover:border-primary/40'
+            selectedSecurityPct === 35
+              ? 'bg-[#0a2e0e] text-white border-[#0a2e0e] shadow-xs'
+              : 'bg-white border-border hover:border-[#0a2e0e]/40'
           }`}
         >
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-extrabold text-primary uppercase">25% Security (−25%)</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary/15 text-primary font-bold">
-                75% LTV
+              <span className={`text-[11px] font-bold uppercase ${selectedSecurityPct === 35 ? 'text-[#f4d35e]' : 'text-[#0a2e0e]'}`}>
+                35% Default (−35%)
+              </span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold ${selectedSecurityPct === 35 ? 'bg-white/15 text-[#a8d8c4]' : 'bg-[#a8d8c4]/40 text-[#0a2e0e]'}`}>
+                65% LTV
               </span>
             </div>
-            <div className="text-lg font-black text-text font-mono">
-              ₹{loan25Final.toLocaleString('en-IN')}
+            <div className="text-lg font-bold tabular-nums">
+              ₹{loan35Final.toLocaleString('en-IN')}
             </div>
-            <div className="text-[10px] text-text-muted">
-              Safety Margin: −₹{(valuation.totalMetalValueRupees - loan25Final).toLocaleString('en-IN')}
+            <div className={`text-[11px] ${selectedSecurityPct === 35 ? 'text-[#a8d8c4]' : 'text-text-muted'}`}>
+              Margin: −₹{(benchmarkValuation.totalMetalValueRupees - loan35Final).toLocaleString('en-IN')}
             </div>
           </div>
 
@@ -195,10 +218,10 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setSelectedSecurityPct(25);
-              onApplySuggested(loan25Final);
+              setSelectedSecurityPct(35);
+              onApplySuggested(loan35Final);
             }}
-            className="flex items-center gap-1 px-3 py-2 bg-primary text-white text-xs font-bold rounded-xl hover:bg-primary/90 transition-colors shadow-2xs active:scale-95 shrink-0"
+            className="flex items-center gap-1 px-3 py-2 bg-[#d9a441] text-[#0a2e0e] text-xs font-bold rounded-xl hover:opacity-90 transition-colors shadow-2xs active:scale-95 shrink-0"
           >
             <Check className="w-3.5 h-3.5" />
             <span>Use</span>
@@ -210,22 +233,24 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
           onClick={() => setSelectedSecurityPct(50)}
           className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2 ${
             selectedSecurityPct === 50
-              ? 'bg-emerald-500/10 border-emerald-500 shadow-xs'
-              : 'bg-surface border-border hover:border-emerald-400/60'
+              ? 'bg-[#0f766e] text-white border-[#0f766e] shadow-xs'
+              : 'bg-white border-border hover:border-[#0f766e]/60'
           }`}
         >
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-extrabold text-emerald-700 uppercase">50% Security (−50%)</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-700 font-bold">
+              <span className={`text-[11px] font-bold uppercase ${selectedSecurityPct === 50 ? 'text-[#a8d8c4]' : 'text-[#0f766e]'}`}>
+                50% Security (−50%)
+              </span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold ${selectedSecurityPct === 50 ? 'bg-white/15 text-white' : 'bg-teal-50 text-[#0f766e]'}`}>
                 50% LTV
               </span>
             </div>
-            <div className="text-lg font-black text-text font-mono">
+            <div className="text-lg font-bold tabular-nums">
               ₹{loan50Final.toLocaleString('en-IN')}
             </div>
-            <div className="text-[10px] text-text-muted">
-              Safety Margin: −₹{(valuation.totalMetalValueRupees - loan50Final).toLocaleString('en-IN')}
+            <div className={`text-[11px] ${selectedSecurityPct === 50 ? 'text-teal-100' : 'text-text-muted'}`}>
+              Margin: −₹{(benchmarkValuation.totalMetalValueRupees - loan50Final).toLocaleString('en-IN')}
             </div>
           </div>
 
@@ -236,7 +261,7 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
               setSelectedSecurityPct(50);
               onApplySuggested(loan50Final);
             }}
-            className="flex items-center gap-1 px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition-colors shadow-2xs active:scale-95 shrink-0"
+            className="flex items-center gap-1 px-3 py-2 bg-[#0f766e] text-white border border-white/25 text-xs font-bold rounded-xl hover:opacity-90 transition-colors shadow-2xs active:scale-95 shrink-0"
           >
             <Check className="w-3.5 h-3.5" />
             <span>Use</span>
@@ -249,11 +274,11 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setSelectedSecurityPct(selectedSecurityPct === 'CUSTOM' ? 25 : 'CUSTOM')}
+            onClick={() => setSelectedSecurityPct(selectedSecurityPct === 'CUSTOM' ? 35 : 'CUSTOM')}
             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors flex items-center gap-1 ${
               selectedSecurityPct === 'CUSTOM'
-                ? 'bg-amber-500 text-white border-amber-500'
-                : 'bg-surface text-text-muted border-border hover:text-text'
+                ? 'bg-[#aa2d00] text-white border-[#aa2d00]'
+                : 'bg-white text-text-muted border-border hover:text-text'
             }`}
           >
             <Percent className="w-3 h-3" />
@@ -301,46 +326,62 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
         </div>
       </div>
 
-      {/* Live Principal LTV Health Meter */}
+      {/* Dual Principal LTV Health Meters */}
       {currentPrincipalRupees > 0 && (
-        <div className="p-2.5 rounded-xl bg-surface border border-border space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-text-muted flex items-center gap-1">
-              {currentLtvPct > 75 ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
-              ) : (
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              )}
-              Entered Loan LTV Check
-            </span>
-            <span
-              className={`font-black ${
-                currentLtvPct <= 50
-                  ? 'text-emerald-700'
-                  : currentLtvPct <= 75
-                  ? 'text-amber-700'
-                  : 'text-rose-600'
-              }`}
-            >
-              {currentLtvPct}% of Metal Value ·{' '}
-              {currentLtvPct <= 50
-                ? 'Ultra-Safe (≤50%)'
-                : currentLtvPct <= 75
-                ? 'Within 25% Security Cap'
-                : 'Above 25% Security Cap!'}
-            </span>
+        <div className="p-3 rounded-xl bg-white border border-border space-y-2.5">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-text flex items-center gap-1">
+                {dualMeters.isDangerActual ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-[#c13515]" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#006400]" />
+                )}
+                Actual Metal LTV (₹{valuation.totalMetalValueRupees.toLocaleString('en-IN')})
+              </span>
+              <span
+                className={`font-bold tabular-nums ${
+                  dualMeters.actualLtvPct <= 65
+                    ? 'text-[#006400]'
+                    : dualMeters.actualLtvPct < 100
+                    ? 'text-[#b26a00]'
+                    : 'text-[#c13515]'
+                }`}
+              >
+                {dualMeters.actualLtvPct}% · {dualMeters.actualSecurityMarginPct}% Margin
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-[#f7f7f7] rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  dualMeters.actualLtvPct <= 65
+                    ? 'bg-[#006400]'
+                    : dualMeters.actualLtvPct < 100
+                    ? 'bg-[#d9a441]'
+                    : 'bg-[#c13515]'
+                }`}
+                style={{ width: `${Math.min(100, dualMeters.actualLtvPct)}%` }}
+              />
+            </div>
           </div>
-          <div className="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
-            <div
-              className={`h-full transition-all duration-300 ${
-                currentLtvPct <= 50
-                  ? 'bg-emerald-500'
-                  : currentLtvPct <= 75
-                  ? 'bg-amber-500'
-                  : 'bg-rose-500'
-              }`}
-              style={{ width: `${Math.min(100, currentLtvPct)}%` }}
-            />
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-[#0f766e]">
+                Girvi Benchmark LTV (Max Lend @35%: ₹{dualMeters.maxLendableAtDefaultRupees.toLocaleString('en-IN')})
+              </span>
+              <span className="font-bold text-[#0f766e] tabular-nums">
+                {dualMeters.benchmarkLtvPct}% Value · {dualMeters.lendableUsedPct}% Cap Used
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-teal-50 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  dualMeters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#ff385c]'
+                }`}
+                style={{ width: `${Math.min(100, dualMeters.lendableUsedPct)}%` }}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -349,7 +390,7 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
       {expanded && (
         <div className="p-3 bg-surface rounded-xl border border-border text-xs space-y-2">
           <div className="text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-1">
-            <Scale className="w-3 h-3" /> Itemized Pure Metal & Security Formula
+            <Scale className="w-3 h-3" /> Itemized Pure Metal &amp; Security Formula
           </div>
           <div className="space-y-1.5 divide-y divide-border/60">
             {valuation.items.map((item, idx) => {
@@ -359,18 +400,18 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
                   <div className="text-text-muted">
                     <span className="font-bold text-text">{label}</span>
                     {' · '}
-                    <span className="font-mono">{item.netWeightGrams.toFixed(3)}g</span>
+                    <span className="tabular-nums">{item.netWeightGrams.toFixed(3)} g</span>
                     {' × '}
                     <span className="font-bold text-amber-700">{item.purityPct}%</span>
                     <span className="text-[10px]"> (−{item.impurityDeductionPct}%)</span>
                     {' = '}
-                    <span className="font-black text-text font-mono">
-                      {item.actualPureMetalGrams.toFixed(3)}g {item.metal === 'SILVER' ? 'Ag' : 'Au'}
+                    <span className="font-bold text-text tabular-nums">
+                      {item.actualPureMetalGrams.toFixed(3)} g {item.metal === 'SILVER' ? 'Ag' : 'Au'}
                     </span>
                     {' × ₹'}
                     {item.fineRateRupeesPerGram.toLocaleString('en-IN')}/g
                   </div>
-                  <div className="font-black text-text font-mono">
+                  <div className="font-bold text-text tabular-nums">
                     ₹{item.fullMetalValueRupees.toLocaleString('en-IN')}
                   </div>
                 </div>
@@ -379,11 +420,11 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
           </div>
           <div className="pt-2 border-t border-border flex flex-wrap justify-between items-center text-[11px] font-bold">
             <span className="text-text-muted">
-              Selected ({100 - activeSecurityPct}% of ₹{valuation.totalMetalValueRupees.toLocaleString('en-IN')}
+              Selected ({100 - activeSecurityPct}% of Girvi Value ₹{benchmarkValuation.totalMetalValueRupees.toLocaleString('en-IN')}
               {cushionMonths > 0 ? ` minus ${cushionMonths}m interest` : ''}):
             </span>
-            <span className="text-primary font-black font-mono">
-              ₹{(selectedSecurityPct === 25 ? loan25Final : selectedSecurityPct === 50 ? loan50Final : customFinal).toLocaleString('en-IN')}
+            <span className="text-[#0a2e0e] font-bold tabular-nums">
+              ₹{(selectedSecurityPct === 35 ? loan35Final : selectedSecurityPct === 50 ? loan50Final : customFinal).toLocaleString('en-IN')}
             </span>
           </div>
         </div>

@@ -60,7 +60,7 @@ export interface CreateSnapshotInput {
 export async function getRateStamp(
   effectiveAt: Date,
   options: { tx?: Prisma.TransactionClient; shopId?: string; allowMissing?: boolean } = {}
-): Promise<{ id: string; rateFlags: string | null }> {
+): Promise<{ id: string | null; rateFlags: string | null }> {
   const client = options.tx ?? db;
   const shopId = options.shopId ?? 'main';
 
@@ -77,7 +77,12 @@ export async function getRateStamp(
     if (options.allowMissing) {
       // D12-RTS-04: non-money entries use the latest version flagged CARRIED_FORWARD
       const latest = rows[0] ?? null;
-      if (!latest) throw new Error('RATE_MISSING: No rate snapshots exist for this shop');
+      if (!latest) {
+        return {
+          id: null,
+          rateFlags: RateFlag.CARRIED_FORWARD,
+        };
+      }
       return {
         id: latest.id,
         rateFlags: addRateFlag(latest.rateFlags, RateFlag.CARRIED_FORWARD),

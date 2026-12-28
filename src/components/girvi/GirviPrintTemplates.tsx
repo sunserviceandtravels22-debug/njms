@@ -3,11 +3,22 @@
 import React, { useState } from 'react';
 import { Printer, Share2, X, CopyCheck } from 'lucide-react';
 
-export type GirviPrintDocType = 'PLEDGE_TICKET' | 'INTEREST_RECEIPT' | 'RELEASE_RECEIPT';
+export type GirviPrintDocType =
+  | 'PLEDGE_TICKET'
+  | 'TOPUP_RECEIPT'
+  | 'INTEREST_RECEIPT'
+  | 'RELEASE_RECEIPT';
 
 interface GirviPrintModalProps {
   loan: any;
   docType: GirviPrintDocType;
+  topupInfo?: {
+    previousPrincipalRupees: number;
+    topupRupees: number;
+    newPrincipalRupees: number;
+    ratePerMonthPct: number;
+    date: string;
+  } | null;
   onClose: () => void;
   onPrinted?: () => void;
 }
@@ -15,6 +26,7 @@ interface GirviPrintModalProps {
 export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
   loan,
   docType,
+  topupInfo,
   onClose,
   onPrinted,
 }) => {
@@ -68,6 +80,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
 
   const titleMap: Record<GirviPrintDocType, { en: string; hi: string }> = {
     PLEDGE_TICKET: { en: 'Girvi Pledge Ticket', hi: 'गिरवी पर्चा (दो प्रति)' },
+    TOPUP_RECEIPT: { en: 'Girvi Additional Top-Up Receipt', hi: 'अतिरिक्त कर्ज (टॉप-अप) रसीद' },
     INTEREST_RECEIPT: { en: 'Interest / Payment Receipt', hi: 'ब्याज एवं मूलधन रसीद' },
     RELEASE_RECEIPT: { en: 'Girvi Release (Waapsi) Receipt', hi: 'गिरवी छुड़ाई (वापसी) रसीद' },
   };
@@ -165,18 +178,50 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
                   <div className="text-[11px] text-slate-600">
                     {loan.customer?.relationName ? `${loan.customer.relationType}: ${loan.customer.relationName}` : ''}
                   </div>
-                  <div className="text-[11px] text-slate-600">Mob: {loan.customer?.phone}</div>
+                  <div className="text-[11px] text-slate-600">
+                    {loan.customer?.phone ? `Mob: ${loan.customer.phone}` : 'Mob: Not provided'}
+                    {loan.customer?.identityDocNumber ? ` · ID: ${loan.customer.identityDocNumber}` : ''}
+                  </div>
                   {loan.customer?.address && (
                     <div className="text-[10px] text-slate-500">{loan.customer.address}</div>
                   )}
                 </div>
                 <div className="text-right space-y-0.5">
                   <div>दिनांक / Pledge Date: <strong>{loan.date}</strong></div>
-                  <div>नियत तिथि / Due Date: <strong>{loan.dueDate || '12 Months'}</strong></div>
-                  <div>मूलधन / Principal: <strong>₹{Number(loan.principalRupees || 0).toLocaleString('en-IN')}</strong></div>
-                  <div>ब्याज दर / Rate: <strong>{loan.interestRatePerMonthPct}% / माह ({loan.interestMode || 'SIMPLE'})</strong></div>
+                  <div>नियत तिथि / Due Date: <strong>{loan.dueDate || '24 Months'}</strong></div>
+                  <div>कुल मूलधन / Total Principal: <strong>₹{Number(loan.principalRupees || 0).toLocaleString('en-IN')}</strong></div>
+                  <div>ब्याज दर / Rate: <strong>{loan.interestRatePerMonthPct}% / माह ({loan.interestMode || 'COMPOUND_YEARLY'})</strong></div>
                 </div>
               </div>
+
+              {docType === 'TOPUP_RECEIPT' && topupInfo && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-300 grid grid-cols-3 gap-2 text-[11px]">
+                  <div>
+                    <span className="text-slate-600 block">पिछला मूलधन / Prev Principal</span>
+                    <strong>₹{topupInfo.previousPrincipalRupees.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div>
+                    <span className="text-emerald-800 block">नया टॉप-अप / Top-Up Given</span>
+                    <strong className="text-emerald-900">+₹{topupInfo.topupRupees.toLocaleString('en-IN')} @ {topupInfo.ratePerMonthPct}%/mo</strong>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-slate-700 block">कुल नया मूलधन / New Total</span>
+                    <strong className="text-sm">₹{topupInfo.newPrincipalRupees.toLocaleString('en-IN')}</strong>
+                  </div>
+                </div>
+              )}
+
+              {Array.isArray(loan.trancheInterestBreakdown) && loan.trancheInterestBreakdown.length > 0 && (
+                <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200 text-[10px] space-y-1">
+                  <div className="font-bold text-amber-900">किस्तवार मूलधन एवं ब्याज / Tranche Breakdown:</div>
+                  {loan.trancheInterestBreakdown.map((t: any) => (
+                    <div key={t.id} className="flex justify-between">
+                      <span>#{t.seqNo} {t.kind} ({t.startDate} @ {t.ratePerMonthPct}%/mo)</span>
+                      <span className="font-bold">₹{t.principalRupees.toLocaleString('en-IN')} + Int ₹{t.suggestedInterestRupees.toLocaleString('en-IN')}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <table className="w-full border-collapse text-[11px]">
                 <thead>

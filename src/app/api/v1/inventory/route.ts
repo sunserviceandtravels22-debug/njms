@@ -54,9 +54,13 @@ export async function GET(req: NextRequest) {
       metal: item.metal,
       purityPpt: item.purityPpt,
       category: item.category,
+      quantity: item.quantity,
+      avgPieceWeightGrams:
+        item.quantity > 0 ? Math.round((mgToGrams(item.netWeightMg) / item.quantity) * 1000) / 1000 : 0,
       grossWeightGrams: mgToGrams(item.grossWeightMg), // Displayed in Grams (g)
       stoneWeightGrams: mgToGrams(item.stoneWeightMg),
       netWeightGrams: mgToGrams(item.netWeightMg),
+      wholesaleTouchPpt: item.wholesaleTouchPpt || null,
       makingType: item.makingType,
       makingValueRupees: paiseToRupees(item.makingValuePaise), // Displayed in Rupees (₹)
       huid: item.huid || null,
@@ -71,9 +75,51 @@ export async function GET(req: NextRequest) {
       createdAt: item.createdAt.toISOString(),
     }));
 
+    // Build real-time Category-based Pieces + Weight Rollup (e.g. Jhumka: 8 pcs · 80.000 g)
+    const inStockAll = await db.inventoryItem.findMany({
+      where: { status: 'IN_STOCK' },
+      select: { category: true, metal: true, quantity: true, grossWeightMg: true, netWeightMg: true },
+    });
+    const catMap = new Map<
+      string,
+      { category: string; metal: string; totalPieces: number; totalGrossMg: number; totalNetMg: number; lotsCount: number }
+    >();
+    for (const row of inStockAll) {
+      const key = `${row.category}__${row.metal}`;
+      const cur = catMap.get(key) || {
+        category: row.category,
+        metal: row.metal,
+        totalPieces: 0,
+        totalGrossMg: 0,
+        totalNetMg: 0,
+        lotsCount: 0,
+      };
+      cur.totalPieces += row.quantity || 0;
+      cur.totalGrossMg += row.grossWeightMg || 0;
+      cur.totalNetMg += row.netWeightMg || 0;
+      cur.lotsCount += 1;
+      catMap.set(key, cur);
+    }
+
+    const categorySummary = Array.from(catMap.values())
+      .map((c) => ({
+        category: c.category,
+        metal: c.metal,
+        totalPieces: c.totalPieces,
+        totalGrossGrams: mgToGrams(c.totalGrossMg),
+        totalNetGrams: mgToGrams(c.totalNetMg),
+        avgPieceGrams:
+          c.totalPieces > 0
+            ? Math.round((mgToGrams(c.totalNetMg) / c.totalPieces) * 1000) / 1000
+            : 0,
+        lotsCount: c.lotsCount,
+      }))
+      .sort((a, b) => b.totalNetGrams - a.totalNetGrams);
+
     return NextResponse.json({
       ok: true,
       data: formatted,
+      categorySummary,
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
   } catch (error: any) {
@@ -96,6 +142,8 @@ export async function POST(req: NextRequest) {
       category = 'Ring',
       metal = 'GOLD',
       purityPpt = 916,
+      quantity = 1,
+      wholesaleTouchPpt,
       grossWeightGrams,
       stoneWeightGrams = 0,
       makingType = 'PER_GRAM',
@@ -145,6 +193,9 @@ export async function POST(req: NextRequest) {
         metal: metal as Metal,
         purityPpt: parseInt(purityPpt, 10) || 916,
         category: category.trim(),
+        quantity: Math.max(1, parseInt(quantity, 10) || 1),
+        trackingMode: Number(quantity) > 1 ? 'COUNT' : 'UNIQUE',
+        wholesaleTouchPpt: wholesaleTouchPpt ? parseInt(wholesaleTouchPpt, 10) : null,
         grossWeightMg: grossMg,
         stoneWeightMg: stoneMg,
         netWeightMg: netMg,

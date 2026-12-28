@@ -5,9 +5,18 @@ import { db } from '@/server/db';
 import { Metal, GirviStatus } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
-import { calculateGirviInterest, compareSimpleVsCompound } from '@/domain/interest/girviInterest';
+import {
+  calculateGirviInterest,
+  calculateMultiTrancheGirviInterest,
+  compareSimpleVsCompound,
+  InterestMode,
+} from '@/domain/interest/girviInterest';
 import { getLiveDashboardRates } from '@/server/services/dailyRates';
-import { parsePurityToPctAndPpt, calculateGirviItemValuation } from '@/domain/girvi/girviValuation';
+import {
+  parsePurityToPctAndPpt,
+  calculateGirviItemValuation,
+  computeGirviDualLtvMeters,
+} from '@/domain/girvi/girviValuation';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +66,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     let totalNetMg = 0;
     let totalValuationPaise = BigInt(0);
     let totalLiveValuationRupees = 0;
+    let totalBenchmarkValuationRupees = 0;
     let totalPureGoldGrams = 0;
     let totalPureSilverGrams = 0;
 
@@ -68,15 +78,29 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       const metalKind = i.metal === 'SILVER' ? 'SILVER' : 'GOLD';
       const parsedPurity = parsePurityToPctAndPpt(i.purity, metalKind);
       const ratePerGram = metalKind === 'SILVER' ? liveRates.silver999PerGram : liveRates.gold24PerGram;
+      const benchRatePerGram =
+        metalKind === 'SILVER' ? liveRates.girviBenchmarkSilverPerGram : liveRates.girviBenchmarkGoldPerGram;
+
       const liveCalc = calculateGirviItemValuation({
         metal: metalKind,
         grossWeightGrams: mgToGrams(i.grossWeightMg),
         stoneDeductionGrams: mgToGrams(i.stoneWeightMg),
         purityPct: parsedPurity.purityPct,
         fineRateRupeesPerGram: ratePerGram,
+        securityDeductionPct: 35,
+      });
+
+      const benchCalc = calculateGirviItemValuation({
+        metal: metalKind,
+        grossWeightGrams: mgToGrams(i.grossWeightMg),
+        stoneDeductionGrams: mgToGrams(i.stoneWeightMg),
+        purityPct: parsedPurity.purityPct,
+        fineRateRupeesPerGram: benchRatePerGram,
+        securityDeductionPct: 35,
       });
 
       totalLiveValuationRupees += liveCalc.fullMetalValueRupees;
+      totalBenchmarkValuationRupees += benchCalc.fullMetalValueRupees;
       if (metalKind === 'SILVER') {
         totalPureSilverGrams += liveCalc.actualPureMetalGrams;
       } else {
@@ -97,7 +121,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         netWeightGrams: mgToGrams(i.netWeightMg),
         valuationRupees: paiseToRupees(i.valuationPaise),
         liveValuationRupees: liveCalc.fullMetalValueRupees,
-        loanAt25SecurityRupees: liveCalc.loanAt25SecurityRupees,
+        benchmarkValuationRupees: benchCalc.fullMetalValueRupees,
+        loanAt35SecurityRupees: liveCalc.loanAt35SecurityRupees,
         loanAt50SecurityRupees: liveCalc.loanAt50SecurityRupees,
         isReleased: i.isReleased,
         locationId: i.locationId,
@@ -105,10 +130,41 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       };
     });
 
-    // Calculate exact interest & duration using the Sarafa Girvi interest engine
+    // Resolve tranche-aware Sarafa Girvi interest calculation
     const { searchParams } = new URL(req.url);
     const asOfDateParam = searchParams.get('asOfDate') || new Date().toISOString().split('T')[0];
-    const interestModeParam = (searchParams.get('interestMode') as any) || 'SIMPLE';
+    const interestModeParam =
+      (searchParams.get('interestMode') as InterestMode) ||
+      (loan.interestMode as InterestMode) ||
+      'COMPOUND_YEARLY';
+
+    const resolveTrancheMode = (t: any): InterestMode => {
+      if (t.interestType === 'SIMPLE' || t.compounding === 'SIMPLE') return 'SIMPLE';
+      if (t.compounding === 'HALF_YEARLY') return 'COMPOUND_HALF_YEARLY';
+      if (t.compounding === 'MONTHLY') return 'COMPOUND_MONTHLY';
+      return 'COMPOUND_YEARLY';
+    };
+
+    const openTranches = tranches.filter((t) => t.status === 'OPEN' && t.principalOpenPaise > 0n);
+    const hasMultiTranches = openTranches.length > 0;
+
+    const multiTrancheResult = hasMultiTranches
+      ? calculateMultiTrancheGirviInterest({
+          tranches: openTranches.map((t) => ({
+            id: t.id,
+            seqNo: t.seqNo,
+            kind: t.kind,
+            principalOpenPaise: t.principalOpenPaise,
+            ratePerMonthPct: Number(t.ratePerMonthPct),
+            startDate: t.startDate,
+            interestMode: searchParams.get('interestMode') ? interestModeParam : resolveTrancheMode(t),
+          })),
+          asOfDate: asOfDateParam,
+          partialMonthRule: (loan.partialMonthRule as any) || 'PRORATA_DAYS',
+          minMonths: loan.minMonths ?? 1,
+          gracePeriodDays: loan.gracePeriodDays ?? 0,
+        })
+      : null;
 
     const interestResult = calculateGirviInterest({
       principalPaise: loan.principalPaise,
@@ -116,6 +172,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       pledgeDate: loan.date,
       asOfDate: asOfDateParam,
       interestMode: interestModeParam,
+      partialMonthRule: (loan.partialMonthRule as any) || 'PRORATA_DAYS',
+      minMonths: loan.minMonths ?? 1,
+      gracePeriodDays: loan.gracePeriodDays ?? 0,
     });
 
     const comparison = compareSimpleVsCompound({
@@ -127,8 +186,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     const principalRupees = paiseToRupees(loan.principalPaise);
     const monthlyRate = Number(loan.interestRatePerMonthPct);
-    const estimatedInterestRupees = paiseToRupees(interestResult.suggestedInterestPaise);
-    const totalPayableRupees = paiseToRupees(interestResult.suggestedTotalPayablePaise);
+    const estimatedInterestRupees = multiTrancheResult
+      ? paiseToRupees(multiTrancheResult.totalSuggestedInterestPaise)
+      : paiseToRupees(interestResult.suggestedInterestPaise);
+    const totalPayableRupees = principalRupees + estimatedInterestRupees;
+
+    const dualLtvMeters = computeGirviDualLtvMeters({
+      principalRupees,
+      actualMetalValueRupees: totalLiveValuationRupees,
+      benchmarkMetalValueRupees: totalBenchmarkValuationRupees,
+      securityDeductionPct: 35,
+    });
 
     return NextResponse.json({
       ok: true,
@@ -163,12 +231,12 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         totalPureSilverGrams: Math.round(totalPureSilverGrams * 1000) / 1000,
         totalValuationRupees: paiseToRupees(totalValuationPaise),
         totalLiveValuationRupees,
+        totalBenchmarkValuationRupees,
+        loanAt35SecurityRupees: Math.round(totalBenchmarkValuationRupees * 0.65),
         loanAt25SecurityRupees: Math.round(totalLiveValuationRupees * 0.75),
         loanAt50SecurityRupees: Math.round(totalLiveValuationRupees * 0.5),
-        ltvPct:
-          totalLiveValuationRupees > 0
-            ? Math.round((principalRupees / totalLiveValuationRupees) * 1000) / 10
-            : 0,
+        dualLtvMeters,
+        ltvPct: dualLtvMeters.actualLtvPct,
         liveRates,
         estimatedInterestRupees,
         totalPayableRupees,
@@ -178,10 +246,27 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         duration: interestResult.duration,
         comparison: {
           simpleInterestRupees: paiseToRupees(comparison.simple.suggestedInterestPaise),
+          compoundHalfYearlyInterestRupees: paiseToRupees(comparison.compoundHalfYearly.suggestedInterestPaise),
           compoundYearlyInterestRupees: paiseToRupees(comparison.compoundYearly.suggestedInterestPaise),
           differenceRupees: paiseToRupees(comparison.differencePaise),
           savingsPercentage: comparison.savingsPercentage,
         },
+        trancheInterestBreakdown: multiTrancheResult
+          ? multiTrancheResult.tranches.map((t) => ({
+              id: t.id,
+              seqNo: t.seqNo,
+              kind: t.kind,
+              startDate: t.startDate,
+              principalRupees: paiseToRupees(t.principalOpenPaise),
+              ratePerMonthPct: t.ratePerMonthPct,
+              interestMode: t.interestMode,
+              effectiveMonths: t.effectiveMonths,
+              totalDays: t.totalDays,
+              elapsedText: t.elapsedText,
+              suggestedInterestRupees: paiseToRupees(t.suggestedInterestPaise),
+              totalDueRupees: paiseToRupees(t.totalDuePaise),
+            }))
+          : [],
         isRepledged: repledgeLinks.some(
           (rl) => rl.returnedOn === null && ['PLANNED', 'ACTIVE', 'PARTIAL'].includes(rl.loan.status)
         ),

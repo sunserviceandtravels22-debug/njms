@@ -621,6 +621,7 @@ model InventoryItem {
   // ── D12-WHS-04 (Sprint 7) ──
   ownership        ItemOwnership @default(OWNED)
   memoInLineId     String?       // FK set when ownership=MEMO_IN
+  wholesaleTouchPpt Int?         // Wholesaler billed touch ppt (e.g. 820 for 75% gold billed at 82%)
   jangadItems      JangadItem[]
 
   @@index([tagNo])
@@ -687,6 +688,7 @@ model SaleItem {
   makingType       MakingType    @default(PER_GRAM)
   makingValuePaise BigInt        @default(0)
   makingChargePaise BigInt       @default(0)
+  piecesSold       Int           @default(1)
   totalPaise       BigInt
   sale             Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
@@ -1557,10 +1559,12 @@ model CustomerCredit {
   promiseDate               DateTime        @db.Date
   gracePeriodDays           Int             @default(7)
   
-  chargeInterestIfOverdue   Boolean         @default(true)
+  chargeInterestIfOverdue   Boolean         @default(false)
   interestPolicy            String          @default("INTEREST_FREE_IF_ON_TIME") @db.VarChar(30)
-  ratePerMonthPct           Decimal         @default(1.50) @db.Decimal(5, 2)
-  compoundingMode           String          @default("SIMPLE") @db.VarChar(20)
+  interestStartTrigger      String          @default("AFTER_PROMISE_DATE") @db.VarChar(30)
+  customInterestStartDate   DateTime?       @db.Date
+  ratePerMonthPct           Decimal         @default(0.00) @db.Decimal(5, 2)
+  compoundingMode           String          @default("SIMPLE") @db.VarChar(24)
   allocationOrder           String          @default("INTEREST_FIRST") @db.VarChar(20)
   
   status                    CreditStatus    @default(OPEN)
@@ -1586,10 +1590,14 @@ model CreditPayment {
   creditId       String
   credit         CustomerCredit @relation(fields: [creditId], references: [id], onDelete: Cascade)
   paymentDate    DateTime       @db.Date
-  amountPaise    BigInt
-  principalPaise BigInt
-  interestPaise  BigInt
-  paymentMode    PayMode        @default(CASH)
+  amountPaise           BigInt
+  principalPaise        BigInt
+  interestPaise         BigInt
+  suggestedInterestPaise BigInt?
+  waivedInterestPaise   BigInt         @default(0)
+  paymentType           String         @default("AUTO") @db.VarChar(24)
+  settlementNote        String?        @db.VarChar(255)
+  paymentMode           PayMode        @default(CASH)
   fundAccountId  String?        @db.VarChar(40)
   receiptNo      String?        @db.VarChar(30)
   notes          String?        @db.Text
@@ -2394,6 +2402,35 @@ model OfflineQueueItem {
   createdAt      DateTime  @default(now())
 
   @@index([status, createdAt])
+}
+
+// ─── Unified Trade Partner Master (Wholesalers & Girvi Vendors) ─────────────
+
+model TradePartner {
+  id                     String   @id @default(cuid())
+  partnerType            String   @db.VarChar(20) // WHOLESALER | GIRVI_VENDOR
+  name                   String   @db.VarChar(120)
+  phone                  String?  @db.VarChar(20)
+  city                   String?  @db.VarChar(60)
+  gstin                  String?  @db.VarChar(20)
+  // Wholesaler defaults (e.g. 75% actual jewellery billed at 82% touch)
+  actualPurityPct        Decimal  @default(75.00) @db.Decimal(5, 2)
+  billedTouchPct         Decimal  @default(82.00) @db.Decimal(5, 2)
+  silverActualPct        Decimal  @default(80.00) @db.Decimal(5, 2)
+  silverBilledTouchPct   Decimal  @default(85.00) @db.Decimal(5, 2)
+  returnWindowDays       Int      @default(15)
+  // Girvi Vendor defaults (customizable per partner & per transaction)
+  defaultRatePerMonthPct Decimal  @default(1.25) @db.Decimal(5, 2)
+  compoundingMode        String   @default("COMPOUND_YEARLY") @db.VarChar(24)
+  defaultLtvPct          Decimal  @default(65.00) @db.Decimal(5, 2)
+  minMonths              Int      @default(1)
+  noticeDays             Int      @default(7)
+  notes                  String?  @db.Text
+  active                 Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([partnerType, active])
 }
 
 

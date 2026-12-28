@@ -34,6 +34,21 @@ export interface ReceiveMemoInInput {
   lines: ReceiveMemoInLineInput[];
 }
 
+async function maybeAutoCloseMemo(tx: Prisma.TransactionClient, memoInId: string) {
+  const openCount = await tx.memoInLine.count({
+    where: {
+      memoInId,
+      status: { in: ['RECEIVED', 'ON_HOLD', 'COMMITTED'] },
+    },
+  });
+  if (openCount === 0) {
+    await tx.memoIn.update({
+      where: { id: memoInId },
+      data: { status: 'CLOSED' },
+    });
+  }
+}
+
 export async function receiveMemoIn(
   input: ReceiveMemoInInput,
   userId: string
@@ -114,10 +129,12 @@ export async function receiveMemoIn(
           purityPpt: l.testedPurityPpt ?? l.statedPurityPpt,
           grossWeightMg: l.grossMg,
           netWeightMg: l.netMg,
+          quantity: l.qty ?? 1,
+          wholesaleTouchPpt: touchPpt,
           ownership: 'MEMO_IN',
           memoInLineId: memoLine.id,
           status: 'IN_STOCK',
-          rateSnapshotId: stamp.id,
+          rateSnapshotId: stamp.id ?? null,
           createdById: userId,
         },
       });
@@ -156,7 +173,7 @@ export async function receiveMemoIn(
       entityType: 'MemoIn',
       entityId: memo.id,
       after: { shopMemoNo, linesCount: createdLines.length },
-      rateSnapshotId: stamp.id,
+      rateSnapshotId: stamp.id ?? undefined,
     });
 
     return { memo, lines: createdLines };
@@ -250,7 +267,70 @@ export async function returnMemoLine(
       reasonText: reason,
     });
 
+    await maybeAutoCloseMemo(tx, line.memoInId);
+
     return updated;
+  });
+}
+
+export async function returnAllRemainingMemoLines(
+  memoInId: string,
+  reason: string,
+  userId: string
+) {
+  return db.$transaction(async (tx) => {
+    const openLines = await tx.memoInLine.findMany({
+      where: {
+        memoInId,
+        status: { in: ['RECEIVED', 'ON_HOLD'] },
+      },
+    });
+
+    if (openLines.length === 0) {
+      await tx.memoIn.update({ where: { id: memoInId }, data: { status: 'CLOSED' } });
+      return { returnedCount: 0, closed: true };
+    }
+
+    for (const line of openLines) {
+      await tx.memoInLine.update({
+        where: { id: line.id },
+        data: { status: 'RETURNED' },
+      });
+
+      if (line.inventoryItemId) {
+        await tx.inventoryItem.update({
+          where: { id: line.inventoryItemId },
+          data: { status: 'RETURNED_TO_VENDOR' },
+        });
+      }
+
+      await PostingRules.postMemoInReturn(tx, {
+        memoId: line.memoInId,
+        lineId: line.id,
+        gatePassNo: `GP-${line.id.slice(-8).toUpperCase()}`,
+        metal: line.metal,
+        purityPpt: line.testedPurityPpt ?? line.statedPurityPpt,
+        grossWeightMg: line.grossMg,
+        netWeightMg: line.netMg,
+        businessDate: new Date(),
+        userId,
+      });
+
+      await writeLog({
+        tx,
+        userId,
+        module: 'MEMO_IN',
+        action: LogAction.STATUS_CHANGE,
+        entityType: 'MemoInLine',
+        entityId: line.id,
+        before: { status: line.status },
+        after: { status: 'RETURNED' },
+        reasonText: reason,
+      });
+    }
+
+    await maybeAutoCloseMemo(tx, memoInId);
+    return { returnedCount: openLines.length, closed: true };
   });
 }
 
@@ -312,6 +392,8 @@ export async function settleMemoLoss(
       after: { status: 'LOST', payablePaise: payablePaise.toString() },
       reasonText: params.note,
     });
+
+    await maybeAutoCloseMemo(tx, line.memoInId);
 
     return loss;
   });
@@ -485,6 +567,8 @@ export async function convertMemoToSale(
         payablePaise: payablePaise.toString(),
       },
     });
+
+    await maybeAutoCloseMemo(tx, line.memoInId);
 
     return { sale, purchaseLot, line: updatedLine, conversion };
   });

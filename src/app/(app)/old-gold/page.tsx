@@ -299,7 +299,6 @@ export default function OldGoldPage() {
   });
 
   const totalVarianceRupees = totalAgreedRupees - totalSuggestedRupees;
-  const isHighValueCash = disposition === 'CASH_PAYOUT' && paymentMode === 'CASH' && totalAgreedRupees >= 200000;
 
   // Submit Handler
   const handleSubmitBatch = async (e: React.FormEvent) => {
@@ -307,11 +306,6 @@ export default function OldGoldPage() {
 
     if (calculatedItems.some((it) => it.grossG <= 0)) {
       alert('Please enter a valid gross weight (> 0) for all items.');
-      return;
-    }
-
-    if (isHighValueCash && !customerPanAadhaar.trim()) {
-      alert('Income Tax Rule 269ST: PAN or Aadhaar is strictly required for cash payouts >= ₹2,00,000.');
       return;
     }
 
@@ -485,27 +479,22 @@ export default function OldGoldPage() {
               </select>
             </div>
 
-            {/* Customer Pan / Aadhaar (Mandatory for >= ₹2L Cash) */}
+            {/* Customer Pan / Aadhaar (Optional KYC) */}
             <div>
               <label className="block text-xs font-bold text-text-muted mb-1 flex items-center justify-between">
-                <span>Seller PAN / Aadhaar</span>
-                {isHighValueCash && <span className="text-[10px] text-red-500 font-bold">MANDATORY</span>}
+                <span>Seller PAN / Aadhaar (Optional KYC)</span>
               </label>
               <input
                 type="text"
-                placeholder={isHighValueCash ? 'Mandatory for >= ₹2L' : 'Optional (KYC)'}
+                placeholder="Optional (KYC)"
                 value={customerPanAadhaar}
                 onChange={(e) => setCustomerPanAadhaar(e.target.value.toUpperCase())}
-                className={`w-full px-3 py-2 bg-surface-2 border rounded-xl text-xs font-mono font-bold ${
-                  isHighValueCash && !customerPanAadhaar.trim()
-                    ? 'border-red-500 bg-red-500/10 text-red-700'
-                    : 'border-border text-text'
-                }`}
+                className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
               />
             </div>
           </div>
 
-          {/* Section 36(4) ₹10k Cash & Section 269ST Compliance Declarations */}
+          {/* Seller Age & Ownership Declarations */}
           <div className="bg-surface border border-border rounded-2xl p-4 space-y-2 text-xs">
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 font-semibold text-text cursor-pointer">
@@ -525,23 +514,7 @@ export default function OldGoldPage() {
                 Signed Ownership Declaration collected from seller
               </label>
             </div>
-            {disposition === 'CASH_PAYOUT' && paymentMode === 'CASH' && totalAgreedRupees > 10000 && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
-                Income-tax s.36(4) Alert: Cash payout ₹{totalAgreedRupees.toLocaleString('en-IN')} exceeds ₹10,000/day limit. Switch to Bank Transfer / UPI or Sale Exchange.
-              </div>
-            )}
           </div>
-
-          {/* Section 269ST Alert if applicable */}
-          {isHighValueCash && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-start gap-3 text-xs text-amber-800">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <strong>Income Tax Rule 269ST Notice:</strong> Cash transactions of ₹2,00,000 or more to a single person
-                in a day require mandatory PAN or Aadhaar documentation on file to avoid 100% statutory penalties.
-              </div>
-            </div>
-          )}
 
           {/* Customer Selection Card */}
           <div className="bg-surface border border-border rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">

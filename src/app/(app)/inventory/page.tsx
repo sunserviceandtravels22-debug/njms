@@ -30,6 +30,9 @@ interface InventoryItemData {
   metal: string;
   purityPpt: number;
   category: string;
+  quantity?: number;
+  avgPieceWeightGrams?: number;
+  wholesaleTouchPpt?: number | null;
   grossWeightGrams: number;
   stoneWeightGrams: number;
   netWeightGrams: number;
@@ -62,6 +65,7 @@ const statusColors: Record<string, string> = {
 
 export default function InventoryPage() {
   const [items, setItems] = useState<InventoryItemData[]>([]);
+  const [categorySummary, setCategorySummary] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [metalFilter, setMetalFilter] = useState<string>('ALL');
@@ -88,6 +92,7 @@ export default function InventoryPage() {
       if (json.ok) {
         const list = Array.isArray(json.data?.items) ? json.data.items : Array.isArray(json.data) ? json.data : [];
         setItems(list);
+        setCategorySummary(Array.isArray(json.categorySummary) ? json.categorySummary : []);
       }
     } catch (err) {
       console.error('Fetch inventory error', err);
@@ -296,6 +301,41 @@ export default function InventoryPage() {
         </div>
       </div>
 
+      {/* Category-Wise Pieces & Weight Summary */}
+      {categorySummary.length > 0 && (
+        <div className="bg-gradient-to-r from-teal-50/60 via-white to-amber-50/60 border border-teal-200 rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-teal-950">
+              Category Stock by Pieces &amp; Weight (g)
+            </h2>
+            <span className="text-[11px] text-text-muted">Live remaining after every sale</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+            {categorySummary.map((cat) => (
+              <div
+                key={`${cat.category}_${cat.metal}`}
+                className={`p-3 rounded-xl border bg-white text-xs space-y-0.5 ${
+                  cat.metal === 'SILVER' ? 'border-slate-300' : 'border-amber-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-text truncate">{cat.category}</span>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${cat.metal === 'SILVER' ? 'bg-slate-100 text-slate-700' : 'bg-amber-100 text-amber-800'}`}>
+                    {cat.metal}
+                  </span>
+                </div>
+                <div className="text-sm font-bold text-[#0f766e]">
+                  {cat.totalPieces} pcs · {Number(cat.totalNetGrams || 0).toFixed(3)} g
+                </div>
+                <div className="text-[10px] text-text-muted">
+                  Avg {cat.totalPieces > 0 ? (cat.totalNetGrams / cat.totalPieces).toFixed(3) : '0.000'} g/pc
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Filter & Control Bar */}
       <div className="bg-surface p-4 rounded-2xl border border-border flex flex-col sm:flex-row justify-between items-center gap-4">
         <div className="flex flex-wrap gap-2 w-full sm:w-auto items-center">
@@ -415,9 +455,17 @@ export default function InventoryPage() {
                   <span className="font-extrabold text-primary">{(item.netWeightGrams || 0).toFixed(3)} g</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-text-muted font-semibold">Category</span>
-                  <span className="font-semibold text-text">{item.category}</span>
+                  <span className="text-text-muted font-semibold">Category &amp; Pieces</span>
+                  <span className="font-bold text-text">
+                    {item.category} · <strong className="text-[#0f766e]">{item.quantity || 1} pcs</strong>
+                  </span>
                 </div>
+                {item.wholesaleTouchPpt && (
+                  <div className="flex justify-between">
+                    <span className="text-text-muted font-semibold">Wholesaler Touch</span>
+                    <span className="font-bold text-[#c2410c]">{(item.wholesaleTouchPpt / 10).toFixed(1)}%</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-text-muted font-semibold">Making Charge</span>
                   <span className="font-bold text-emerald-600">₹{(item.makingValueRupees || 0).toLocaleString('en-IN')}</span>

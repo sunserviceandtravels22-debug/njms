@@ -392,6 +392,79 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Vendor Girvi (Re-Pledge) Live Home Card */}
+      <div className="bg-gradient-to-r from-[#4f46e5]/10 via-indigo-50/70 to-white border-2 border-[#4f46e5]/25 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-[#4f46e5] text-white">
+              <Layers className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[#1e1b4b]">Vendor Girvi (Re-Pledge) Live Status</h3>
+              <p className="text-xs text-indigo-800/80">
+                Packets pledged with external vendors, exposure &amp; quick waiting queue recall
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href="/partners"
+              className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs font-bold text-[#4f46e5] hover:bg-indigo-50"
+            >
+              Vendors &amp; Wholesalers
+            </a>
+            <a
+              href="/repledge"
+              className="px-3.5 py-1.5 rounded-xl bg-[#4f46e5] text-white text-xs font-bold hover:opacity-90"
+            >
+              Open Vendor Girvi →
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="p-3 bg-white rounded-xl border border-indigo-100">
+            <span className="text-[11px] font-bold text-text-muted block">Active Vendor Lots</span>
+            <span className="text-lg font-bold text-[#4f46e5]">
+              {loading ? '—' : data?.vendorGirvi?.activeLotsCount ?? 0} Lots
+            </span>
+          </div>
+          <div className="p-3 bg-white rounded-xl border border-indigo-100">
+            <span className="text-[11px] font-bold text-text-muted block">Packets Out With Vendor</span>
+            <span className="text-lg font-bold text-text">
+              {loading ? '—' : data?.vendorGirvi?.packetsOutCount ?? 0} Packets
+            </span>
+          </div>
+          <div className="p-3 bg-white rounded-xl border border-indigo-100">
+            <span className="text-[11px] font-bold text-text-muted block">Vendor Principal Borrowed</span>
+            <span className="text-lg font-bold text-text">
+              {loading ? '—' : formatINR(data?.vendorGirvi?.vendorPrincipalPaise || '0')}
+            </span>
+          </div>
+          <div className="p-3 bg-white rounded-xl border border-indigo-100">
+            <span className="text-[11px] font-bold text-text-muted block">Monthly Vendor Interest</span>
+            <span className="text-lg font-bold text-[#c13515]">
+              {loading ? '—' : formatINR(data?.vendorGirvi?.vendorMonthlyIntPaise || '0')} / mo
+            </span>
+          </div>
+        </div>
+
+        {Array.isArray(data?.vendorGirvi?.topVendors) && data.vendorGirvi.topVendors.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {data.vendorGirvi.topVendors.map((v: any) => (
+              <a
+                key={v.vendorId}
+                href="/repledge"
+                className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs font-semibold text-indigo-950 hover:border-[#4f46e5] flex items-center gap-2"
+              >
+                <span className="font-bold">{v.vendorId}</span>
+                <span className="text-indigo-700">{v.packets} pkt · {formatINR(v.principalPaise)}</span>
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Delivery Queue Widget */}
       <DeliveryQueueWidget />
 

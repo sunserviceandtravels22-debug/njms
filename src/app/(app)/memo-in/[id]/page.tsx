@@ -13,6 +13,7 @@ import {
   AlertOctagon,
   Pause,
 } from 'lucide-react';
+import { CustomerOmniSelector, CustomerOmniData } from '@/components/customers/CustomerOmniSelector';
 import { formatWeightMg } from '@/domain/weight';
 
 interface MemoLine {
@@ -59,6 +60,7 @@ export default function MemoDetailPage() {
   const [rateMode, setRateMode] = useState<'LOCKED_AT_SALE' | 'QUEUED_FLOATING'>('LOCKED_AT_SALE');
   const [settlementRate, setSettlementRate] = useState('9400');
   const [customerId, setCustomerId] = useState('');
+  const [selectedHoldCustomer, setSelectedHoldCustomer] = useState<CustomerOmniData | null>(null);
   const [returnReason, setReturnReason] = useState('Customer rejected or return window reached');
   const [lossRate, setLossRate] = useState('9400');
   const [lossReason, setLossReason] = useState('THEFT');
@@ -85,7 +87,39 @@ export default function MemoDetailPage() {
 
   useEffect(() => {
     if (memoId) fetchMemo();
+    fetch('/api/v1/rates', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.ok && j.summary?.gold24PerGram) {
+          const g = String(Math.round(j.summary.gold24PerGram));
+          setRetailRate(g);
+          setSettlementRate(g);
+          setLossRate(g);
+        }
+      })
+      .catch(() => {});
   }, [memoId]);
+
+  const handleReturnAllAndClose = async () => {
+    if (!memo) return;
+    setActionBusy(true);
+    try {
+      const res = await fetch(`/api/v1/memo-in/${memoId}/return-all`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ reason: 'Consignment closed & returned to wholesaler' }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        await fetchMemo();
+      } else {
+        alert(json.error || 'Failed to return remaining items');
+      }
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   const handleToggleStatus = async () => {
     if (!memo) return;
@@ -148,7 +182,7 @@ export default function MemoDetailPage() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          customerId: customerId || undefined,
+          customerId: selectedHoldCustomer?.id || customerId || undefined,
           expectedDecisionOn: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
         }),
       });
@@ -276,6 +310,16 @@ export default function MemoDetailPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          {memo.status === 'OPEN' && memo.lines.some((l) => l.status === 'RECEIVED' || l.status === 'ON_HOLD') && (
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={handleReturnAllAndClose}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#c2410c] text-white hover:opacity-90 flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Return All &amp; Close
+            </button>
+          )}
           <button
             type="button"
             disabled={actionBusy}
@@ -470,18 +514,17 @@ export default function MemoDetailPage() {
               <>
                 <h3 className="text-lg font-bold">Place on Customer Hold</h3>
                 <p className="text-xs text-text-muted">
-                  Reserve this piece for customer trial or pending decision.
+                  Reserve this piece for a customer trial or approval decision.
                 </p>
-                <div className="text-xs">
-                  <label className="block font-semibold mb-1">Customer Name / ID (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. CUST_001 or Priya Patel"
-                    value={customerId}
-                    onChange={(e) => setCustomerId(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded border border-border bg-bg text-text"
-                  />
-                </div>
+                <CustomerOmniSelector
+                  selectedCustomer={selectedHoldCustomer}
+                  onSelectCustomer={(c) => {
+                    setSelectedHoldCustomer(c);
+                    setCustomerId(c?.id || '');
+                  }}
+                  title="Select Customer (Optional)"
+                  required={false}
+                />
                 <div className="flex justify-end gap-3 pt-3">
                   <button
                     type="button"

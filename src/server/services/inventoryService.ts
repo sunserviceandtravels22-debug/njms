@@ -79,7 +79,7 @@ export async function createItem(
       entityType: 'InventoryItem',
       entityId: item.id,
       after: { tagNo: item.tagNo, category: item.category, netWeightMg: item.netWeightMg },
-      rateSnapshotId: stamp.id,
+      rateSnapshotId: stamp.id ?? undefined,
     });
 
     return item;
@@ -140,7 +140,7 @@ export async function reviseWeight(
         newNetMg,
         reason,
         byUserId: userId,
-        rateSnapshotId: stamp.id,
+        rateSnapshotId: stamp.id ?? undefined,
       },
     });
 
@@ -162,7 +162,7 @@ export async function reviseWeight(
       after: { netWeightMg: newNetMg },
       diff: { netWeightMg: { old: item.netWeightMg, new: newNetMg } },
       reasonText: reason,
-      rateSnapshotId: stamp.id,
+      rateSnapshotId: stamp.id ?? undefined,
     });
 
     return { item: updated, revision };

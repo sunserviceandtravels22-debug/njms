@@ -61,18 +61,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (pm === 'UPI') mode = PayMode.UPI;
     else if (pm === 'BANK') mode = PayMode.BANK;
 
-    const policy = await getGirviPolicySettings();
-    const cashOverLimit = mode === PayMode.CASH && totalPaise >= policy.cashLimitPaise;
-    if (cashOverLimit && policy.strictCashBlock && !body.cashExceptionNote?.trim()) {
-      return NextResponse.json(
-        {
-          ok: false,
-          code: 'CASH_LIMIT_EXCEEDED',
-          error: `Income-tax s.185/188 alert: Cash repayment ₹${paiseToRupees(totalPaise).toLocaleString('en-IN')} exceeds ₹${paiseToRupees(policy.cashLimitPaise).toLocaleString('en-IN')}. Collect via Bank/UPI or add CA exception note.`,
-        },
-        { status: 400 }
-      );
-    }
+    const cashOverLimit = false;
 
     const rDate = redemptionDate ? new Date(redemptionDate) : new Date();
 
@@ -212,9 +201,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     return NextResponse.json({
       ok: true,
-      warning: cashOverLimit
-        ? `Note: Cash repayment ₹${paiseToRupees(totalPaise).toLocaleString('en-IN')} exceeds ₹${paiseToRupees(policy.cashLimitPaise).toLocaleString('en-IN')} (Income-tax s.185/188).`
-        : undefined,
       message: `Girvi loan ${loan.loanNo} successfully redeemed! Ornaments queued for customer handover.`,
       data: {
         id: updatedLoan.id,

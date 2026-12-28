@@ -9,9 +9,11 @@ export default function InventoryIngestionPage() {
   const [metalType, setMetalType] = useState<'GOLD' | 'SILVER'>('GOLD');
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
-  const [category, setCategory] = useState('Ring');
+  const [category, setCategory] = useState('Jhumka');
+  const [piecesQty, setPiecesQty] = useState('1');
   const [weight, setWeight] = useState('');
-  const [tunch, setTunch] = useState('91.6');
+  const [tunch, setTunch] = useState('75');
+  const [wholesaleTouch, setWholesaleTouch] = useState('82');
   const [labourCharges, setLabourCharges] = useState('');
   const [purchasePrice, setPurchasePrice] = useState('');
   const [supplierName, setSupplierName] = useState('');
@@ -87,12 +89,16 @@ export default function InventoryIngestionPage() {
           name: `${metalType === 'GOLD' ? 'Gold' : 'Silver'} ${category} (${sku})`,
           sku,
           category,
+          quantity: Math.max(1, parseInt(piecesQty, 10) || 1),
           metal: metalType,
           purityPpt: Math.round(parseFloat(tunch) * 10),
+          wholesaleTouchPpt: wholesaleTouch ? Math.round(parseFloat(wholesaleTouch) * 10) : undefined,
           grossWeightGrams: parseFloat(weight),
           stoneWeightGrams: 0,
           makingType: 'PER_GRAM',
           makingValueRupees: parseFloat(labourCharges) || 0,
+          costRupees: parseFloat(purchasePrice) || 0,
+          vendorName: supplierName.trim() || undefined,
           huid: barcode || undefined,
         }),
       });
@@ -102,6 +108,7 @@ export default function InventoryIngestionPage() {
         setTimeout(() => setShowSuccess(false), 3000);
         setSku('');
         setBarcode('');
+        setPiecesQty('1');
         setWeight('');
         setLabourCharges('');
         setSupplierName('');
@@ -207,31 +214,60 @@ export default function InventoryIngestionPage() {
             />
           </div>
 
-          {/* Net Mass */}
+          {/* Pieces in Category Lot */}
           <div>
-            <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">Net Mass Weight (g) *</label>
+            <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">Total Pieces (pcs) *</label>
+            <input
+              type="number"
+              min="1"
+              required
+              value={piecesQty}
+              onChange={(e) => setPiecesQty(e.target.value)}
+              placeholder="e.g. 8"
+              className="w-full p-3 bg-teal-50/50 border border-teal-300 rounded-xl text-xs font-bold text-teal-950 outline-none focus:border-teal-600"
+            />
+          </div>
+
+          {/* Total Net Weight in Grams */}
+          <div>
+            <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">
+              Total Weight (g) * {parseFloat(piecesQty) > 1 && parseFloat(weight) > 0 && `· ${(parseFloat(weight) / parseFloat(piecesQty)).toFixed(3)} g/pc`}
+            </label>
             <input
               type="number"
               step="0.001"
               required
               value={weight}
               onChange={(e) => setWeight(e.target.value)}
-              placeholder="0.000"
-              className="w-full p-3 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text outline-none focus:border-primary font-mono"
+              placeholder="e.g. 80.000"
+              className="w-full p-3 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text outline-none focus:border-primary tabular-nums"
             />
           </div>
 
-          {/* Metal Tunch % */}
-          <div>
-            <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">Metal Tunch (%)</label>
-            <input
-              type="number"
-              step="0.1"
-              value={tunch}
-              onChange={(e) => setTunch(e.target.value)}
-              placeholder="91.6"
-              className="w-full p-3 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text outline-none focus:border-primary font-mono"
-            />
+          {/* Metal Tunch % & Wholesaler Billed Touch */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">Actual Purity (%)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={tunch}
+                onChange={(e) => setTunch(e.target.value)}
+                placeholder="75.0"
+                className="w-full p-3 bg-amber-50/50 border border-amber-300 rounded-xl text-xs font-bold text-amber-950 outline-none focus:border-amber-600"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#c2410c] block mb-1.5 uppercase">Wholesaler Touch (%)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={wholesaleTouch}
+                onChange={(e) => setWholesaleTouch(e.target.value)}
+                placeholder="82.0"
+                className="w-full p-3 bg-orange-50/50 border border-orange-300 rounded-xl text-xs font-bold text-[#c2410c] outline-none focus:border-orange-600"
+              />
+            </div>
           </div>
 
           {/* Crafting Labour Charges */}

@@ -890,7 +890,7 @@ export default function JangadApprovalPage() {
 
             <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-800 dark:text-amber-300">
               <strong>Sarafa Precision Scale Guard:</strong> For returned items, scale weight must match the original gross
-              weight within <strong>±20mg (0.020g)</strong>. Discrepancies require Manager PIN authorization.
+              weight within <strong>±0.020 g</strong>. Discrepancies require Manager PIN authorization.
             </div>
 
             {/* Items Reconciliation List */}

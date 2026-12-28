@@ -103,8 +103,18 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanPhone = phone?.replace(/\D/g, '') || '';
-    if (!cleanPhone || cleanPhone.length < 10) {
-      return NextResponse.json({ ok: false, error: 'Valid 10-digit phone number is required' }, { status: 400 });
+    if (cleanPhone.length > 0 && cleanPhone.length < 10) {
+      return NextResponse.json({ ok: false, error: 'If provided, phone number must be 10 digits' }, { status: 400 });
+    }
+
+    // UIDAI GRV-P5 compliance: mask first 8 digits if full 12-digit Aadhaar entered
+    let cleanDocNum = identityDocNumber?.trim() || null;
+    const isAadhaar = (identityDocType || '').toUpperCase().includes('AADHA');
+    if (isAadhaar && cleanDocNum) {
+      const digitsOnly = cleanDocNum.replace(/\D/g, '');
+      if (digitsOnly.length === 12) {
+        cleanDocNum = `XXXX-XXXX-${digitsOnly.slice(-4)}`;
+      }
     }
 
     const newCustomer = await db.customer.create({
@@ -122,10 +132,10 @@ export async function POST(req: NextRequest) {
         photoUrl: photoUrl || null,
         photoDriveUrl: photoDriveUrl?.trim() || null,
         identityDocType: identityDocType?.trim() || null,
-        identityDocNumber: identityDocNumber?.trim() || null,
+        identityDocNumber: cleanDocNum,
         identityDocPhotoUrl: identityDocPhotoUrl || null,
         tag: (tag as CustomerTag) || 'STANDARD',
-        creditLimitPaise: BigInt(creditLimitPaise || 0),
+        creditLimitPaise: 0n,
         notes: notes?.trim() || null,
         createdById: user.id,
       },

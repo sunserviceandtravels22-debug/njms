@@ -3,6 +3,7 @@ import {
   parsePurityToPctAndPpt,
   calculateGirviItemValuation,
   calculateGirviLoanValuation,
+  computeGirviDualLtvMeters,
 } from './girviValuation';
 
 describe('Girvi Valuation & Security Formula Engine', () => {
@@ -82,5 +83,29 @@ describe('Girvi Valuation & Security Formula Engine', () => {
     expect(parsePurityToPctAndPpt('24K (999)', 'GOLD').purityPpt).toBe(999);
     expect(parsePurityToPctAndPpt('925 Silver', 'SILVER').purityPct).toBe(92.5);
     expect(parsePurityToPctAndPpt('80% Touch', 'SILVER').purityPct).toBe(80);
+  });
+
+  it('uses 35% security deduction as default and computes Dual Actual vs Benchmark LTV Meters', () => {
+    // 10g gold * 75% pure * ₹10,000/g = ₹75,000 actual metal value; 35% security -> ₹48,750 max lendable
+    const defaultItem = calculateGirviItemValuation({
+      metal: 'GOLD',
+      grossWeightGrams: 10,
+      stoneDeductionGrams: 0,
+      purityPct: 75,
+      fineRateRupeesPerGram: 10000,
+    });
+    expect(defaultItem.securityDeductionPct).toBe(35);
+    expect(defaultItem.safeLoanValueRupees).toBe(48750);
+
+    const meters = computeGirviDualLtvMeters({
+      principalRupees: 40000,
+      actualMetalValueRupees: 100000,
+      benchmarkMetalValueRupees: 80000,
+      securityDeductionPct: 35,
+    });
+    expect(meters.actualLtvPct).toBe(40);
+    expect(meters.benchmarkLtvPct).toBe(50);
+    expect(meters.maxLendableAtDefaultRupees).toBe(52000);
+    expect(meters.isDangerActual).toBe(false);
   });
 });

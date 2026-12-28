@@ -107,6 +107,7 @@ const MAIN_MENU: MainMenuItem[] = [
     subItems: [
       { label: 'Vendor Loans & Queue', labelHi: 'वेंडर खाता व कतार', href: '/repledge' },
       { label: 'Custody & Lockers', labelHi: 'लॉकर रजिस्टर', href: '/custody' },
+      { label: 'Wholesalers & Vendors', labelHi: 'होलसेलर व वेंडर', href: '/partners' },
     ],
   },
   {
@@ -145,6 +146,7 @@ const MAIN_MENU: MainMenuItem[] = [
       { label: 'Hallmarking & HUID', labelHi: 'हॉलमार्क HUID', href: '/inventory/hallmark', roles: COUNTER_ROLES },
       { label: 'Jangad (Approval)', labelHi: 'जांगड़', href: '/inventory/jangad', roles: COUNTER_ROLES },
       { label: 'Wholesaler Memo-In', labelHi: 'मेमो-इन स्टॉक', href: '/memo-in', roles: MANAGER_PLUS },
+      { label: 'Predefined Partners', labelHi: 'होलसेलर व वेंडर', href: '/partners', roles: MANAGER_PLUS },
       { label: 'Metal Position (NOP)', labelHi: 'धातु स्थिति', href: '/inventory/metal-command', roles: MANAGER_PLUS },
       { label: 'Rate Cut Queue', labelHi: 'भाव कटौती', href: '/settlement-queue', roles: MANAGER_PLUS },
     ],

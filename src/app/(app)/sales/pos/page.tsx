@@ -38,6 +38,9 @@ import Link from 'next/link';
 
 interface CartItem extends SarafaSaleItemInput {
   clientItemId: string;
+  piecesSold?: number;
+  availablePieces?: number;
+  availableNetWeightMg?: number;
 }
 
 export default function PosSaleTerminalPage() {
@@ -101,14 +104,17 @@ export default function PosSaleTerminalPage() {
   const [attachedOldGoldVoucherNo, setAttachedOldGoldVoucherNo] = useState('');
   const [advanceAdjustedRupees, setAdvanceAdjustedRupees] = useState('');
 
-  // Promissory Udhar Details
+  // Promissory Udhar Details (Default Interest OFF per owner rule; customizable at sale time)
   const [promiseDate, setPromiseDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 30);
     return d.toISOString().slice(0, 10);
   });
   const [gracePeriodDays, setGracePeriodDays] = useState(7);
-  const [chargeInterestIfOverdue, setChargeInterestIfOverdue] = useState(true);
+  const [chargeInterestIfOverdue, setChargeInterestIfOverdue] = useState(false);
+  const [interestStartTrigger, setInterestStartTrigger] = useState<'AFTER_PROMISE_DATE' | 'FROM_SALE_DATE' | 'RETROACTIVE_FROM_SALE_DATE' | 'CUSTOM_START_DATE'>('AFTER_PROMISE_DATE');
+  const [customInterestStartDate, setCustomInterestStartDate] = useState('');
+  const [compoundingMode, setCompoundingMode] = useState<'SIMPLE' | 'COMPOUND_HALF_YEARLY' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY'>('SIMPLE');
   const [ratePerMonthPct, setRatePerMonthPct] = useState(1.5);
   const [guarantorName, setGuarantorName] = useState('');
   const [guarantorPhone, setGuarantorPhone] = useState('');
@@ -391,6 +397,17 @@ export default function PosSaleTerminalPage() {
         : gold22Rate
       : silver925Rate;
 
+    const totalPcs = Math.max(1, Number(stockItem.quantity || 1));
+    const totalGrossG = Number(stockItem.grossWeightGrams || 0);
+    const totalStoneG = Number(stockItem.stoneWeightGrams || 0);
+    const totalNetG = Number(stockItem.netWeightGrams || totalGrossG);
+
+    // For category lot with multiple pieces (e.g. 8 pcs Jhumka = 80g), prefill 1 pc average (10g), freely editable
+    const defaultGrossMg =
+      totalPcs > 1 ? Math.round((totalGrossG / totalPcs) * 1000) : Math.round(totalGrossG * 1000);
+    const defaultTareMg =
+      totalPcs > 1 ? Math.round((totalStoneG / totalPcs) * 1000) : Math.round(totalStoneG * 1000);
+
     setCartItems((prev) => [
       ...prev,
       {
@@ -400,8 +417,11 @@ export default function PosSaleTerminalPage() {
         name: stockItem.name || `${stockItem.category || 'Jewelry Item'} (${stockItem.tagNo})`,
         metal: stockItem.metal,
         purityPpt: stockItem.purityPpt || (isGold ? 916 : 925),
-        grossWeightMg: Math.round((stockItem.grossWeightGrams || 0) * 1000),
-        tareWeightMg: Math.round((stockItem.stoneWeightGrams || 0) * 1000),
+        piecesSold: 1,
+        availablePieces: totalPcs,
+        availableNetWeightMg: Math.round(totalNetG * 1000),
+        grossWeightMg: defaultGrossMg,
+        tareWeightMg: defaultTareMg,
         stoneWeightMg: 0,
         stoneCarats: 0,
         ratePaisePerGram: BigInt(rate * 100),
@@ -477,8 +497,7 @@ export default function PosSaleTerminalPage() {
   });
 
   const invoiceTotalRupees = Number(taxSummary.finalInvoiceTotalPaise) / 100;
-  const isHighValue = invoiceTotalRupees >= 200000;
-  const cashLimitViolation = tenderSplit.cashLimitExceeded;
+  const cashLimitViolation = false;
 
   // Auto-fill full payment with 1-click
   const handleQuickPayFull = (mode: 'CASH' | 'UPI' | 'BANK') => {
@@ -499,18 +518,8 @@ export default function PosSaleTerminalPage() {
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (cashLimitViolation) {
-      alert('Section 269ST Violation: Cash receipt of ₹2,00,000 or more is barred. Please use UPI/Card/Bank.');
-      return;
-    }
-
-    if (isHighValue && !customerPanAadhaar.trim()) {
-      alert('PAN or Aadhaar is mandatory for invoices of ₹2,00,000 or more.');
-      return;
-    }
-
-    if (tenderSplit.promissoryCreditPaise > 0n && !selectedCustomer && !walkInPhone) {
-      alert('Customer mobile number is mandatory to extend promissory credit (Udhar).');
+    if (tenderSplit.promissoryCreditPaise > 0n && !selectedCustomer && !walkInName.trim() && !walkInPhone.trim()) {
+      alert('Please select or enter a customer name to record Khata / Udhari credit.');
       return;
     }
 
@@ -528,6 +537,7 @@ export default function PosSaleTerminalPage() {
         oldGoldPurchaseCostPaise: oldGoldPurchaseCostPaise.toString(),
         items: cartItems.map((it) => ({
           ...it,
+          piecesSold: it.piecesSold || 1,
           grossWeightMg: Math.round(Number(it.grossWeightMg)),
           tareWeightMg: Math.round(Number(it.tareWeightMg || 0)),
           stoneWeightMg: Math.round(Number(it.stoneWeightMg || 0)),
@@ -548,7 +558,10 @@ export default function PosSaleTerminalPage() {
         promiseDate: tenderSplit.promissoryCreditPaise > 0n ? promiseDate : undefined,
         gracePeriodDays,
         chargeInterestIfOverdue,
-        ratePerMonthPct,
+        interestStartTrigger,
+        customInterestStartDate: customInterestStartDate || undefined,
+        compoundingMode,
+        ratePerMonthPct: chargeInterestIfOverdue ? ratePerMonthPct : 0,
         guarantorName: guarantorName.trim() || undefined,
         guarantorPhone: guarantorPhone.trim() || undefined,
         promissoryNoteSigned,
@@ -697,19 +710,14 @@ export default function PosSaleTerminalPage() {
 
             <div>
               <label className="text-[11px] font-bold text-text-muted block mb-1 flex items-center justify-between">
-                <span>Seller/Buyer PAN</span>
-                {isHighValue && <span className="text-[10px] text-red-500 font-bold">MANDATORY</span>}
+                <span>Buyer PAN / Aadhaar (Optional KYC)</span>
               </label>
               <input
                 type="text"
-                placeholder={isHighValue ? 'Mandatory for >= ₹2L' : 'Optional (KYC)'}
+                placeholder="Optional (KYC)"
                 value={customerPanAadhaar}
                 onChange={(e) => setCustomerPanAadhaar(e.target.value.toUpperCase())}
-                className={`w-full px-2.5 py-1.5 bg-surface-2 border rounded-xl font-mono text-xs font-bold ${
-                  isHighValue && !customerPanAadhaar.trim()
-                    ? 'border-red-500 bg-red-500/10 text-red-700'
-                    : 'border-border text-text'
-                }`}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
               />
             </div>
           </div>
@@ -812,8 +820,7 @@ export default function PosSaleTerminalPage() {
                       <strong className="font-bold text-text">{s.name}</strong> •{' '}
                       <span className="font-mono text-primary font-bold">{s.tagNo}</span>
                       <div className="text-[10px] text-text-muted">
-                        Gross: {s.grossWeightGrams}g • Net: {s.netWeightGrams}g • Purity: {s.purityPpt || 916} • HUID:{' '}
-                        {s.huid || 'None'}
+                        Pieces: <strong>{s.quantity || 1} pcs</strong> • Total Net: {(s.netWeightGrams || 0).toFixed(3)} g • Purity: {s.purityPpt || 916}
                       </div>
                     </div>
                     <button
@@ -856,9 +863,25 @@ export default function PosSaleTerminalPage() {
                       required
                     />
                     {it.tagNo && (
-                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-surface-2 border border-border rounded">
-                        🏷️ {it.tagNo}
+                      <span className="text-[10px] font-bold px-2 py-0.5 bg-teal-50 text-teal-800 border border-teal-200 rounded-full">
+                        🏷️ {it.tagNo}{it.availablePieces && it.availablePieces > 1 ? ` · Stock ${it.availablePieces} pcs` : ''}
                       </span>
+                    )}
+                    {it.availablePieces && it.availablePieces > 1 && (
+                      <div className="flex items-center gap-1 text-[11px] font-bold">
+                        <span className="text-text-muted">Sell Pcs:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={it.availablePieces}
+                          value={it.piecesSold || 1}
+                          onChange={(e) => {
+                            const pcs = Math.max(1, Math.min(it.availablePieces || 1, parseInt(e.target.value, 10) || 1));
+                            handleUpdateCartItem(it.clientItemId, 'piecesSold', pcs);
+                          }}
+                          className="w-14 px-2 py-0.5 rounded border border-teal-300 bg-teal-50 text-teal-950 font-bold text-center"
+                        />
+                      </div>
                     )}
                   </div>
 
@@ -1165,20 +1188,18 @@ export default function PosSaleTerminalPage() {
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted">Split Tender Settlement</h2>
 
             <div className="space-y-3 text-xs">
-              {/* Cash Tender */}
+              {/* Cash Tender (Unrestricted) */}
               <div>
                 <label className="font-bold text-text-muted block mb-1 flex justify-between">
                   <span>Cash Payment (₹)</span>
-                  <span className="text-[10px] font-mono text-text-muted">Limit: &lt; ₹2,00,000</span>
+                  <span className="text-[10px] text-emerald-700 font-semibold">No Cash Limit</span>
                 </label>
                 <input
                   type="number"
                   placeholder="₹0"
                   value={cashTenderRupees}
                   onChange={(e) => setCashTenderRupees(e.target.value)}
-                  className={`w-full px-3 py-2 bg-surface-2 border rounded-xl font-bold font-mono text-text ${
-                    cashLimitViolation ? 'border-red-500 bg-red-500/10 text-red-700' : 'border-border'
-                  }`}
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl font-bold text-text"
                 />
               </div>
 
@@ -1277,34 +1298,34 @@ export default function PosSaleTerminalPage() {
               </div>
             </div>
 
-            {/* Promissory Credit Terms (Auto-expands if balance > 0) */}
+            {/* Promissory Credit Terms (Auto-expands if balance > 0; Interest defaults to OFF & fully customizable) */}
             {tenderSplit.promissoryCreditPaise > 0n && (
-              <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-3 text-xs text-amber-900">
-                <h3 className="font-black flex items-center gap-1.5 uppercase text-[11px] tracking-wider text-amber-800">
-                  <FileCheck className="w-4 h-4 text-amber-600" />
-                  Promissory Credit Agreement (Khata / Udhar)
-                </h3>
-
-                <div>
-                  <label className="font-bold block mb-1">Repayment Promise Date (Vaada) *</label>
-                  <input
-                    type="date"
-                    value={promiseDate}
-                    onChange={(e) => setPromiseDate(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-surface border border-amber-500/40 rounded-lg font-bold text-text"
-                    required
-                  />
+              <div className="p-4 bg-rose-50/70 border border-rose-200 rounded-xl space-y-3 text-xs text-rose-950">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold flex items-center gap-1.5 uppercase text-[11px] tracking-wider text-[#ff385c]">
+                    <FileCheck className="w-4 h-4 text-[#ff385c]" />
+                    Khata / Udhar Terms
+                  </h3>
+                  <label className="flex items-center gap-1.5 font-bold cursor-pointer bg-white px-2.5 py-1 rounded-full border border-rose-200">
+                    <input
+                      type="checkbox"
+                      checked={chargeInterestIfOverdue}
+                      onChange={(e) => setChargeInterestIfOverdue(e.target.checked)}
+                      className="rounded text-[#ff385c]"
+                    />
+                    <span>{chargeInterestIfOverdue ? 'Interest: ON' : 'Interest: OFF (0%)'}</span>
+                  </label>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="font-bold block mb-1">Monthly Int %</label>
+                    <label className="font-bold block mb-1">Agreed Due Date (Vaada) *</label>
                     <input
-                      type="number"
-                      step="0.05"
-                      value={ratePerMonthPct}
-                      onChange={(e) => setRatePerMonthPct(parseFloat(e.target.value) || 0)}
-                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg font-mono font-bold text-text"
+                      type="date"
+                      value={promiseDate}
+                      onChange={(e) => setPromiseDate(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-rose-200 rounded-lg font-bold text-text"
+                      required
                     />
                   </div>
                   <div>
@@ -1313,10 +1334,66 @@ export default function PosSaleTerminalPage() {
                       type="number"
                       value={gracePeriodDays}
                       onChange={(e) => setGracePeriodDays(parseInt(e.target.value, 10) || 0)}
-                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg font-mono text-text"
+                      className="w-full px-2.5 py-1.5 bg-white border border-rose-200 rounded-lg text-text"
                     />
                   </div>
                 </div>
+
+                {chargeInterestIfOverdue && (
+                  <div className="p-2.5 rounded-lg bg-white border border-rose-200 space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="font-bold block mb-0.5 text-[11px]">Interest % / mo</label>
+                        <input
+                          type="number"
+                          step="0.05"
+                          value={ratePerMonthPct}
+                          onChange={(e) => setRatePerMonthPct(parseFloat(e.target.value) || 0)}
+                          className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-bold text-text"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-bold block mb-0.5 text-[11px]">Compounding</label>
+                        <select
+                          value={compoundingMode}
+                          onChange={(e: any) => setCompoundingMode(e.target.value)}
+                          className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-semibold text-text"
+                        >
+                          <option value="SIMPLE">Simple</option>
+                          <option value="COMPOUND_HALF_YEARLY">6-Month</option>
+                          <option value="COMPOUND_YEARLY">Yearly</option>
+                          <option value="COMPOUND_MONTHLY">Monthly</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="font-bold block mb-0.5 text-[11px]">Calculate Interest From</label>
+                      <select
+                        value={interestStartTrigger}
+                        onChange={(e: any) => setInterestStartTrigger(e.target.value)}
+                        className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-semibold text-text"
+                      >
+                        <option value="AFTER_PROMISE_DATE">From Agreed Due Date (if delayed)</option>
+                        <option value="FROM_SALE_DATE">From Sale Date (Day 1)</option>
+                        <option value="RETROACTIVE_FROM_SALE_DATE">Retroactive from Sale Date if Overdue</option>
+                        <option value="CUSTOM_START_DATE">Custom Start Date</option>
+                      </select>
+                    </div>
+
+                    {interestStartTrigger === 'CUSTOM_START_DATE' && (
+                      <div>
+                        <label className="font-bold block mb-0.5 text-[11px]">Custom Start Date</label>
+                        <input
+                          type="date"
+                          value={customInterestStartDate}
+                          onChange={(e) => setCustomInterestStartDate(e.target.value)}
+                          className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg text-text"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -1326,7 +1403,7 @@ export default function PosSaleTerminalPage() {
                       placeholder="Jamandar"
                       value={guarantorName}
                       onChange={(e) => setGuarantorName(e.target.value)}
-                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg text-text"
+                      className="w-full px-2 py-1 bg-white border border-border rounded-lg text-text"
                     />
                   </div>
                   <div>
@@ -1336,7 +1413,7 @@ export default function PosSaleTerminalPage() {
                       placeholder="Mobile"
                       value={guarantorPhone}
                       onChange={(e) => setGuarantorPhone(e.target.value)}
-                      className="w-full px-2 py-1 bg-surface border border-border rounded-lg text-text font-mono"
+                      className="w-full px-2 py-1 bg-white border border-border rounded-lg text-text"
                     />
                   </div>
                 </div>
@@ -1356,7 +1433,7 @@ export default function PosSaleTerminalPage() {
             {/* Submit Checkout Button */}
             <button
               type="submit"
-              disabled={submitting || cartItems.length === 0 || cashLimitViolation}
+              disabled={submitting || cartItems.length === 0}
               className="w-full py-3.5 bg-primary text-white font-black text-sm rounded-xl hover:bg-primary/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-lg"
             >
               {submitting ? (
@@ -1571,8 +1648,8 @@ export default function PosSaleTerminalPage() {
               )}
               <div className="flex justify-between">
                 <span className="text-text-muted">Expected Gross Weight:</span>
-                <span className="font-mono font-bold text-text">
-                  {(scaleModalItem.grossWeightMg / 1000).toFixed(3)}g ({scaleModalItem.grossWeightMg}mg)
+                <span className="font-bold text-text">
+                  {(scaleModalItem.grossWeightMg / 1000).toFixed(3)} g
                 </span>
               </div>
             </div>
@@ -1619,7 +1696,7 @@ export default function PosSaleTerminalPage() {
                   {scaleStatus.isWithinTolerance ? (
                     <>
                       <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                      <span>Weight Verified Passed (±20mg Limit)</span>
+                      <span>Weight Verified Passed (±0.020 g Limit)</span>
                     </>
                   ) : (
                     <>
@@ -1628,8 +1705,8 @@ export default function PosSaleTerminalPage() {
                     </>
                   )}
                 </div>
-                <div className="font-mono text-[11px]">
-                  Variance: {scaleStatus.varianceMg > 0 ? `+${scaleStatus.varianceMg}` : scaleStatus.varianceMg}mg
+                <div className="text-[11px]">
+                  Variance: {scaleStatus.varianceMg > 0 ? `+${(scaleStatus.varianceMg / 1000).toFixed(3)}` : (scaleStatus.varianceMg / 1000).toFixed(3)} g
                   {scaleStatus.overridden && ' • Overridden by Manager PIN'}
                 </div>
                 {scaleStatus.error && <div className="text-[11px]">{scaleStatus.error}</div>}

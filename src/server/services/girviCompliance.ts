@@ -26,16 +26,12 @@ export async function getGirviPolicySettings(
   });
 
   const map = new Map<string, unknown>(rows.map((r) => [r.key, r.value]));
-  const rawCashLimit = map.get('girvi.cashLimitPaise');
-  const cashLimitPaise =
-    typeof rawCashLimit === 'number' || typeof rawCashLimit === 'string'
-      ? BigInt(rawCashLimit)
-      : 2000000n; // ₹20,000 Income-tax Act 2025 s.185/188 default threshold
 
   return {
-    cashLimitPaise,
-    strictCashBlock: Boolean(map.get('girvi.strictCashBlock') ?? false),
-    defaultLtvPct: Number(map.get('girvi.defaultLtvPct') ?? 75),
+    // Cash / Bank / UPI limits disabled per shop owner configuration
+    cashLimitPaise: 0n,
+    strictCashBlock: false,
+    defaultLtvPct: Number(map.get('girvi.defaultLtvPct') ?? 65),
     noticeWaitDays: Number(map.get('girvi.noticeWaitDays') ?? 14),
   };
 }
