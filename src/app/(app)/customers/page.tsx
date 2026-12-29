@@ -22,12 +22,27 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+
+/** What this customer still owes, from open udhari and girvi principal. */
+function Dues({ c }: { c: any }) {
+  const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  if (!c.udhariRupees && !c.girviRupees) return <span className="text-xs text-text-muted">Nothing</span>;
+  return (
+    <span className="block text-sm text-ink tabular-nums">
+      {c.udhariRupees > 0 && <span className="block">Udhari {rupees(c.udhariRupees)}</span>}
+      {c.girviRupees > 0 && <span className="block">Girvi {rupees(c.girviRupees)}</span>}
+    </span>
+  );
+}
 
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<CandidateCustomer[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeTag, setActiveTag] = useState<string>('ALL');
+  const [due, setDue] = useState<'' | 'DUES' | 'OVERDUE'>('');
+  const router = useRouter();
 
   // Modal & Drawer States
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -43,6 +58,7 @@ export default function CustomersPage() {
       let url = `/api/v1/customers?limit=50`;
       if (search) url += `&search=${encodeURIComponent(search)}`;
       if (activeTag !== 'ALL') url += `&tag=${activeTag}`;
+      if (due) url += `&due=${due}`;
 
       const res = await fetch(url, { credentials: 'include' });
       const json = await res.json();
@@ -61,7 +77,7 @@ export default function CustomersPage() {
       fetchCustomers();
     }, 300);
     return () => clearTimeout(timer);
-  }, [search, activeTag]);
+  }, [search, activeTag, due]);
 
   const renderTagBadge = (tag: string) => {
     switch (tag) {
@@ -99,7 +115,7 @@ export default function CustomersPage() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setActive360CustomerId(c.id)}
+            onClick={() => router.push(`/customers/${c.id}`)}
             className="w-10 h-10 rounded-lg overflow-hidden bg-amber-100 border border-amber-300 shrink-0 flex items-center justify-center hover:opacity-80 transition cursor-pointer"
             title="View 360° Profile"
           >
@@ -111,7 +127,7 @@ export default function CustomersPage() {
           </button>
 
           <div
-            onClick={() => setActive360CustomerId(c.id)}
+            onClick={() => router.push(`/customers/${c.id}`)}
             className="cursor-pointer group"
           >
             <div className="flex items-center gap-2">
@@ -145,6 +161,10 @@ export default function CustomersPage() {
       ),
     },
     {
+      header: 'Owes us',
+      cell: (c) => <Dues c={c} />,
+    },
+    {
       header: 'Status Tag',
       cell: (c) => renderTagBadge(c.tag),
     },
@@ -155,7 +175,7 @@ export default function CustomersPage() {
         <div className="flex items-center justify-end gap-1">
           <button
             type="button"
-            onClick={() => setActive360CustomerId(c.id)}
+            onClick={() => router.push(`/customers/${c.id}`)}
             className="p-2 text-primary hover:bg-primary/10 rounded-lg transition min-h-[44px] min-w-[44px] flex items-center justify-center"
             title="View 360° History & KYC"
           >
@@ -209,6 +229,8 @@ export default function CustomersPage() {
         {renderTagBadge(c.tag)}
       </div>
 
+      <Dues c={c} />
+
       {c.relationName && (
         <p className="text-xs text-stone-500">
           <span className="font-medium text-stone-700">{c.relationType || 'Rel'}:</span> {c.relationName}
@@ -224,7 +246,7 @@ export default function CustomersPage() {
       <div className="pt-2 border-t border-amber-100 flex items-center justify-between">
         <button
           type="button"
-          onClick={() => setActive360CustomerId(c.id)}
+          onClick={() => router.push(`/customers/${c.id}`)}
           className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline min-h-[44px]"
         >
           <Eye className="w-3.5 h-3.5" /> View 360° History
@@ -289,9 +311,23 @@ export default function CustomersPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by English name, Hindi name (रमेश), phone number..."
+              placeholder="Name, phone, village, bill or girvi number"
               className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-amber-200 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 min-h-[44px]"
             />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {([['', 'Everyone'], ['DUES', 'Owes money'], ['OVERDUE', 'Late']] as const).map(([key, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={due === key}
+                onClick={() => setDue(key)}
+                className={`px-3 min-h-[44px] text-sm rounded-md font-medium ${due === key ? 'bg-primary text-on-primary' : 'border border-hairline text-ink'}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {/* Tag Filter Pills */}

@@ -35,6 +35,23 @@ export async function GET(req: NextRequest) {
         { altPhone: { contains: search } },
         { relationName: { contains: search } },
         { identityDocNumber: { contains: search } },
+        { city: { contains: search } },
+        { sales: { some: { invoiceNo: { contains: search } } } },
+        { girviLoans: { some: { loanNo: { contains: search } } } },
+      ];
+    }
+
+    // Who owes money, and who is late
+    const due = searchParams.get('due');
+    if (due === 'DUES' || due === 'OVERDUE') {
+      const late = due === 'OVERDUE' ? { lt: new Date() } : undefined;
+      whereClause.AND = [
+        {
+          OR: [
+            { customerCredits: { some: { status: { in: ['OPEN', 'PARTIAL', 'OVERDUE'] }, outstandingPrincipalPaise: { gt: 0 }, ...(late ? { promiseDate: late } : {}) } } },
+            { girviLoans: { some: { status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] }, ...(late ? { dueDate: late } : {}) } } },
+          ],
+        },
       ];
     }
 
@@ -48,8 +65,24 @@ export async function GET(req: NextRequest) {
       db.customer.count({ where: whereClause }),
     ]);
 
+    const ids = customers.map((c) => c.id);
+    const [udhari, girvi] = await Promise.all([
+      db.customerCredit.groupBy({
+        by: ['customerId'],
+        where: { customerId: { in: ids }, status: { in: ['OPEN', 'PARTIAL', 'OVERDUE'] } },
+        _sum: { outstandingPrincipalPaise: true },
+      }),
+      db.girviLoan.groupBy({
+        by: ['customerId'],
+        where: { customerId: { in: ids }, status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] } },
+        _sum: { principalPaise: true },
+      }),
+    ]);
+
     const formatted = customers.map((c: any) => ({
       ...c,
+      udhariRupees: Number(udhari.find((u) => u.customerId === c.id)?._sum.outstandingPrincipalPaise ?? 0n) / 100,
+      girviRupees: Number(girvi.find((g) => g.customerId === c.id)?._sum.principalPaise ?? 0n) / 100,
       creditLimitPaise: c.creditLimitPaise.toString(),
       dob: c.dob ? c.dob.toISOString().split('T')[0] : null,
     }));
