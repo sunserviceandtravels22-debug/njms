@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 
@@ -17,7 +18,7 @@ export interface LiveDashboardRates {
 }
 
 function getUtcTodayDate(): Date {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayInIndia();
   return new Date(`${todayStr}T00:00:00.000Z`);
 }
 

@@ -125,7 +125,8 @@ export function computeSarafaSaleItem(input: SarafaSaleItemInput): SarafaSaleIte
     makingChargePaise = BigInt(Math.round((netWeightMg / 1000) * Number(makingVal)));
   } else if (makingType === 'PERCENT') {
     // If entered in basis points (e.g. 1000 = 10%) or percentage
-    const pct = Number(makingVal) > 100 ? Number(makingVal) / 10000 : Number(makingVal) / 100;
+    // PERCENT is always stored in basis points: 1200 = 12%
+    const pct = Number(makingVal) / 10000;
     makingChargePaise = BigInt(Math.round(Number(effectiveMetalValuePaise) * pct));
   } else {
     // FLAT

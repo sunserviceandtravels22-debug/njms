@@ -2,6 +2,7 @@
 // Handles floating-rate wholesaler and supplier purchases pending rate fixation.
 // Supports partial tranche rate fixation, barter metal-to-metal settlement, and cash settlement.
 
+import { todayInIndia } from '@/domain/dates';
 import { db } from '@/server/db';
 import { Prisma, Metal } from '@prisma/client';
 import { writeLog, LogAction } from './activityLog';
@@ -108,7 +109,7 @@ export async function bulkSettleQueue(
       // 6. Handle Barter or Scrap Outflow if applicable
       if (mode === 'LAGDI_BARTER') {
         await PostingRules.postMetalMove(tx, {
-          businessDate: new Date(),
+          businessDate: new Date(todayInIndia()),
           fromLocationId: 'VAULT_BULLION',
           toLocationId: `VENDOR_${lot.vendorId}`,
           metal: 'GOLD',
@@ -122,7 +123,7 @@ export async function bulkSettleQueue(
         });
       } else if (mode === 'SCRAP_OFFSET') {
         await PostingRules.postMetalMove(tx, {
-          businessDate: new Date(),
+          businessDate: new Date(todayInIndia()),
           fromLocationId: 'SCRAP_LOCKER',
           toLocationId: `VENDOR_${lot.vendorId}`,
           metal: 'GOLD',

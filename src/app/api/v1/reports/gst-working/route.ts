@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
     const toStr = searchParams.get('to');
 
     const fromDate = fromStr ? new Date(fromStr) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const toDate = toStr ? new Date(toStr) : new Date();
+    const toDate = toStr ? new Date(toStr) : new Date(todayInIndia());
 
     const sales = await db.sale.findMany({
       where: {

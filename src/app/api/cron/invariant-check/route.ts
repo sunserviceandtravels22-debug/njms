@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextResponse } from 'next/server';
 import { runInvariantCheck } from '@/server/jobs/invariantCheck';
 import { db } from '@/server/db';
@@ -11,7 +12,7 @@ export async function GET() {
     // If any P0 invariant failed, register an ExceptionRecord
     const p0Failures = summary.results.filter((r) => !r.passed && r.severity === 'P0');
     if (p0Failures.length > 0 && (db as any).exceptionRecord) {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayInIndia();
       for (const fail of p0Failures) {
         await (db as any).exceptionRecord.upsert({
           where: {

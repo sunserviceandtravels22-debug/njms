@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { HallmarkService } from '@/server/services/hallmarkService';
@@ -38,7 +39,7 @@ async function handlePOST(req: NextRequest) {
     }
 
     const batch = await HallmarkService.createBatch({
-      dispatchDate: dispatchDate ? new Date(dispatchDate) : new Date(),
+      dispatchDate: dispatchDate ? new Date(dispatchDate) : new Date(todayInIndia()),
       centreId,
       itemIds,
       userId: user.id,

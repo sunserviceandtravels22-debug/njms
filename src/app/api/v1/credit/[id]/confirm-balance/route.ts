@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -21,7 +22,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const credit = await db.customerCredit.findUnique({ where: { id: params.id } });
     if (!credit) return NextResponse.json({ ok: false, error: 'Credit account not found' }, { status: 404 });
 
-    const cDate = confirmedDate ? new Date(confirmedDate) : new Date();
+    const cDate = confirmedDate ? new Date(confirmedDate) : new Date(todayInIndia());
     const dateStr = cDate.toISOString().split('T')[0];
 
     await db.$transaction(async (tx) => {

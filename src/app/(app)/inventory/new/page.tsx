@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Check, Sparkles, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ export default function InventoryIngestionPage() {
   const [purchasePrice, setPurchasePrice] = useState('');
   const [supplierName, setSupplierName] = useState('');
   const [notes, setNotes] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
+  const [purchaseDate, setPurchaseDate] = useState(todayInIndia());
 
   const [goldRate, setGoldRate] = useState(7250); // ₹/g
   const [silverRate, setSilverRate] = useState(88); // ₹/g

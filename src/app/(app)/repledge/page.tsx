@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { TradePartnerSelector } from '@/components/partners/TradePartnerSelector';
@@ -80,7 +81,7 @@ export default function VendorGirviPage() {
 
   // Add to Waiting Queue Modal
   const [recallTarget, setRecallTarget] = useState<any | null>(null);
-  const [recallPromisedDate, setRecallPromisedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [recallPromisedDate, setRecallPromisedDate] = useState(() => todayInIndia());
   const [recallQuoted, setRecallQuoted] = useState('');
   const [recallAdvance, setRecallAdvance] = useState('');
   const [recallUrgent, setRecallUrgent] = useState(false);
@@ -116,7 +117,7 @@ export default function VendorGirviPage() {
   // Settle Vendor Lot / Single Packet Modal
   const [settleTarget, setSettleTarget] = useState<any | null>(null);
   const [settleLinkId, setSettleLinkId] = useState<string>('');
-  const [settleDate, setSettleDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [settleDate, setSettleDate] = useState(() => todayInIndia());
   const [settlePrincipal, setSettlePrincipal] = useState('');
   const [settleInterest, setSettleInterest] = useState('');
   const [settleAsking, setSettleAsking] = useState('');
@@ -136,7 +137,7 @@ export default function VendorGirviPage() {
   const [subNewSanctionRupees, setSubNewSanctionRupees] = useState('');
   const [subNewRatePercent, setSubNewRatePercent] = useState('1.5');
   const [subNewInterestType, setSubNewInterestType] = useState<'SIMPLE' | 'COMPOUND'>('SIMPLE');
-  const [subDate, setSubDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [subDate, setSubDate] = useState(() => todayInIndia());
   const [subPaymentMode, setSubPaymentMode] = useState<'BANK' | 'CASH' | 'UPI'>('BANK');
   const [subExecuting, setSubExecuting] = useState(false);
 
@@ -325,7 +326,7 @@ export default function VendorGirviPage() {
   const openSettleModal = (l: any, singleLink?: any) => {
     setSettleTarget(l);
     setSettleLinkId(singleLink?.linkId || '');
-    setSettleDate(new Date().toISOString().slice(0, 10));
+    setSettleDate(todayInIndia());
     const pAmt = singleLink
       ? Number(singleLink.allocatedPrincipalRupees || 0)
       : parseInt(l.principalPaise, 10) / 100;

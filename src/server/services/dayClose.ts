@@ -8,7 +8,8 @@ import { getPeriodLockConfig } from '@/server/services/periodLock';
 type Client = Prisma.TransactionClient | typeof db;
 const LOCK_KEY = 'accounting.periodLocks';
 
-export const todayInIndia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+import { todayInIndia } from '@/domain/dates';
+export { todayInIndia };
 
 export const dayBefore = (date: string) =>
   new Date(new Date(`${date}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);

@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { girviAccounts } from '@/server/services/girviAccount';
 import { getSessionUser } from '@/server/auth';
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
       getLiveDashboardRates(),
     ]);
 
-    const accounts = await girviAccounts(loans, new Date());
+    const accounts = await girviAccounts(loans, new Date(todayInIndia()));
 
     const formatted = loans.map((l) => {
       let totalGrossWeightMg = 0;
@@ -252,7 +253,7 @@ async function handlePOST(req: NextRequest) {
     }
 
     const principalPaise = rupeesToPaise(pRupees);
-    const lDate = loanDate ? new Date(loanDate) : new Date();
+    const lDate = loanDate ? new Date(loanDate) : new Date(todayInIndia());
     const defaultDueDate = new Date(lDate);
     defaultDueDate.setFullYear(defaultDueDate.getFullYear() + 2);
     const resolvedDueDate = dueDate ? new Date(dueDate) : defaultDueDate;

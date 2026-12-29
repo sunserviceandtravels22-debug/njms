@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -116,7 +117,7 @@ async function handlePOST(req: NextRequest) {
         }
 
         await GlPostingService.postJournalEntry(tx, {
-          journalDate: new Date(),
+          journalDate: new Date(todayInIndia()),
           refType: 'SETTLE_TRANSIT',
           refId: payment.id,
           narration: `UPI/Card settled to Bank (${payment.refId}${utr ? `, UTR: ${utr}` : ''})`,
@@ -145,7 +146,7 @@ async function handlePOST(req: NextRequest) {
             bankName: bankName?.trim() || 'Bank',
             partyName: partyName.trim(),
             amountRupees: parseFloat(amountRupees),
-            chequeDate: chequeDate || new Date().toISOString().split('T')[0],
+            chequeDate: chequeDate || todayInIndia(),
             direction,
             status: 'PENDING',
             createdAt: new Date().toISOString(),

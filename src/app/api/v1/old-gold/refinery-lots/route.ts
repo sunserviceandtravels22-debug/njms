@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -74,7 +75,7 @@ async function handlePOST(req: NextRequest) {
       data: {
         lotNo,
         refineryVendorId,
-        dispatchDate: new Date(),
+        dispatchDate: new Date(todayInIndia()),
         goldGrossMg: Number(goldGrossMg),
         expectedFineMg: Number(expectedFineMg),
         silverGrossMg: Number(silverGrossMg),

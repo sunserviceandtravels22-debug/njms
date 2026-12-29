@@ -136,7 +136,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     // Resolve tranche-aware Sarafa Girvi interest calculation
     const { searchParams } = new URL(req.url);
-    const asOfDateParam = searchParams.get('asOfDate') || new Date().toISOString().split('T')[0];
+    const asOfDateParam = searchParams.get('asOfDate') || todayInIndia();
     const interestModeParam =
       (searchParams.get('interestMode') as InterestMode) ||
       (loan.interestMode as InterestMode) ||

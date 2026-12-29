@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -85,7 +86,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       if (refundPaise > 0n) {
         await tx.payment.create({
           data: {
-            businessDate: new Date(),
+            businessDate: new Date(todayInIndia()),
             refType: PayRefType.SALE,
             refId: order.orderNo,
             direction: Direction.OUT,

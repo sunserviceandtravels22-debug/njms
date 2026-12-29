@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import {
   Coins,
@@ -83,7 +84,7 @@ export default function OldGoldPage() {
   const [activeTab, setActiveTab] = useState<'INTAKE' | 'HISTORY'>('INTAKE');
 
   // Voucher Level Header States
-  const [voucherDate, setVoucherDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [voucherDate, setVoucherDate] = useState(() => todayInIndia());
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerOmniData | null>(null);
   const [walkInName, setWalkInName] = useState('');
   const [walkInPhone, setWalkInPhone] = useState('');

@@ -1,5 +1,6 @@
 'use client';
 
+import { calendarYearStart, monthStart, monthStartBefore, todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Download,
@@ -45,8 +46,8 @@ export default function ReportsPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [dateRange, setDateRange] = useState({
-    start: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-    end: new Date().toISOString().split('T')[0],
+    start: monthStart(todayInIndia()),
+    end: todayInIndia(),
   });
 
   const loadReports = async () => {
@@ -71,18 +72,13 @@ export default function ReportsPage() {
   }, [dateRange]);
 
   const setPresetRange = (preset: 'today' | 'month' | 'quarter' | 'year') => {
-    const end = new Date().toISOString().split('T')[0];
-    let start = new Date();
-    if (preset === 'today') {
-      start = new Date();
-    } else if (preset === 'month') {
-      start = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    } else if (preset === 'quarter') {
-      start = new Date(new Date().getFullYear(), new Date().getMonth() - 3, 1);
-    } else if (preset === 'year') {
-      start = new Date(new Date().getFullYear(), 0, 1);
-    }
-    setDateRange({ start: start.toISOString().split('T')[0], end });
+    const end = todayInIndia();
+    const start =
+      preset === 'today' ? end
+      : preset === 'month' ? monthStart(end)
+      : preset === 'quarter' ? monthStartBefore(end, 3)
+      : calendarYearStart(end);
+    setDateRange({ start, end });
   };
 
   // Export handlers per active tab
@@ -99,7 +95,7 @@ export default function ReportsPage() {
         Metal: s.item?.metalType || 'N/A',
         WeightGrams: s.weightAtSale,
         SellingPriceINR: s.sellingPrice,
-        ProfitINR: s.profit,
+        ProfitINR: s.profit ?? 'not known',
       }));
       exportToCSV(`Sales_Register_${dateRange.start}_to_${dateRange.end}`, data);
     } else if (activeTab === 'girvi') {
@@ -130,10 +126,10 @@ export default function ReportsPage() {
       const data = [
         {
           TaxableAmountINR: reportData.tax?.taxableAmount || 0,
-          CGST_1_5_PCT: reportData.tax?.cgst || 0,
-          SGST_1_5_PCT: reportData.tax?.sgst || 0,
-          IGST_0_PCT: reportData.tax?.igst || 0,
-          TotalGST3PCT: reportData.tax?.totalTax || 0,
+          CGST: reportData.tax?.cgst || 0,
+          SGST: reportData.tax?.sgst || 0,
+          IGST: reportData.tax?.igst || 0,
+          TotalGST: reportData.tax?.totalTax || 0,
         },
       ];
       exportToCSV(`GST_Summary_${dateRange.start}_to_${dateRange.end}`, data);
@@ -172,9 +168,8 @@ export default function ReportsPage() {
     const days: Record<string, any> = {};
     salesData.forEach((s: any) => {
       const d = new Date(s.saleDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-      if (!days[d]) days[d] = { date: d, revenue: 0, profit: 0 };
+      if (!days[d]) days[d] = { date: d, revenue: 0 };
       days[d].revenue += s.sellingPrice;
-      days[d].profit += s.profit;
     });
     return Object.values(days);
   }, [salesData]);
@@ -350,7 +345,7 @@ export default function ReportsPage() {
               </div>
             </div>
             <span className="text-xl sm:text-2xl font-black text-text mt-2 block">
-              ₹{(reportData.inventory?.vaultValuationRupees || 0).toLocaleString('en-IN')}
+              {reportData.inventory?.vaultValuationRupees == null ? 'Set today’s rate' : `₹${reportData.inventory.vaultValuationRupees.toLocaleString('en-IN')}`}
             </span>
             <span className="text-[10px] text-blue-600 font-medium mt-1 block">
               Gold: {reportData.inventory?.goldMassGrams || 0}g | Silver: {reportData.inventory?.silverMassGrams || 0}g
@@ -383,17 +378,16 @@ export default function ReportsPage() {
             <div className="lg:col-span-8 bg-surface p-5 rounded-2xl border border-border shadow-2xs space-y-4">
               <h3 className="text-sm font-bold text-text flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-primary" />
-                Revenue & Realized Profit Trajectory
+                Sales by day
               </h3>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={timeSeriesData.length > 0 ? timeSeriesData : [{ date: 'Today', revenue: 0, profit: 0 }]}>
+                  <AreaChart data={timeSeriesData.length > 0 ? timeSeriesData : [{ date: 'Today', revenue: 0 }]}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                     <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
                     <YAxis stroke="#94a3b8" fontSize={11} hide />
                     <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', backgroundColor: '#0f172a', color: '#fff' }} />
                     <Area type="monotone" dataKey="revenue" stroke="#6366f1" fill="#6366f1" fillOpacity={0.15} strokeWidth={3} />
-                    <Area type="monotone" dataKey="profit" stroke="#10b981" fill="#10b981" fillOpacity={0.15} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -409,8 +403,8 @@ export default function ReportsPage() {
                   <PieChart>
                     <Pie
                       data={[
-                        { name: 'Gold', value: reportData.inventory?.goldMassGrams || 10 },
-                        { name: 'Silver', value: reportData.inventory?.silverMassGrams || 100 },
+                        { name: 'Gold', value: reportData.inventory?.goldMassGrams || 0 },
+                        { name: 'Silver', value: reportData.inventory?.silverMassGrams || 0 },
                       ]}
                       dataKey="value"
                       innerRadius={45}
@@ -472,7 +466,7 @@ export default function ReportsPage() {
                   <th className="p-3">Item Details</th>
                   <th className="p-3">Weight (g)</th>
                   <th className="p-3 text-right">Selling Price</th>
-                  <th className="p-3 text-right">Est. Profit</th>
+                  <th className="p-3 text-right">Profit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -500,7 +494,7 @@ export default function ReportsPage() {
                         ₹{s.sellingPrice?.toLocaleString('en-IN')}
                       </td>
                       <td className="p-3 text-right font-bold text-emerald-600">
-                        +₹{s.profit?.toLocaleString('en-IN')}
+                        {s.profit === null ? <span className="font-normal text-text-muted">not known</span> : `₹${s.profit.toLocaleString('en-IN')}`}
                       </td>
                     </tr>
                   ))
@@ -604,7 +598,7 @@ export default function ReportsPage() {
       {/* TAB CONTENT: GST Summary */}
       {activeTab === 'gst' && reportData && (
         <div className="bg-surface rounded-2xl border border-border p-5 space-y-4">
-          <h3 className="text-sm font-bold text-text">Jewellery GST 3% Tax Breakdown</h3>
+          <h3 className="text-sm font-bold text-text">GST on bills that charged it</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 bg-surface-2 rounded-xl border border-border">
               <span className="text-[10px] font-bold text-text-muted uppercase block">Taxable Sales Turnover</span>
@@ -613,19 +607,19 @@ export default function ReportsPage() {
               </span>
             </div>
             <div className="p-4 bg-surface-2 rounded-xl border border-border">
-              <span className="text-[10px] font-bold text-text-muted uppercase block">CGST (1.5%)</span>
+              <span className="text-[10px] font-bold text-text-muted uppercase block">CGST</span>
               <span className="text-xl font-extrabold text-primary mt-1 block">
                 ₹{(reportData.tax?.cgst || 0).toLocaleString('en-IN')}
               </span>
             </div>
             <div className="p-4 bg-surface-2 rounded-xl border border-border">
-              <span className="text-[10px] font-bold text-text-muted uppercase block">SGST (1.5%)</span>
+              <span className="text-[10px] font-bold text-text-muted uppercase block">SGST</span>
               <span className="text-xl font-extrabold text-primary mt-1 block">
                 ₹{(reportData.tax?.sgst || 0).toLocaleString('en-IN')}
               </span>
             </div>
             <div className="p-4 bg-surface-2 rounded-xl border border-border">
-              <span className="text-[10px] font-bold text-text-muted uppercase block">Total GST Liability (3%)</span>
+              <span className="text-[10px] font-bold text-text-muted uppercase block">Total GST</span>
               <span className="text-xl font-extrabold text-emerald-600 mt-1 block">
                 ₹{(reportData.tax?.totalTax || 0).toLocaleString('en-IN')}
               </span>

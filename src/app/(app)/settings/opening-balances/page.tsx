@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -21,7 +22,7 @@ import OldEntries from '@/components/accounting/OldEntries';
 export default function OpeningBalancesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [openingDate, setOpeningDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [openingDate, setOpeningDate] = useState(() => todayInIndia());
   const [cashRupees, setCashRupees] = useState('0');
   const [bankRupees, setBankRupees] = useState('0');
   const [stockEntries, setStockEntries] = useState<OpeningStockEntryInput[]>([

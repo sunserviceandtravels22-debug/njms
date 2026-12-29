@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -39,7 +40,7 @@ export default function AccountsPage() {
 
   // Manual Voucher Form (ACC-02)
   const [voucherType, setVoucherType] = useState<'CONTRA' | 'RECEIPT' | 'PAYMENT' | 'JOURNAL'>('CONTRA');
-  const [journalDate, setJournalDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [journalDate, setJournalDate] = useState(() => todayInIndia());
   const [narration, setNarration] = useState('');
   const [ownerPin, setOwnerPin] = useState('');
   const [lines, setLines] = useState<VoucherLineInput[]>([

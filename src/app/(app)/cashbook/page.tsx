@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import {
   Wallet,
@@ -54,7 +55,7 @@ interface PaymentItem {
 
 
 export default function CashbookPage() {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayInIndia();
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [modeFilter, setModeFilter] = useState<'ALL' | 'CASH' | 'UPI' | 'BANK'>('ALL');

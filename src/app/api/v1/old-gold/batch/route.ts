@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -161,7 +162,7 @@ async function handlePOST(req: NextRequest) {
     const variancePaise = totalAgreedPaise - totalSuggestedPaise;
     // Unrestricted Cash / Bank / UPI payouts & optional PAN/ID KYC (no caps enforced)
 
-    const vDate = voucherDate ? new Date(voucherDate) : new Date();
+    const vDate = voucherDate ? new Date(voucherDate) : new Date(todayInIndia());
     const datePrefix = vDate.toISOString().slice(2, 10).replace(/-/g, '');
     const voucherNo = `OGV-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
 

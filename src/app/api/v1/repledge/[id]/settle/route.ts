@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -60,7 +61,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ ok: false, error: 'Re-pledge loan is already settled and closed' }, { status: 400 });
     }
 
-    const setDate = settlementDate ? new Date(settlementDate) : new Date();
+    const setDate = settlementDate ? new Date(settlementDate) : new Date(todayInIndia());
 
     // Determine target location for returned items if closing
     let vaultLocationId = returnToLocationId;

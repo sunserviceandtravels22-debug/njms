@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -208,7 +209,7 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Vendor name / ID is required' }, { status: 400 });
     }
 
-    const repDate = repledgeDate ? new Date(repledgeDate) : new Date();
+    const repDate = repledgeDate ? new Date(repledgeDate) : new Date(todayInIndia());
     const girviIdsToLink: string[] = Array.isArray(selectedGirviIds) && selectedGirviIds.length > 0
       ? selectedGirviIds
       : girviId

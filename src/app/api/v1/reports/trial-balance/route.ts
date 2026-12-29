@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { GlPostingService } from '@/server/services/glPosting';
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const asOfStr = searchParams.get('asOf');
-    const asOf = asOfStr ? new Date(asOfStr) : new Date();
+    const asOf = asOfStr ? new Date(asOfStr) : new Date(todayInIndia());
 
     const result = await GlPostingService.getTrialBalance(asOf);
 

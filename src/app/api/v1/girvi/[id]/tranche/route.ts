@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -47,7 +48,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ ok: false, error: `Cannot modify a ${loan.status} loan` }, { status: 400 });
     }
 
-    const txDate = effectiveDate ? new Date(effectiveDate) : new Date();
+    const txDate = effectiveDate ? new Date(effectiveDate) : new Date(todayInIndia());
     const pm = (paymentMode || 'CASH').toUpperCase();
     const payModeEnum = pm === 'UPI' ? PayMode.UPI : pm === 'BANK' ? PayMode.BANK : PayMode.CASH;
     const ratePct = newRatePerMonthPct !== undefined && newRatePerMonthPct !== ''

@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useRef, useState, useEffect } from 'react';
 import {
   ShoppingCart,
@@ -55,7 +56,7 @@ export default function PosSaleTerminalPage() {
   const [ratesLoading, setRatesLoading] = useState(false);
 
   // Invoice Header
-  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [invoiceDate, setInvoiceDate] = useState(() => todayInIndia());
   const [gstMode, setGstMode] = useState<GstRegimeMode>('STANDARD_3PCT');
   const [gstEnabled, setGstEnabled] = useState(true);
   const [gstRateBp, setGstRateBp] = useState(300);

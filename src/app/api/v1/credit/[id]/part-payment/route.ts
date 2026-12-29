@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -73,7 +74,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ ok: false, error: 'Credit account is already fully settled' }, { status: 400 });
     }
 
-    const payDate = paymentDate ? new Date(paymentDate) : new Date();
+    const payDate = paymentDate ? new Date(paymentDate) : new Date(todayInIndia());
 
     // Compute exact running-balance period interest up to payDate
     const calc = computeCreditInterest({

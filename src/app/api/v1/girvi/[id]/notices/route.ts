@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -70,7 +71,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ ok: false, error: 'Girvi loan not found' }, { status: 404 });
     }
 
-    const sent = sentDate ? new Date(sentDate) : new Date();
+    const sent = sentDate ? new Date(sentDate) : new Date(todayInIndia());
     // Default 14-day SLA deadline for statutory borrower response
     const sla = slaBreachDate
       ? new Date(slaBreachDate)

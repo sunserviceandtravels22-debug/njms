@@ -1,12 +1,16 @@
 // Dashboard Summary API — aggregates real KPIs from all modules
 // Implements: FR-DSH-01 | Doc: 03_TECH §6
 
+import { addDays } from '@/domain/dates';
+import { udhariDue } from '@/server/services/udhariDue';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
+
+const weekday = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
 
 export async function GET(req: NextRequest) {
   try {
@@ -19,10 +23,7 @@ export async function GET(req: NextRequest) {
     const todayStr = todayInIndia(); // India time: after midnight is already the new day
     const todayStart = new Date(`${todayStr}T00:00:00.000Z`);
 
-    const pastDate = new Date();
-    pastDate.setDate(pastDate.getDate() - 6);
-    const pastStr = pastDate.toISOString().split('T')[0];
-    const sevenDaysAgo = new Date(`${pastStr}T00:00:00.000Z`);
+    const sevenDaysAgo = new Date(`${addDays(todayStr, -6)}T00:00:00.000Z`);
 
     // ── 1. Today's sales (Sale model, totalPaise field) ──────────────────────
     const todaySales = await db.sale.aggregate({
@@ -37,10 +38,10 @@ export async function GET(req: NextRequest) {
     // ── 2. Active Khata / Credit outstanding — from live CustomerCredit open accounts
     const openCredits = await db.customerCredit.findMany({
       where: { status: { in: ['OPEN', 'PARTIAL', 'OVERDUE'] } },
-      select: { outstandingPrincipalPaise: true, customerId: true },
+      include: { payments: true },
     });
     const creditOutstandingPaise = openCredits.reduce(
-      (s, c) => s + (c.outstandingPrincipalPaise || 0n),
+      (s, c) => s + udhariDue(c, todayStr).totalPaise,
       0n
     );
     const creditCustomerCount = new Set(openCredits.map((c) => c.customerId)).size;
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
     // ── 3. Active girvi + Active Vendor Girvi (Re-Pledge) ───────────────────
     const [girviActive, repledgeActive] = await Promise.all([
       db.girviLoan.aggregate({
-        where: { status: { in: ['ACTIVE', 'PARTIAL'] } },
+        where: { status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] } },
         _sum: { principalPaise: true },
         _count: { _all: true },
       }),
@@ -83,8 +84,8 @@ export async function GET(req: NextRequest) {
     const latestSnapshot = await db.rateSnapshot.findFirst({
       orderBy: { effectiveAt: 'desc' },
     });
-    const goldRate24 = latestSnapshot?.gold24Paise ?? BigInt(700_000);   // ₹7000/g default
-    const silverRate = latestSnapshot?.silver999Paise ?? BigInt(85_000); // ₹85/g default
+    const goldRate24 = latestSnapshot?.gold24Paise ?? null;
+    const silverRate = latestSnapshot?.silver999Paise ?? null;
 
     const stockItems = await db.inventoryItem.findMany({
       where: { status: 'IN_STOCK' },
@@ -100,6 +101,7 @@ export async function GET(req: NextRequest) {
       if (item.metal === 'GOLD') totalGoldWeightMg += item.netWeightMg;
       else if (item.metal === 'SILVER') totalSilverWeightMg += item.netWeightMg;
       const rate = item.metal === 'GOLD' ? goldRate24 : silverRate;
+      if (!rate) continue;
       const fineMg = BigInt(Math.round((item.netWeightMg * item.purityPpt) / 1000));
       vaultValuePaise += (fineMg * rate) / BigInt(1000);
     }
@@ -115,13 +117,11 @@ export async function GET(req: NextRequest) {
 
     const dayMap: Record<string, { revenue: number }> = {};
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const key = d.toLocaleDateString('en-IN', { weekday: 'short' });
+      const key = weekday(new Date(addDays(todayStr, -i)));
       dayMap[key] = { revenue: 0 };
     }
     for (const sale of recentSales) {
-      const key = new Date(sale.date).toLocaleDateString('en-IN', { weekday: 'short' });
+      const key = weekday(sale.date);
       if (dayMap[key]) {
         dayMap[key].revenue += Number(sale.totalPaise) / 100;
       }
@@ -135,15 +135,11 @@ export async function GET(req: NextRequest) {
     const categoryGroups = await db.inventoryItem.groupBy({
       by: ['category'],
       where: { status: 'IN_STOCK' },
-      _count: { _all: true },
-      orderBy: { _count: { category: 'desc' } },
+      _sum: { quantity: true },
+      orderBy: { _sum: { quantity: 'desc' } },
       take: 6,
     });
-
-    const categoryData = categoryGroups.map((g) => ({
-      name: g.category,
-      value: g._count._all,
-    }));
+    const categoryData = categoryGroups.map((g) => ({ name: g.category, value: g._sum.quantity ?? 0 }));
 
     // ── 7. Rates from dailyRate or latest available snapshot ──────────────────
     let rates = await db.dailyRate.findMany({
@@ -168,6 +164,11 @@ export async function GET(req: NextRequest) {
 
     // ── 8. Recent customers ──────────────────────────────────────────────────
     const recentCustomerCount = await db.customer.count();
+    const vendors = await db.tradePartner.findMany({
+      where: { id: { in: [...vendorMap.keys()] } },
+      select: { id: true, name: true },
+    });
+    const vendorName = (id: string) => vendors.find((v) => v.id === id)?.name ?? id;
 
     return NextResponse.json({
       ok: true,
@@ -185,12 +186,13 @@ export async function GET(req: NextRequest) {
           vendorMonthlyIntPaise: vendorMonthlyIntPaise.toString(),
           topVendors: Array.from(vendorMap.values()).slice(0, 4).map((v) => ({
             vendorId: v.vendorId,
+            name: vendorName(v.vendorId),
             lots: v.lots,
             packets: v.packets,
             principalPaise: v.principalPaise.toString(),
           })),
         },
-        vaultValuePaise: vaultValuePaise.toString(),
+        vaultValuePaise: goldRate24 && silverRate ? vaultValuePaise.toString() : null,
         totalStockCount,
         totalGoldWeightGrams: (totalGoldWeightMg / 1000).toFixed(2),
         totalSilverWeightGrams: (totalSilverWeightMg / 1000).toFixed(2),

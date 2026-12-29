@@ -1,8 +1,10 @@
 // Implements: FR-CUS-08 | Screen: S-21 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §29, §6
 // Everything one customer has done with the shop, read from the ledgers. Writes nothing.
+import { todayInIndia } from '@/domain/dates';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { girviAccounts } from '@/server/services/girviAccount';
+import { udhariDue } from '@/server/services/udhariDue';
 
 export type PartyKind = 'SALE' | 'MONEY_IN' | 'MONEY_OUT' | 'GIRVI' | 'UDHARI' | 'ORDER' | 'JANGAD' | 'OLD_METAL';
 
@@ -25,7 +27,7 @@ export async function partyLedger(customerId: string) {
   const [sales, girvi, credits, orders, jangad, oldMetal, metalCredits, notes] = await Promise.all([
     db.sale.findMany({ where: { customerId }, include: { items: true }, orderBy: { date: 'desc' } }),
     db.girviLoan.findMany({ where: { customerId }, include: { items: true }, orderBy: { date: 'desc' } }),
-    db.customerCredit.findMany({ where: { customerId }, orderBy: { agreementDate: 'desc' } }),
+    db.customerCredit.findMany({ where: { customerId }, include: { payments: true }, orderBy: { agreementDate: 'desc' } }),
     db.customOrder.findMany({ where: { customerId }, orderBy: { orderDate: 'desc' } }),
     db.jangadVoucher.findMany({ where: { customerId }, include: { items: true }, orderBy: { issuedDate: 'desc' } }),
     db.oldGoldVoucher.findMany({ where: { customerId }, orderBy: { voucherDate: 'desc' } }),
@@ -44,7 +46,7 @@ export async function partyLedger(customerId: string) {
     ...oldMetal.flatMap((v) => [v.id, v.voucherNo]),
   ];
   const payments = await db.payment.findMany({ where: { refId: { in: refs } }, orderBy: [{ businessDate: 'desc' }, { createdAt: 'desc' }] });
-  const accounts = await girviAccounts(girvi, new Date());
+  const accounts = await girviAccounts(girvi, new Date(todayInIndia()));
 
   // Advance held = what the accounts say is owed back to this customer
   const advanceLines = await db.glLine.findMany({
@@ -57,8 +59,10 @@ export async function partyLedger(customerId: string) {
   const openCredits = credits.filter((c) => c.status !== 'CLOSED' && c.status !== 'WRITTEN_OFF');
   const girviPrincipal = openGirvi.reduce((n, g) => n + accounts.get(g.id)!.principalOpenPaise, 0n);
   const girviInterest = openGirvi.reduce((n, g) => n + accounts.get(g.id)!.interestDuePaise, 0n);
-  const udhari = openCredits.reduce((n, c) => n + c.outstandingPrincipalPaise, 0n);
-  const today = day(new Date());
+  const dues = openCredits.map((c) => udhariDue(c, todayInIndia()));
+  const udhari = dues.reduce((n, d) => n + d.totalPaise, 0n);
+  const udhariInterestPaise = dues.reduce((n, d) => n + d.interestPaise, 0n);
+  const today = todayInIndia();
   const overdueUdhari = openCredits.filter((c) => day(c.promiseDate) < today).length;
   const overdueGirvi = openGirvi.filter((g) => g.dueDate && day(g.dueDate) < today).length;
 
@@ -142,6 +146,7 @@ export async function partyLedger(customerId: string) {
       girviPrincipalRupees: rupees(girviPrincipal),
       girviInterestRupees: rupees(girviInterest),
       udhariRupees: rupees(udhari),
+      udhariInterestRupees: rupees(udhariInterestPaise),
       advanceRupees: rupees(advancePaise > 0n ? advancePaise : 0n),
       netRupees: rupees(girviPrincipal + girviInterest + udhari - advancePaise),
       metalCreditGrams: Number(metalCredits.reduce((n, m) => n + m.balanceFineMg, 0n)) / 1000,

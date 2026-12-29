@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -87,7 +88,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
   const [redeemInterest, setRedeemInterest] = useState('');
   const [redeemMode, setRedeemMode] = useState('CASH');
   const [redeemPin, setRedeemPin] = useState('');
-  const [settleDate, setSettleDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [settleDate, setSettleDate] = useState<string>(todayInIndia());
   const [settleMode, setSettleMode] = useState<InterestMode>('COMPOUND_YEARLY');
   const [partPrincipal, setPartPrincipal] = useState('');
   const [partInterest, setPartInterest] = useState('');
@@ -374,7 +375,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
             topupRupees: json.data.topupRupees,
             newPrincipalRupees: json.data.newPrincipalRupees,
             ratePerMonthPct: json.data.ratePerMonthPct,
-            date: new Date().toISOString().split('T')[0],
+            date: todayInIndia(),
           });
           setPrintDocType('TOPUP_RECEIPT');
         }

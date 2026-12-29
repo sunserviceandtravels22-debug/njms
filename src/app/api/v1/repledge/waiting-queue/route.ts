@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -73,7 +74,7 @@ export async function GET() {
       }
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayInIndia();
 
     const queueItems: any[] = [];
     const availableForQueue: any[] = [];

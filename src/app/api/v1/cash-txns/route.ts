@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -38,7 +39,7 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Amount must be greater than zero' }, { status: 400 });
     }
 
-    const date = businessDate ? new Date(businessDate) : new Date();
+    const date = businessDate ? new Date(businessDate) : new Date(todayInIndia());
 
     // Enforce 10-minute duplicate guard unless explicitly bypassed with forceDuplicate=true
     if (!forceDuplicate) {

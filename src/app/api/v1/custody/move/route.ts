@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -36,7 +37,7 @@ async function handlePOST(req: NextRequest) {
         fromLocationId: fromLocationId || null,
         toLocationId,
         movedAt: new Date(),
-        businessDate: new Date(),
+        businessDate: new Date(todayInIndia()),
         reasonCode,
         byUserId: user.id,
         note: note?.trim() || null,

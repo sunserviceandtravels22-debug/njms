@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -93,7 +94,7 @@ async function handlePOST(req: NextRequest) {
         postSupplierPurchase(tx, {
           refType: 'RATE_FIX',
           refId: fixEvent.id,
-          date: new Date(),
+          date: new Date(todayInIndia()),
           userId: user.id,
           paise: calculation.metalValueDeltaPaise,
           narration: 'Rate fixed: difference from the provisional value',
@@ -148,7 +149,7 @@ async function handlePOST(req: NextRequest) {
       await postSupplierPurchase(tx, {
         refType: 'PURCHASE_LOT',
         refId: lot.id,
-        date: new Date(),
+        date: new Date(todayInIndia()),
         userId: user.id,
         paise: lot.provisionalValuePaise,
         narration: `Metal bought on account ${lot.vendorInvoiceNo ?? ''}`.trim(),

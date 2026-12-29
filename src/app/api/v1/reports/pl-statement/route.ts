@@ -1,6 +1,7 @@
 // Sprint 9: P&L Statement API Route
 // GET /api/v1/reports/pl-statement?from=YYYY-MM-DD&to=YYYY-MM-DD
 
+import { financialYearStart, todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -14,8 +15,8 @@ export async function GET(req: NextRequest) {
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
-    const fromStr = searchParams.get('from') || new Date(new Date().getFullYear(), 3, 1).toISOString().slice(0, 10);
-    const toStr = searchParams.get('to') || new Date().toISOString().slice(0, 10);
+    const fromStr = searchParams.get('from') || financialYearStart(todayInIndia());
+    const toStr = searchParams.get('to') || todayInIndia();
 
     const fromDate = new Date(fromStr);
     const toDate = new Date(toStr);

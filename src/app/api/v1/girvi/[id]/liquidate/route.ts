@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -111,7 +112,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       // Post recovered funds to Cashbook
       await tx.payment.create({
         data: {
-          businessDate: new Date(),
+          businessDate: new Date(todayInIndia()),
           refType: PayRefType.GIRVI,
           refId: loan.loanNo,
           direction: Direction.IN,
@@ -149,7 +150,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         }
 
         await GlPostingService.postJournalEntry(tx, {
-          journalDate: new Date(),
+          journalDate: new Date(todayInIndia()),
           refType: 'GIRVI_LIQUIDATION',
           refId: liq.liquidationNo,
           narration: `Auction liquidation of Girvi Loan #${loan.loanNo} - Buyer: ${buyerName || 'Open Market'}`,

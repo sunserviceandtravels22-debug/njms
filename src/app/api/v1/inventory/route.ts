@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -185,7 +186,7 @@ async function handlePOST(req: NextRequest) {
     if (provisionalRatePerGram) attributesJson.provisionalRatePerGram = parseFloat(provisionalRatePerGram);
     if (purchaseTerms === 'ON_CREDIT_FLOATING_RATE') {
       attributesJson.settlementStatus = 'UNSETTLED';
-      attributesJson.receivedDate = new Date().toISOString().split('T')[0];
+      attributesJson.receivedDate = todayInIndia();
     }
 
     const ruleRow = await db.setting.findUnique({ where: { key: 'shop.rules' } });

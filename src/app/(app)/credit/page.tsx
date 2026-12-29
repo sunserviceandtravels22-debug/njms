@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { addDays, todayInIndia } from '@/domain/dates';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   BookOpen,
   Calculator,
@@ -160,9 +161,9 @@ export default function CustomerKhata360Page() {
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [newCustomer, setNewCustomer] = useState<CustomerOmniData | null>(null);
   const [newPrincipal, setNewPrincipal] = useState('');
-  const [newAgreementDate, setNewAgreementDate] = useState(new Date().toISOString().slice(0, 10));
+  const [newAgreementDate, setNewAgreementDate] = useState(todayInIndia());
   const [newPromiseDate, setNewPromiseDate] = useState(
-    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+    addDays(todayInIndia(), 30)
   );
   const [newInterestOn, setNewInterestOn] = useState(false); // Default OFF
   const [newRatePct, setNewRatePct] = useState('1.5');
@@ -194,7 +195,7 @@ export default function CustomerKhata360Page() {
   const [termsBanner, setTermsBanner] = useState<string | null>(null);
 
   // Interactive What-If Calculator (Simulation)
-  const [simAsOfDate, setSimAsOfDate] = useState(new Date().toISOString().slice(0, 10));
+  const [simAsOfDate, setSimAsOfDate] = useState(todayInIndia());
   const [simMode, setSimMode] = useState<'SAVED' | 'ON' | 'OFF'>('SAVED');
   const [simRate, setSimRate] = useState('');
   const [simTrigger, setSimTrigger] = useState('');
@@ -204,7 +205,7 @@ export default function CustomerKhata360Page() {
   const [allocMode, setAllocMode] = useState<
     'INTEREST_FIRST' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY' | 'CUSTOM_SPLIT'
   >('CUSTOM_SPLIT');
-  const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
+  const [payDate, setPayDate] = useState(todayInIndia());
   const [payMode, setPayMode] = useState<'CASH' | 'UPI' | 'BANK' | 'CARD' | 'CHEQUE'>('CASH');
   const [quickPayAmount, setQuickPayAmount] = useState('');
   const [agreedInterestRupees, setAgreedInterestRupees] = useState('0');
@@ -245,6 +246,10 @@ export default function CustomerKhata360Page() {
     fetchCredits();
   }, [fetchCredits]);
 
+  const [statementError, setStatementError] = useState('');
+  // The latest request wins, so one customer's figures never appear under another's name
+  const statementRequest = useRef(0);
+
   const loadStatement = useCallback(
     async (
       creditId: string,
@@ -257,6 +262,8 @@ export default function CustomerKhata360Page() {
       }
     ) => {
       setStatementLoading(true);
+      setStatementError('');
+      const request = ++statementRequest.current;
       try {
         const qs = new URLSearchParams();
         qs.set('asOfDate', opts?.asOfDate || simAsOfDate);
@@ -274,7 +281,11 @@ export default function CustomerKhata360Page() {
           credentials: 'include',
         });
         const json = await res.json();
-        if (json.ok) {
+        if (request !== statementRequest.current) return;
+        if (!json.ok) {
+          setStatementData(null);
+          setStatementError(json.error || 'Could not work out this account.');
+        } else {
           setStatementData(json.data);
           // Sync default agreed numbers cleanly when statement loads
           const sugInt = paiseToNum(json.data.statement.accruedInterestPaise);
@@ -283,17 +294,22 @@ export default function CustomerKhata360Page() {
           setAgreedPrincipalRupees(String(Math.round(remPrin)));
           setWaivedInterestRupees('0');
         }
+      } catch {
+        if (request !== statementRequest.current) return;
+        setStatementData(null);
+        setStatementError('No connection. The figures could not be loaded.');
       } finally {
-        setStatementLoading(false);
+        if (request === statementRequest.current) setStatementLoading(false);
       }
     },
     [simAsOfDate, simMode, simRate, simTrigger, simCompounding]
   );
 
   const openKhata360 = (c: CreditRow, initialTab: 'CALCULATOR' | 'PAYMENT' | 'BREAKDOWN' = 'CALCULATOR') => {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = todayInIndia();
     setSelectedCredit(c);
     setModalTab(initialTab);
+    setStatementData(null);
     setTermsBanner(null);
     setPayFeedback(null);
     setWriteOffOpen(false);
@@ -468,7 +484,7 @@ export default function CustomerKhata360Page() {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmedDate: new Date().toISOString().slice(0, 10), mode: 'SIGNED_SLIP' }),
+      body: JSON.stringify({ confirmedDate: todayInIndia(), mode: 'SIGNED_SLIP' }),
     });
     const json = await res.json();
     if (json.ok) {
@@ -1119,6 +1135,11 @@ export default function CustomerKhata360Page() {
 
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto p-6">
+              {statementError && (
+                <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                  {statementError}
+                </p>
+              )}
               {/* Live Summary Strip */}
               <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -1261,7 +1282,7 @@ export default function CustomerKhata360Page() {
                       <button
                         type="button"
                         onClick={() => {
-                          const todayStr = new Date().toISOString().slice(0, 10);
+                          const todayStr = todayInIndia();
                           setSimAsOfDate(todayStr);
                           setSimMode('SAVED');
                           setSimRate('');
@@ -1333,7 +1354,10 @@ export default function CustomerKhata360Page() {
 
                     <button
                       type="button"
-                      onClick={() => loadStatement(selectedCredit.id)}
+                      onClick={() => {
+                        loadStatement(selectedCredit.id);
+                        setModalTab('BREAKDOWN');
+                      }}
                       disabled={statementLoading}
                       className="w-full rounded-xl bg-amber-600 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-amber-700"
                     >

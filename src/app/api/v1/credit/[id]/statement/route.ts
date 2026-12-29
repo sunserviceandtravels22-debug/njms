@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
+import { todayInIndia } from '@/domain/dates';
 import { computeCreditInterest } from '@/domain/interest/creditInterest';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     const { id } = params;
     const { searchParams } = new URL(req.url);
-    const asOfDate = searchParams.get('asOfDate') || new Date().toISOString();
+    const asOfDate = searchParams.get('asOfDate') || todayInIndia();
     const simInterestOn = searchParams.get('simInterest'); // '1' | '0'
     const simRate = searchParams.get('simRate');
     const simTrigger = searchParams.get('simTrigger');

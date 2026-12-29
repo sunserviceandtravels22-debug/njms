@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -41,7 +42,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       notes,
     } = body;
 
-    const payDate = paymentDate ? new Date(paymentDate) : new Date();
+    const payDate = paymentDate ? new Date(paymentDate) : new Date(todayInIndia());
     const { interestDuePaise } = await girviAccount(loan, payDate);
 
     let pPaid = parseFloat(principalPaidRupees) || 0;

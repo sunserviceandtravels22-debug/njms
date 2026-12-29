@@ -83,7 +83,7 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
         {[
           ['Girvi principal', money(m.girviPrincipalRupees)],
           ['Girvi interest today', money(m.girviInterestRupees)],
-          ['Udhari', money(m.udhariRupees)],
+          [m.udhariInterestRupees > 0 ? 'Udhari with interest' : 'Udhari', money(m.udhariRupees)],
           ['Advance with us', money(m.advanceRupees)],
           [m.netRupees >= 0 ? 'Net to collect' : 'Net we owe', money(Math.abs(m.netRupees))],
         ].map(([label, value]) => (

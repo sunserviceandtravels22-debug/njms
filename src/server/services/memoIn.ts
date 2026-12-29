@@ -1,6 +1,7 @@
 // Implements: D12-WHS-01..27 | Doc: 13 §51, §52, §54
 // Service layer for receiving wholesaler memo-in lots, creating inventory items, holds, returns, and loss settlements.
 
+import { todayInIndia } from '@/domain/dates';
 import { db } from '@/server/db';
 import { Prisma, Metal, AlterPolicy, RateMode } from '@prisma/client';
 import { getRateStamp } from './rateSnapshot';
@@ -257,7 +258,7 @@ export async function returnMemoLine(
       purityPpt: line.testedPurityPpt ?? line.statedPurityPpt,
       grossWeightMg: line.grossMg,
       netWeightMg: line.netMg,
-      businessDate: new Date(),
+      businessDate: new Date(todayInIndia()),
       userId,
     });
 
@@ -319,7 +320,7 @@ export async function returnAllRemainingMemoLines(
         purityPpt: line.testedPurityPpt ?? line.statedPurityPpt,
         grossWeightMg: line.grossMg,
         netWeightMg: line.netMg,
-        businessDate: new Date(),
+        businessDate: new Date(todayInIndia()),
         userId,
       });
 
@@ -384,7 +385,7 @@ export async function settleMemoLoss(
     await postSupplierPurchase(tx, {
       refType: 'MEMO_LOSS',
       refId: loss.id,
-      date: new Date(),
+      date: new Date(todayInIndia()),
       userId,
       paise: payablePaise,
       account: '4002',
@@ -489,7 +490,7 @@ export async function convertMemoToSale(
       data: {
         invoiceNo,
         customerId: input.customerId ?? null,
-        date: new Date(),
+        date: new Date(todayInIndia()),
         subtotalPaise: conversion.customerSale.taxablePaise,
         discountPaise: 0n,
         taxablePaise: conversion.customerSale.taxablePaise,
@@ -591,7 +592,7 @@ export async function convertMemoToSale(
     } else {
       await tx.payment.create({
         data: {
-          businessDate: new Date(),
+          businessDate: new Date(todayInIndia()),
           refType: 'SALE',
           refId: invoiceNo,
           direction: 'IN',
@@ -603,7 +604,7 @@ export async function convertMemoToSale(
       });
     }
     await postEntry(tx, {
-      date: new Date(),
+      date: new Date(todayInIndia()),
       refType: 'POS_SALE',
       refId: invoiceNo,
       narration: `Memo piece sold on ${invoiceNo}`,
@@ -618,7 +619,7 @@ export async function convertMemoToSale(
     await postSupplierPurchase(tx, {
       refType: 'MEMO_PURCHASE',
       refId: purchaseLot.id,
-      date: new Date(),
+      date: new Date(todayInIndia()),
       userId,
       paise: payablePaise,
       account: '4003',
@@ -634,7 +635,7 @@ export async function convertMemoToSale(
       purityPpt: line.testedPurityPpt ?? line.statedPurityPpt,
       grossWeightMg: line.grossMg,
       netWeightMg: line.netMg,
-      businessDate: new Date(),
+      businessDate: new Date(todayInIndia()),
       userId,
     });
 

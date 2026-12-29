@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
@@ -200,7 +201,7 @@ export default function GirviPage() {
 
   const [principalInput, setPrincipalInput] = useState('');
   const [interestPct, setInterestPct] = useState('1.5');
-  const [loanDateInput, setLoanDateInput] = useState(new Date().toISOString().split('T')[0]);
+  const [loanDateInput, setLoanDateInput] = useState(todayInIndia());
   const [dueDateInput, setDueDateInput] = useState(() => {
     const d = new Date();
     d.setFullYear(d.getFullYear() + 2);
@@ -502,7 +503,7 @@ export default function GirviPage() {
       setPrincipalInput('');
       setWizardGoldRateOverride('');
       setWizardSilverRateOverride('');
-      setLoanDateInput(new Date().toISOString().split('T')[0]);
+      setLoanDateInput(todayInIndia());
       setOrnaments([newRow(selectedLocationId)]);
       fetchLoans();
     } catch (err: any) {

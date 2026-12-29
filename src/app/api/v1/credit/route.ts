@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -77,7 +78,7 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    const now = new Date();
+    const now = new Date(todayInIndia());
     const saleIds = promissoryCredits
       .map((c) => c.saleId)
       .filter((sid): sid is string => Boolean(sid));
@@ -318,7 +319,7 @@ async function handlePOST(req: NextRequest) {
         await tx.creditPayment.create({
           data: {
             creditId: cr.id,
-            paymentDate: new Date(),
+            paymentDate: new Date(todayInIndia()),
             amountPaise: toPay,
             principalPaise: toPay,
             interestPaise: 0n,
@@ -335,7 +336,7 @@ async function handlePOST(req: NextRequest) {
     // Record cashbook payment
     const received = await tx.payment.create({
       data: {
-        businessDate: new Date(),
+        businessDate: new Date(todayInIndia()),
         refType: PayRefType.CREDIT,
         refId: customerId,
         direction: Direction.IN,

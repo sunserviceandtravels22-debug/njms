@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -47,7 +48,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const reversalRow = await runInTransaction(async (tx) => {
       const row = await tx.payment.create({
       data: {
-        businessDate: new Date(),
+        businessDate: new Date(todayInIndia()),
         refType: existing.refType || PayRefType.CASHBOOK,
         refId: `REV-${existing.refId || existing.id}`,
         direction: oppositeDirection,

@@ -29,6 +29,7 @@
 | 2026-12-29 | Planned, not built: wholesaler metal account (bhav katna), billing from stock only, metal position, menus. Waiting for owner answers: `docs/plans/2026-12-29-part1-wholesaler-metal-billing-plan.md`. Purchase-lot accounts posting is on a route no screen calls; the Rate Cut Queue posts nothing to accounts. | plan §1, §12 |
 | 2026-12-29 | Planned, not built: customer list and 360 (part2), bills, receipts, Khata 360 and calculations (part3), remaining items and build order (part4), in `docs/plans/2026-12-29-part*.md`. Found: profit and loss default period is empty from 1 Jan to 31 Mar; compound udhari restarts on payment; percent making of 100 reads as 100%. | part4 §3 |
 | 2026-12-29 | Planned, not built: stock module (part5), dashboard (part6), sales history (part7), mockup in `docs/plans/mockups/`. Found: `/api/v1/reports` and `/api/v1/sales/history` report profit as a fixed 15% of the sale; dashboard girvi figures leave out overdue loans; stock and sales lists stop at 100 and 150 rows. | part4 §3 |
+| 2026-12-29 | Built, stage 0 (urgent fixes): India date for every saved and shown day; financial year default; percent making always basis points; Khata breakdown button and stale figures; Report Centre from real records (no 15% profit, no assumed GST or rates); old history screen redirects to Sales; dashboard includes overdue girvi and udhari interest, cards open their lists. 157 unit, 11 database flow tests. Not yet live. | part4 §3 |
 
 ## Open questions (from PRD §9)
 | # | Question | Answer | Blocks |

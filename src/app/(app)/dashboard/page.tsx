@@ -332,13 +332,15 @@ export default function DashboardPage() {
         {[
           {
             title: "Today's Sales",
+            href: '/sales',
             value: loading ? '—' : data ? formatINR(data.todaySalesAmountPaise) : '₹0',
             count: loading ? '' : data ? `${data.todaySalesCount} transaction${data.todaySalesCount !== 1 ? 's' : ''}` : '0 transactions',
             icon: ShoppingBag,
             color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
           },
           {
-            title: 'Credit Issued',
+            title: 'Udhari Owed to You',
+            href: '/credit',
             value: loading ? '—' : data ? formatINR(data.creditOutstandingPaise) : '₹0',
             count: loading ? '' : data ? `${data.creditCustomerCount} customers` : '0 customers',
             icon: CreditCard,
@@ -346,14 +348,16 @@ export default function DashboardPage() {
           },
           {
             title: 'Active Girvi',
+            href: '/girvi',
             value: loading ? '—' : data ? formatINR(data.girviPrincipalPaise) : '₹0',
             count: loading ? '' : data ? `${data.girviCount} pledge${data.girviCount !== 1 ? 's' : ''}` : '0 pledges',
             icon: ShieldCheck,
             color: 'text-primary bg-primary/10 border-primary/20',
           },
           {
-            title: 'Vault Valuation',
-            value: loading ? '—' : data ? formatINR(data.vaultValuePaise) : '₹0',
+            title: 'Stock Value Today',
+            href: '/inventory',
+            value: loading ? '—' : data?.vaultValuePaise == null ? 'Set today’s rate' : formatINR(data.vaultValuePaise),
             count: loading ? '' : data ? `${data.totalStockCount} items · ${parseFloat(data.totalGoldWeightGrams || 0).toFixed(1)}g Au` : '0 items',
             icon: Layers,
             color: 'text-sky-700 bg-sky-50 border-sky-200',
@@ -361,7 +365,7 @@ export default function DashboardPage() {
         ].map((card, idx) => {
           const Icon = card.icon;
           return (
-            <div key={idx} className={`p-4 rounded-2xl border ${card.color} flex flex-col justify-between shadow-2xs`}>
+            <a key={idx} href={card.href} className={`p-4 rounded-2xl border ${card.color} flex flex-col justify-between shadow-2xs min-w-0`}>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider">{card.title}</span>
                 <Icon className="w-5 h-5 shrink-0" />
@@ -370,7 +374,7 @@ export default function DashboardPage() {
                 <div className="text-lg sm:text-2xl font-extrabold tracking-tight">{card.value}</div>
                 <div className="text-xs opacity-80 mt-0.5">{card.count}</div>
               </div>
-            </div>
+            </a>
           );
         })}
       </div>
@@ -460,7 +464,7 @@ export default function DashboardPage() {
                 href="/repledge"
                 className="px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-xs font-semibold text-indigo-950 hover:border-[#4f46e5] flex items-center gap-2"
               >
-                <span className="font-bold">{v.vendorId}</span>
+                <span className="font-bold">{v.name}</span>
                 <span className="text-indigo-700">{v.packets} pkt · {formatINR(v.principalPaise)}</span>
               </a>
             ))}

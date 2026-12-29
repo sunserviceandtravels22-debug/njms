@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-REP-01 | Screen: S-80 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §10
+import { todayInIndia } from '@/domain/dates';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -17,7 +18,7 @@ const show = (value: unknown, type: Column['type']) => {
   if (type === 'date') return String(value).split('-').reverse().join('/');
   return String(value);
 };
-const today = () => new Date().toLocaleDateString('en-CA');
+const today = () => todayInIndia();
 
 export default function AllReportsPage() {
   const [list, setList] = useState<Array<{ id: string; title: string; group: string; dated: boolean }>>([]);

@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -30,7 +31,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     }
 
     const body = await req.json().catch(() => ({}));
-    const asOfDate = body.asOfDate || new Date();
+    const asOfDate = body.asOfDate || todayInIndia();
     const interestMode: InterestMode = body.interestMode || (loan.interestMode as InterestMode) || 'COMPOUND_YEARLY';
     const partialMonthRule: PartialMonthRule =
       body.partialMonthRule || (loan.partialMonthRule as PartialMonthRule) || 'PRORATA_DAYS';

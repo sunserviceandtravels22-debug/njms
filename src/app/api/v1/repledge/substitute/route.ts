@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -116,7 +117,7 @@ async function handlePOST(req: NextRequest) {
       where: { type: LocationType.VENDOR },
     });
 
-    const subDate = substitutionDate ? new Date(substitutionDate) : new Date();
+    const subDate = substitutionDate ? new Date(substitutionDate) : new Date(todayInIndia());
 
     // 4. Calculate cash variance: sanction - payoff
     // If sanction > payoff: Financier pays Jeweller (IN)

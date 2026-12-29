@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -60,7 +61,7 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Valid principal amount is required' }, { status: 400 });
     }
 
-    const agrDate = agreementDate ? new Date(agreementDate) : new Date();
+    const agrDate = agreementDate ? new Date(agreementDate) : new Date(todayInIndia());
     const prmDate = new Date(promiseDate);
     const datePrefix = agrDate.toISOString().slice(2, 10).replace(/-/g, '');
     const creditNo = `CR-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;

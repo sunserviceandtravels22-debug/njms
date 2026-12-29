@@ -1,5 +1,6 @@
 'use client';
 
+import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
@@ -46,7 +47,7 @@ export default function GirviLiquidationPage() {
   const [loading, setLoading] = useState(true);
 
   // Form State
-  const [auctionDate, setAuctionDate] = useState(new Date().toISOString().slice(0, 10));
+  const [auctionDate, setAuctionDate] = useState(todayInIndia());
   const [buyerName, setBuyerName] = useState('');
   const [recoveredAmountRs, setRecoveredAmountRs] = useState('');
   const [noticeCostRs, setNoticeCostRs] = useState('500'); // Default ₹500 postal/legal costs

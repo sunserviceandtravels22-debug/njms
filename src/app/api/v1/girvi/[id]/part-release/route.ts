@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -45,7 +46,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       principalPaidRupees = 0,
       interestPaidRupees = 0,
       paymentMode = 'CASH',
-      releaseDate = new Date().toISOString(),
+      releaseDate = todayInIndia(),
       notes,
     } = body;
 

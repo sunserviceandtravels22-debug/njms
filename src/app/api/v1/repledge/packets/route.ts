@@ -1,5 +1,6 @@
 // Implements: FR-VGR-03 | Screen: S-55 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §8
 // One row per open girvi packet, whether it is with us or with a vendor.
+import { todayInIndia } from '@/domain/dates';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -26,7 +27,7 @@ export async function GET() {
       where: { girviId: { in: loans.map((l) => l.id) }, returnedOn: null, loan: { status: { in: ['PLANNED', 'ACTIVE', 'PARTIAL'] } } },
       include: { loan: true },
     }),
-    girviAccounts(loans, new Date()),
+    girviAccounts(loans, new Date(todayInIndia())),
     getLiveDashboardRates(),
   ]);
 

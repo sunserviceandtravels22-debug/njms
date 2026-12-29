@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -61,7 +62,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const loan = await db.girviLoan.findUnique({ where: { id: params.id } });
     if (!loan) return NextResponse.json({ ok: false, error: 'Girvi loan not found' }, { status: 404 });
 
-    const stamp = new Date().toISOString().split('T')[0];
+    const stamp = todayInIndia();
     const tagText =
       claimType === 'LOST_TICKET'
         ? `[LOST_TICKET verified ${stamp}: ID ${claimantIdType} ${claimantIdNumber}, Indemnity Signed]`

@@ -1,10 +1,18 @@
+// Implements: FR-RPT-01 | Screen: S-70 | Doc: docs/plans/2026-12-29-part7-sales-history.md §3
+// Figures for the Report Centre. Everything is read from the records; a figure that
+// cannot be worked out is sent as null and shown as "not known", never estimated.
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
+import { monthStart, todayInIndia } from '@/domain/dates';
 import { paiseToRupees } from '@/domain/money';
-import { mgToGrams } from '@/domain/weight';
+import { girviAccounts } from '@/server/services/girviAccount';
+import { isReturned } from '@/server/services/saleReversal';
 
 export const dynamic = 'force-dynamic';
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const grams = (mg: number) => Math.round(mg) / 1000;
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,205 +20,167 @@ export async function GET(req: NextRequest) {
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
-    const startDateStr = searchParams.get('start');
-    const endDateStr = searchParams.get('end');
+    const today = todayInIndia();
+    const start = searchParams.get('start') || monthStart(today);
+    const end = searchParams.get('end') || today;
 
-    const startDate = startDateStr ? new Date(startDateStr) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const endDate = endDateStr ? new Date(endDateStr + 'T23:59:59.999Z') : new Date();
+    const [sales, stock, rate, girvi, customers, udhari] = await Promise.all([
+      db.sale.findMany({
+        where: { status: { not: 'CANCELLED' }, date: { gte: new Date(start), lte: new Date(end) } },
+        include: { items: true, customer: true },
+        orderBy: { date: 'desc' },
+      }),
+      db.inventoryItem.findMany({
+        where: { status: 'IN_STOCK' },
+        select: { metal: true, netWeightMg: true, purityPpt: true, quantity: true },
+      }),
+      db.rateSnapshot.findFirst({ orderBy: { effectiveAt: 'desc' } }),
+      db.girviLoan.findMany({ include: { customer: true, items: true }, orderBy: { createdAt: 'desc' } }),
+      db.customer.findMany({ orderBy: { createdAt: 'desc' } }),
+      db.customerCredit.groupBy({
+        by: ['customerId'],
+        where: { status: { in: ['OPEN', 'PARTIAL', 'OVERDUE'] } },
+        _sum: { outstandingPrincipalPaise: true },
+      }),
+    ]);
 
-    // 1. Sales Register & Revenue Metrics
-    const sales = await db.sale.findMany({
-      where: {
-        status: 'COMPLETED',
-        date: {
-          gte: startDate,
-          lte: endDate,
-        },
-      },
-      include: {
-        items: true,
-        customer: true,
-      },
-      orderBy: { date: 'desc' },
+    const invoices = sales.map((s) => s.invoiceNo);
+    const payments = await db.payment.findMany({
+      where: { refType: 'SALE', refId: { in: invoices }, direction: 'IN', reversedOfId: null },
+      select: { refId: true, mode: true },
     });
+    const modes = new Map<string, Set<string>>();
+    for (const p of payments) modes.set(p.refId, (modes.get(p.refId) ?? new Set()).add(p.mode));
 
-    const formattedSales = sales.map((s) => {
-      const firstItem = s.items[0];
-      const sellingPrice = paiseToRupees(s.totalPaise);
-      const grossWeightGrams = firstItem ? mgToGrams(firstItem.grossWeightMg) : 0;
-      const netWeightGrams = firstItem ? mgToGrams(firstItem.netWeightMg) : 0;
-      const profit = Math.round(sellingPrice * 0.15);
+    const categories = new Map(
+      (
+        await db.inventoryItem.findMany({
+          where: { id: { in: sales.flatMap((s) => s.items.map((i) => i.inventoryItemId ?? '')) } },
+          select: { id: true, category: true },
+        })
+      ).map((i) => [i.id, i.category]),
+    );
 
+    const saleRows = sales.map((s) => {
+      const kept = s.items.filter((i) => !isReturned(i));
+      const first = kept[0] ?? s.items[0];
       return {
         id: s.id,
         invoiceNo: s.invoiceNo,
         saleDate: s.date.toISOString(),
         customerName: s.customer?.name || 'Walk-in Customer',
-        customerPhone: s.customer?.phone || 'N/A',
-        sellingPrice,
-        profit,
-        profitPercent: 15,
-        weightAtSale: netWeightGrams,
-        paymentMethod: 'CASH/UPI',
-        cgst: Math.round(sellingPrice * 0.015),
-        sgst: Math.round(sellingPrice * 0.015),
-        igst: 0,
-        item: firstItem
+        customerPhone: s.customer?.phone || '',
+        sellingPrice: paiseToRupees(s.totalPaise),
+        // Profit needs the cost of each item recorded at sale
+        profit: null as number | null,
+        weightAtSale: grams(kept.reduce((n, i) => n + i.netWeightMg, 0)),
+        paymentMethod: [...(modes.get(s.invoiceNo) ?? [])].join(' + ') || (s.paidPaise > 0n ? '' : 'UDHARI'),
+        item: first
           ? {
-              sku: firstItem.tagNo || firstItem.name,
-              barcode: firstItem.tagNo || 'TAG-001',
-              metalType: firstItem.metal === 'GOLD' ? 'Gold' : firstItem.metal === 'SILVER' ? 'Silver' : 'Platinum',
-              category: firstItem.name.split(' ')[1] || 'Jewelry',
-              purchasePrice: Math.round(sellingPrice * 0.85),
-              labourCharges: 0,
+              sku: first.tagNo || first.name,
+              metalType: first.metal === 'GOLD' ? 'Gold' : first.metal === 'SILVER' ? 'Silver' : 'Platinum',
+              category: categories.get(first.inventoryItemId ?? '') ?? '',
             }
           : null,
       };
     });
+    const known = saleRows.filter((s) => s.profit !== null);
 
-    // 2. Active Stock & Vault Valuation
-    const activeItems = await db.inventoryItem.findMany({
-      where: { status: 'IN_STOCK' },
-    });
+    // Stock value only when a rate has been entered
+    const rateFor = (metal: string) => (metal === 'GOLD' ? rate?.gold24Paise : metal === 'SILVER' ? rate?.silver999Paise : null);
+    let valuePaise = 0n;
+    let unpriced = 0;
+    const mass: Record<string, number> = { GOLD: 0, SILVER: 0 };
+    for (const item of stock) {
+      mass[item.metal] = (mass[item.metal] ?? 0) + item.netWeightMg;
+      const perGram = rateFor(item.metal);
+      if (perGram) valuePaise += (BigInt(Math.round((item.netWeightMg * item.purityPpt) / 1000)) * perGram) / 1000n;
+      else unpriced++;
+    }
 
-    let goldMassGrams = 0;
-    let silverMassGrams = 0;
-    let vaultValuation = 0;
-
-    activeItems.forEach((item) => {
-      const grams = mgToGrams(item.netWeightMg);
-      if (item.metal === 'GOLD') {
-        goldMassGrams += grams;
-        vaultValuation += grams * 7200; // Gold rate basis
-      } else if (item.metal === 'SILVER') {
-        silverMassGrams += grams;
-        vaultValuation += grams * 90; // Silver rate basis
-      } else {
-        vaultValuation += grams * 3500;
-      }
-    });
-
-    // 3. Girvi Pawnbroking Register
-    const girviLoans = await db.girviLoan.findMany({
-      include: {
-        customer: true,
-        items: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    let activeGirviPrincipalRupees = 0;
-    let activeGirviValuationRupees = 0;
-    let totalGirviInterestExpectedMonthly = 0;
-    let overdueGirviCount = 0;
-
-    const formattedGirvi = girviLoans.map((g) => {
-      const principal = paiseToRupees(g.principalPaise);
-      const interestRatePct = Number(g.interestRatePerMonthPct) || 1.5;
-      const monthlyInterest = Math.round(principal * (interestRatePct / 100));
-
-      const totalGrossGrams = g.items.reduce((acc, it) => acc + mgToGrams(it.grossWeightMg), 0);
-      const totalNetGrams = g.items.reduce((acc, it) => acc + mgToGrams(it.netWeightMg), 0);
-      const totalValuation = g.items.reduce((acc, it) => acc + paiseToRupees(it.valuationPaise), 0) || principal * 1.4;
-
-      if (g.status === 'ACTIVE') {
-        activeGirviPrincipalRupees += principal;
-        activeGirviValuationRupees += totalValuation;
-        totalGirviInterestExpectedMonthly += monthlyInterest;
-        if (g.dueDate && new Date(g.dueDate) < new Date()) {
-          overdueGirviCount++;
-        }
-      }
-
+    const accounts = await girviAccounts(girvi, new Date(today));
+    const loans = girvi.map((g) => {
+      const account = accounts.get(g.id)!;
+      const open = ['ACTIVE', 'PARTIAL', 'OVERDUE'].includes(g.status);
+      const ratePct = Number(g.interestRatePerMonthPct);
       return {
         id: g.id,
         loanNo: g.loanNo,
         customerName: g.customer?.name || 'Unknown',
         customerPhone: g.customer?.phone || '',
-        date: g.date.toISOString().split('T')[0],
-        dueDate: g.dueDate ? g.dueDate.toISOString().split('T')[0] : null,
-        principalRupees: principal,
-        interestRatePct,
-        monthlyInterest,
+        date: day(g.date),
+        dueDate: g.dueDate ? day(g.dueDate) : null,
+        principalRupees: paiseToRupees(open ? account.principalOpenPaise : g.principalPaise),
+        interestRatePct: ratePct,
+        monthlyInterest: open ? Math.round((paiseToRupees(account.principalOpenPaise) * ratePct) / 100) : 0,
         status: g.status,
-        totalGrossGrams,
-        totalNetGrams,
-        totalValuation,
+        open,
+        overdue: open && Boolean(g.dueDate) && day(g.dueDate!) < today,
+        totalGrossGrams: grams(g.items.reduce((n, i) => n + i.grossWeightMg, 0)),
+        totalNetGrams: grams(g.items.reduce((n, i) => n + i.netWeightMg, 0)),
+        totalValuation: paiseToRupees(g.items.reduce((n, i) => n + i.valuationPaise, 0n)),
         itemCount: g.items.length,
       };
     });
+    const openLoans = loans.filter((l) => l.open);
+    const total = (rows: typeof openLoans, pick: (l: (typeof openLoans)[number]) => number) => rows.reduce((n, l) => n + pick(l), 0);
 
-    // 4. Customers & Credit Outstanding
-    const customers = await db.customer.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
+    const owed = new Map(udhari.map((u) => [u.customerId, u._sum.outstandingPrincipalPaise ?? 0n]));
 
-    let totalCreditOutstandingRupees = 0;
-    let highRiskCustomerCount = 0;
-
-    const formattedCustomers = customers.map((c) => {
-      const limit = paiseToRupees(c.creditLimitPaise);
-      if (c.tag === 'RISK' || c.tag === 'BLOCKED') highRiskCustomerCount++;
-
-      return {
-        id: c.id,
-        name: c.name,
-        phone: c.phone,
-        creditLimit: limit,
-        currentBalance: 0,
-        status: 'ACTIVE',
-        decision: c.tag,
-      };
-    });
-
-    // 5. Day Book & Cashbook Summary
-    const totalRevenueRupees = formattedSales.reduce((sum, s) => sum + s.sellingPrice, 0);
-    const totalProfitRupees = formattedSales.reduce((sum, s) => sum + s.profit, 0);
+    const gstBills = sales.filter((s) => s.gstPaise > 0n);
+    const sum = (pick: (s: (typeof sales)[number]) => bigint) => paiseToRupees(gstBills.reduce((n, s) => n + pick(s), 0n));
 
     return NextResponse.json({
       ok: true,
       data: {
-        period: {
-          start: startDate.toISOString().split('T')[0],
-          end: endDate.toISOString().split('T')[0],
-        },
+        period: { start, end },
         sales: {
-          items: formattedSales,
-          totalRevenue: totalRevenueRupees,
-          totalProfit: totalProfitRupees,
-          totalCount: formattedSales.length,
-          avgMarginPercent: formattedSales.length > 0 ? 15 : 0,
+          items: saleRows,
+          totalRevenue: paiseToRupees(sales.reduce((n, s) => n + s.totalPaise, 0n)),
+          totalProfit: known.length ? known.reduce((n, s) => n + s.profit!, 0) : null,
+          unknownProfitCount: saleRows.length - known.length,
+          totalCount: saleRows.length,
         },
         inventory: {
-          activeStockCount: activeItems.length,
-          goldMassGrams: Math.round(goldMassGrams * 1000) / 1000,
-          silverMassGrams: Math.round(silverMassGrams * 1000) / 1000,
-          vaultValuationRupees: Math.round(vaultValuation),
+          activeStockCount: stock.reduce((n, i) => n + i.quantity, 0),
+          goldMassGrams: grams(mass.GOLD),
+          silverMassGrams: grams(mass.SILVER),
+          vaultValuationRupees: rate && unpriced === 0 ? paiseToRupees(valuePaise) : null,
         },
         girvi: {
-          items: formattedGirvi,
-          activeCount: formattedGirvi.filter((g) => g.status === 'ACTIVE').length,
-          totalPrincipalRupees: activeGirviPrincipalRupees,
-          totalValuationRupees: activeGirviValuationRupees,
-          monthlyInterestExpectedRupees: totalGirviInterestExpectedMonthly,
-          overdueCount: overdueGirviCount,
+          items: loans,
+          activeCount: openLoans.length,
+          totalPrincipalRupees: total(openLoans, (l) => l.principalRupees),
+          totalValuationRupees: total(openLoans, (l) => l.totalValuation),
+          monthlyInterestExpectedRupees: total(openLoans, (l) => l.monthlyInterest),
+          overdueCount: openLoans.filter((l) => l.overdue).length,
         },
         customers: {
           totalCustomers: customers.length,
-          totalCreditOutstandingRupees,
-          highRiskCount: highRiskCustomerCount,
-          items: formattedCustomers,
+          totalCreditOutstandingRupees: paiseToRupees([...owed.values()].reduce((n, v) => n + v, 0n)),
+          highRiskCount: customers.filter((c) => c.tag === 'RISK' || c.tag === 'BLOCKED').length,
+          items: customers.map((c) => ({
+            id: c.id,
+            name: c.name,
+            phone: c.phone,
+            creditLimit: paiseToRupees(c.creditLimitPaise),
+            currentBalance: paiseToRupees(owed.get(c.id) ?? 0n),
+            status: 'ACTIVE',
+            decision: c.tag,
+          })),
         },
         tax: {
-          taxableAmount: totalRevenueRupees,
-          cgst: Math.round(totalRevenueRupees * 0.015),
-          sgst: Math.round(totalRevenueRupees * 0.015),
-          igst: 0,
-          totalTax: Math.round(totalRevenueRupees * 0.03),
+          billCount: gstBills.length,
+          taxableAmount: sum((s) => s.taxablePaise),
+          cgst: sum((s) => s.cgstPaise),
+          sgst: sum((s) => s.sgstPaise),
+          igst: sum((s) => s.igstPaise),
+          totalTax: sum((s) => s.gstPaise),
         },
       },
     });
   } catch (error: any) {
-    return NextResponse.json({ ok: false, error: error.message || 'Failed to fetch fiscal reports' }, { status: 500 });
+    console.error('Report figures error:', error);
+    return NextResponse.json({ ok: false, error: 'Failed to load the reports' }, { status: 500 });
   }
 }

@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -251,7 +252,7 @@ async function handlePOST(req: NextRequest) {
       }
     }
 
-    const saleDate = invoiceDate ? new Date(invoiceDate) : new Date();
+    const saleDate = invoiceDate ? new Date(invoiceDate) : new Date(todayInIndia());
     const datePrefix = saleDate.toISOString().slice(2, 10).replace(/-/g, '');
     const idempotencyKey = requestKey || `POS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 

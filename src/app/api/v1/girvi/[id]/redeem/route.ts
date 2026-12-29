@@ -1,3 +1,4 @@
+import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -58,7 +59,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
 
     const principalPaise = loan.principalPaise;
     // Interest due is worked out here; anything less than it is recorded as a discount.
-    const settleOn = redemptionDate ? new Date(redemptionDate) : new Date();
+    const settleOn = redemptionDate ? new Date(redemptionDate) : new Date(todayInIndia());
     const { interestDuePaise } = await girviAccount(loan, settleOn);
     const given = parseFloat(interestPaidRupees);
     const interestPaise = Number.isFinite(given) ? rupeesToPaise(Math.max(0, given)) : interestDuePaise;
@@ -78,7 +79,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     if (pm === 'UPI') mode = PayMode.UPI;
     else if (pm === 'BANK') mode = PayMode.BANK;
 
-    const rDate = redemptionDate ? new Date(redemptionDate) : new Date();
+    const rDate = redemptionDate ? new Date(redemptionDate) : new Date(todayInIndia());
 
     const [updatedLoan] = await db.$transaction(async (tx) => {
       // 1. Mark loan as REDEEMED and queued for physical counter handover

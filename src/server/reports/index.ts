@@ -1,5 +1,6 @@
 // Implements: FR-REP-01 | Screen: S-80 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §10
 // Every report reads the ledgers and documents. None of them writes anything.
+import { todayInIndia } from '@/domain/dates';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { ageBucket, groupRows, type Column, type Row } from '@/domain/reports/summary';
@@ -67,7 +68,7 @@ const openGirvi = async () => {
     include: { customer: { select: { id: true, name: true, phone: true } }, items: true },
     orderBy: { date: 'asc' },
   });
-  return { loans, accounts: await girviAccounts(loans, new Date()) };
+  return { loans, accounts: await girviAccounts(loans, new Date(todayInIndia())) };
 };
 
 const openCredits = () =>
@@ -246,7 +247,7 @@ export const REPORTS: Report[] = [
     run: async () => {
       const { loans, accounts } = await openGirvi();
       const rates = await getLiveDashboardRates();
-      const today = day(new Date());
+      const today = todayInIndia();
       return {
         columns: [text('loan', 'Girvi'), text('customer', 'Customer'), text('phone', 'Phone'), date('dueDate', 'Due date'), money('due', 'Total due'), money('value', 'Metal value today'), { key: 'ltv', label: 'Due / value', type: 'percent' }, text('status', 'Status')],
         rows: loans
