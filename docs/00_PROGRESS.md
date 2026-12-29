@@ -4,7 +4,7 @@
 
 ## Part 9 build (30 Dec 2026)
 
-Plan: `docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md`. Built on a branch; **not yet live**.
+Plan: `docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md`. Live database migrated and `main` pushed (3157648) on 30 Dec 2026; the deployed site has not been checked.
 Tests: 209 unit, 54 database, typecheck and production build pass; pages measured at 320 to 1440 px on made-up records.
 
 | Stage | Built | Commit |
@@ -30,7 +30,8 @@ Not built yet:
 - Cash: monthly repeat entries, bill photo, bank statement tick-off, one entry split over two ways of paying.
 - Part 8: new udhari screens, instalments, follow-up list.
 
-Before going live: back up, then `npx prisma migrate deploy` (cash_entries, trays, cost_estimate, business_day), then push `main`.
+Go-live: backup `njms-backups/2026-12-30-00-16-47` (restore test passed), rehearsed on a copy, then cash_entries, trays, cost_estimate and business_day applied. Live schema matches the code.
+Known: the activity log's tamper check reports entry 81 (27 Dec). The entry before it was already missing in the 29 Dec backups; the check stops there, so later entries are not checked by it.
 01_PRD, 02_DESIGN and 03_TECH are not updated for Part 9.
 
 ## Decisions log
