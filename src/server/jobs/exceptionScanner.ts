@@ -13,7 +13,7 @@
 
 import { db } from '@/server/db';
 import { getLiveDashboardRates } from '@/server/services/dailyRates';
-import { calculateGirviInterest, calculateMultiTrancheGirviInterest } from '@/domain/interest/girviInterest';
+import { girviAccounts } from '@/server/services/girviAccount';
 import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
 import { paiseToRupees } from '@/domain/money';
 
@@ -282,56 +282,13 @@ async function scanGirviDangerAndOverdue(): Promise<{ danger: number; overdue: n
     take: 300,
   });
 
-  const girviIds = activeGirvis.map((g) => g.id);
-  const openTranches = girviIds.length > 0
-    ? await db.girviTranche.findMany({
-        where: { girviId: { in: girviIds }, status: 'OPEN' },
-        orderBy: { seqNo: 'asc' },
-      })
-    : [];
-  const tranchesByGirvi = new Map<string, typeof openTranches>();
-  for (const t of openTranches) {
-    const arr = tranchesByGirvi.get(t.girviId) || [];
-    arr.push(t);
-    tranchesByGirvi.set(t.girviId, arr);
-  }
+  const accounts = await girviAccounts(activeGirvis, now);
 
   let danger = 0;
   let overdue = 0;
 
   for (const g of activeGirvis) {
-    const gTranches = tranchesByGirvi.get(g.id) || [];
-    let totalOwedRupees = 0;
-    if (gTranches.length > 0) {
-      const mRes = calculateMultiTrancheGirviInterest({
-        tranches: gTranches.map((t) => ({
-          id: t.id,
-          seqNo: t.seqNo,
-          kind: t.kind,
-          startDate: t.startDate,
-          principalOpenPaise: t.principalOpenPaise,
-          ratePerMonthPct: Number(t.ratePerMonthPct),
-          interestMode: (t.compounding as any) || (g.interestMode as any) || 'COMPOUND_YEARLY',
-        })),
-        asOfDate: now,
-        partialMonthRule: (g.partialMonthRule as any) || 'PRORATA_DAYS',
-        minMonths: g.minMonths,
-        gracePeriodDays: g.gracePeriodDays,
-      });
-      totalOwedRupees = paiseToRupees(mRes.totalPayablePaise);
-    } else {
-      const iRes = calculateGirviInterest({
-        principalPaise: g.principalPaise,
-        ratePerMonthPct: Number(g.interestRatePerMonthPct),
-        pledgeDate: g.date,
-        asOfDate: now,
-        interestMode: (g.interestMode as any) || 'COMPOUND_YEARLY',
-        partialMonthRule: (g.partialMonthRule as any) || 'PRORATA_DAYS',
-        minMonths: g.minMonths,
-        gracePeriodDays: g.gracePeriodDays,
-      });
-      totalOwedRupees = paiseToRupees(iRes.suggestedTotalPayablePaise);
-    }
+    const totalOwedRupees = paiseToRupees(accounts.get(g.id)!.totalPayablePaise);
 
     let liveMetalValueRupees = 0;
     for (const item of g.items) {

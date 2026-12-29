@@ -6,6 +6,7 @@ import { GirviStatus, Direction, PayRefType, FlowKind, PayMode } from '@prisma/c
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { PostingRules } from '@/server/services/postingRules';
 import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
+import { girviAccount } from '@/server/services/girviAccount';
 import { findActiveVendorHolds, getGirviPolicySettings, glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
@@ -46,22 +47,25 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const body = await req.json().catch(() => ({}));
     const {
-      interestPaidRupees = 0,
+      interestPaidRupees,
       paymentMode = 'CASH',
       redemptionDate,
       notes,
     } = body;
 
     const principalPaise = loan.principalPaise;
-    const interestPaise = rupeesToPaise(parseFloat(interestPaidRupees) || 0);
+    // Interest due is worked out here; anything less than it is recorded as a discount.
+    const settleOn = redemptionDate ? new Date(redemptionDate) : new Date();
+    const { interestDuePaise } = await girviAccount(loan, settleOn);
+    const given = parseFloat(interestPaidRupees);
+    const interestPaise = Number.isFinite(given) ? rupeesToPaise(Math.max(0, given)) : interestDuePaise;
+    const discountPaise = interestDuePaise > interestPaise ? interestDuePaise - interestPaise : 0n;
     const totalPaise = principalPaise + interestPaise;
 
     let mode: PayMode = PayMode.CASH;
     const pm = (paymentMode || 'CASH').toUpperCase();
     if (pm === 'UPI') mode = PayMode.UPI;
     else if (pm === 'BANK') mode = PayMode.BANK;
-
-    const cashOverLimit = false;
 
     const rDate = redemptionDate ? new Date(redemptionDate) : new Date();
 
@@ -102,8 +106,26 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         },
       }).catch(() => {});
 
+      if (discountPaise > 0n) {
+        await tx.girviInterestLedger.create({
+          data: {
+            girviId: loan.id,
+            periodStart: loan.date,
+            periodEnd: rDate,
+            openingPrincipalPaise: principalPaise,
+            interestMode: loan.interestMode,
+            ratePerMonthPct: loan.interestRatePerMonthPct,
+            accruedInterestPaise: interestDuePaise,
+            waivedInterestPaise: discountPaise,
+            waivedByUserId: user.id,
+            waivedReason: 'Discount at redemption',
+            closingPrincipalPaise: 0n,
+          },
+        });
+      }
+
       // 3. Post Principal Receipt in Cashbook Payment Ledger
-      await tx.payment.create({
+      if (principalPaise > 0n) await tx.payment.create({
         data: {
           businessDate: rDate,
           refType: PayRefType.GIRVI,
@@ -157,8 +179,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       // 6. Balanced Double-Entry GL (Dr Cash/Bank/UPI = total; Cr Girvi Principal 1006 + Cr Interest Income 3003)
       const glLines: Array<{ accountCode: string; debitPaise: bigint; creditPaise: bigint }> = [
         { accountCode: glAccountForPayMode(mode), debitPaise: totalPaise, creditPaise: 0n },
-        { accountCode: '1006', debitPaise: 0n, creditPaise: principalPaise },
       ];
+      if (principalPaise > 0n) glLines.push({ accountCode: '1006', debitPaise: 0n, creditPaise: principalPaise });
       if (interestPaise > 0n) {
         glLines.push({ accountCode: '3003', debitPaise: 0n, creditPaise: interestPaise });
       }
@@ -192,10 +214,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       after: {
         loanNo: loan.loanNo,
         principalPaid: paiseToRupees(principalPaise),
-        interestPaid: parseFloat(interestPaidRupees) || 0,
+        interestPaid: paiseToRupees(interestPaise),
+        interestDue: paiseToRupees(interestDuePaise),
         totalSettled: paiseToRupees(totalPaise),
         customerName: loan.customer?.name,
-        cashOverLimit,
       },
     });
 

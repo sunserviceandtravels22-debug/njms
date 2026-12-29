@@ -30,10 +30,9 @@ import Link from 'next/link';
 import { GirviDurationTicker } from './GirviDurationTicker';
 import { GirviPrintModal, GirviPrintDocType } from './GirviPrintTemplates';
 import {
-  calculateGirviInterest,
-  compareSimpleVsCompound,
   InterestMode,
 } from '@/domain/interest/girviInterest';
+import { calculateGirviAccount } from '@/domain/interest/girviAccount';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
 interface Girvi360ModalProps {
@@ -104,6 +103,29 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
   const [waiverAmount, setWaiverAmount] = useState('');
   const [waiverReason, setWaiverReason] = useState('');
   const [managerPin, setManagerPin] = useState('');
+
+  const dueFor = (mode: InterestMode, asOfDate: string) => {
+    const input = data.interestInput;
+    return calculateGirviAccount({
+      ...input,
+      advances: input.advances.map((a: any) => ({ ...a, interestMode: mode, amountPaise: BigInt(a.amountPaise) })),
+      receipts: input.receipts.map((r: any) => ({
+        ...r,
+        principalPaise: BigInt(r.principalPaise),
+        interestPaise: BigInt(r.interestPaise),
+      })),
+      asOfDate,
+    });
+  };
+
+  const compareDue = (asOfDate: string) => {
+    const simple = dueFor('SIMPLE', asOfDate).interestDuePaise;
+    const compoundYearly = dueFor('COMPOUND_YEARLY', asOfDate).interestDuePaise;
+    const differencePaise = compoundYearly - simple;
+    const savingsPercentage =
+      compoundYearly > 0n ? Math.round((Number(differencePaise) / Number(compoundYearly)) * 1000) / 10 : 0;
+    return { simple, compoundYearly, differencePaise, savingsPercentage };
+  };
 
   const fetchLoanDetail = async () => {
     setLoading(true);
@@ -925,26 +947,11 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
 
         {/* Modal: Redeem / Full Settlement */}
         {activeModal === 'REDEEM' && (() => {
-          const liveCalc = data
-            ? calculateGirviInterest({
-              principalPaise: rupeesToPaise(data.principalRupees),
-              ratePerMonthPct: data.interestRatePerMonthPct,
-              pledgeDate: data.date,
-              asOfDate: settleDate,
-              interestMode: settleMode,
-            })
-            : null;
+          const liveCalc = data ? dueFor(settleMode, settleDate) : null;
 
-          const liveComp = data
-            ? compareSimpleVsCompound({
-              principalPaise: rupeesToPaise(data.principalRupees),
-              ratePerMonthPct: data.interestRatePerMonthPct,
-              pledgeDate: data.date,
-              asOfDate: settleDate,
-            })
-            : null;
+          const liveComp = data ? compareDue(settleDate) : null;
 
-          const suggestedInterestNum = liveCalc ? paiseToRupees(liveCalc.suggestedInterestPaise) : 0;
+          const suggestedInterestNum = liveCalc ? paiseToRupees(liveCalc.interestDuePaise) : 0;
           const currentInterestVal = redeemInterest !== '' ? parseFloat(redeemInterest) || 0 : suggestedInterestNum;
 
           return (
@@ -971,14 +978,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                         const newDate = e.target.value;
                         setSettleDate(newDate);
                         if (data) {
-                          const updated = calculateGirviInterest({
-                            principalPaise: rupeesToPaise(data.principalRupees),
-                            ratePerMonthPct: data.interestRatePerMonthPct,
-                            pledgeDate: data.date,
-                            asOfDate: newDate,
-                            interestMode: settleMode,
-                          });
-                          setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
+                          const updated = dueFor(settleMode, newDate);
+                          setRedeemInterest(paiseToRupees(updated.interestDuePaise).toString());
                         }
                       }}
                       className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
@@ -1004,14 +1005,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                           onClick={() => {
                             setSettleMode(mKey);
                             if (data) {
-                              const updated = calculateGirviInterest({
-                                principalPaise: rupeesToPaise(data.principalRupees),
-                                ratePerMonthPct: data.interestRatePerMonthPct,
-                                pledgeDate: data.date,
-                                asOfDate: settleDate,
-                                interestMode: mKey,
-                              });
-                              setRedeemInterest(paiseToRupees(updated.suggestedInterestPaise).toString());
+                              const updated = dueFor(mKey, settleDate);
+                              setRedeemInterest(paiseToRupees(updated.interestDuePaise).toString());
                             }
                           }}
                           className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-colors ${
@@ -1034,13 +1029,13 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                       <div className="flex justify-between items-center">
                         <span className="text-text">Simple Interest:</span>
                         <span className="font-bold text-text">
-                          ₹{paiseToRupees(liveComp.simple.suggestedInterestPaise).toLocaleString('en-IN')}
+                          ₹{paiseToRupees(liveComp.simple).toLocaleString('en-IN')}
                         </span>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-text">Compound Yearly (Chakravriddhi):</span>
                         <span className="font-bold text-amber-700">
-                          ₹{paiseToRupees(liveComp.compoundYearly.suggestedInterestPaise).toLocaleString('en-IN')}
+                          ₹{paiseToRupees(liveComp.compoundYearly).toLocaleString('en-IN')}
                         </span>
                       </div>
                       {liveComp.differencePaise > 0n && (

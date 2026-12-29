@@ -7,10 +7,11 @@ import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
 import {
   calculateGirviInterest,
-  calculateMultiTrancheGirviInterest,
-  compareSimpleVsCompound,
+  computeElapsedDuration,
   InterestMode,
 } from '@/domain/interest/girviInterest';
+import { calculateGirviAccount } from '@/domain/interest/girviAccount';
+import { girviAccountInputs } from '@/server/services/girviAccount';
 import { getLiveDashboardRates } from '@/server/services/dailyRates';
 import {
   parsePurityToPctAndPpt,
@@ -138,33 +139,18 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       (loan.interestMode as InterestMode) ||
       'COMPOUND_YEARLY';
 
-    const resolveTrancheMode = (t: any): InterestMode => {
-      if (t.interestType === 'SIMPLE' || t.compounding === 'SIMPLE') return 'SIMPLE';
-      if (t.compounding === 'HALF_YEARLY') return 'COMPOUND_HALF_YEARLY';
-      if (t.compounding === 'MONTHLY') return 'COMPOUND_MONTHLY';
-      return 'COMPOUND_YEARLY';
-    };
-
-    const openTranches = tranches.filter((t) => t.status === 'OPEN' && t.principalOpenPaise > 0n);
-    const hasMultiTranches = openTranches.length > 0;
-
-    const multiTrancheResult = hasMultiTranches
-      ? calculateMultiTrancheGirviInterest({
-          tranches: openTranches.map((t) => ({
-            id: t.id,
-            seqNo: t.seqNo,
-            kind: t.kind,
-            principalOpenPaise: t.principalOpenPaise,
-            ratePerMonthPct: Number(t.ratePerMonthPct),
-            startDate: t.startDate,
-            interestMode: searchParams.get('interestMode') ? interestModeParam : resolveTrancheMode(t),
-          })),
-          asOfDate: asOfDateParam,
-          partialMonthRule: (loan.partialMonthRule as any) || 'PRORATA_DAYS',
-          minMonths: loan.minMonths ?? 1,
-          gracePeriodDays: loan.gracePeriodDays ?? 0,
-        })
-      : null;
+    const accountInput = (await girviAccountInputs([loan])).get(loan.id)!;
+    const forcedMode = searchParams.get('interestMode') ? interestModeParam : undefined;
+    const dueWith = (mode?: InterestMode) =>
+      calculateGirviAccount({
+        ...accountInput,
+        advances: mode ? accountInput.advances.map((a) => ({ ...a, interestMode: mode })) : accountInput.advances,
+        asOfDate: asOfDateParam,
+      });
+    const account = dueWith(forcedMode);
+    const [simpleDue, halfYearlyDue, yearlyDue] = (['SIMPLE', 'COMPOUND_HALF_YEARLY', 'COMPOUND_YEARLY'] as const).map(
+      (mode) => dueWith(mode).interestDuePaise
+    );
 
     const interestResult = calculateGirviInterest({
       principalPaise: loan.principalPaise,
@@ -177,18 +163,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       gracePeriodDays: loan.gracePeriodDays ?? 0,
     });
 
-    const comparison = compareSimpleVsCompound({
-      principalPaise: loan.principalPaise,
-      ratePerMonthPct: Number(loan.interestRatePerMonthPct),
-      pledgeDate: loan.date,
-      asOfDate: asOfDateParam,
-    });
-
     const principalRupees = paiseToRupees(loan.principalPaise);
     const monthlyRate = Number(loan.interestRatePerMonthPct);
-    const estimatedInterestRupees = multiTrancheResult
-      ? paiseToRupees(multiTrancheResult.totalSuggestedInterestPaise)
-      : paiseToRupees(interestResult.suggestedInterestPaise);
+    const estimatedInterestRupees = paiseToRupees(account.interestDuePaise);
     const totalPayableRupees = principalRupees + estimatedInterestRupees;
 
     const dualLtvMeters = computeGirviDualLtvMeters({
@@ -245,28 +222,37 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         effectiveMonths: interestResult.effectiveMonths,
         duration: interestResult.duration,
         comparison: {
-          simpleInterestRupees: paiseToRupees(comparison.simple.suggestedInterestPaise),
-          compoundHalfYearlyInterestRupees: paiseToRupees(comparison.compoundHalfYearly.suggestedInterestPaise),
-          compoundYearlyInterestRupees: paiseToRupees(comparison.compoundYearly.suggestedInterestPaise),
-          differenceRupees: paiseToRupees(comparison.differencePaise),
-          savingsPercentage: comparison.savingsPercentage,
+          simpleInterestRupees: paiseToRupees(simpleDue),
+          compoundHalfYearlyInterestRupees: paiseToRupees(halfYearlyDue),
+          compoundYearlyInterestRupees: paiseToRupees(yearlyDue),
+          differenceRupees: paiseToRupees(yearlyDue - simpleDue),
+          savingsPercentage:
+            yearlyDue > 0n ? Math.round((Number(yearlyDue - simpleDue) / Number(yearlyDue)) * 1000) / 10 : 0,
         },
-        trancheInterestBreakdown: multiTrancheResult
-          ? multiTrancheResult.tranches.map((t) => ({
-              id: t.id,
-              seqNo: t.seqNo,
-              kind: t.kind,
-              startDate: t.startDate,
-              principalRupees: paiseToRupees(t.principalOpenPaise),
-              ratePerMonthPct: t.ratePerMonthPct,
-              interestMode: t.interestMode,
-              effectiveMonths: t.effectiveMonths,
-              totalDays: t.totalDays,
-              elapsedText: t.elapsedText,
-              suggestedInterestRupees: paiseToRupees(t.suggestedInterestPaise),
-              totalDueRupees: paiseToRupees(t.totalDuePaise),
-            }))
-          : [],
+        // Lets the screen recalculate for another date or mode
+        interestInput: {
+          ...accountInput,
+          advances: accountInput.advances.map((a) => ({ ...a, amountPaise: a.amountPaise.toString() })),
+          receipts: accountInput.receipts.map((r) => ({
+            ...r,
+            principalPaise: r.principalPaise.toString(),
+            interestPaise: r.interestPaise.toString(),
+          })),
+        },
+        trancheInterestBreakdown: account.tranches.map((t) => ({
+          id: t.id,
+          seqNo: t.seqNo,
+          kind: t.kind,
+          startDate: new Date(t.date).toISOString().split('T')[0],
+          principalRupees: paiseToRupees(t.principalOpenPaise),
+          ratePerMonthPct: t.ratePerMonthPct,
+          interestMode: t.interestMode,
+          effectiveMonths: t.effectiveMonths,
+          totalDays: computeElapsedDuration(t.date, asOfDateParam).totalDays,
+          elapsedText: computeElapsedDuration(t.date, asOfDateParam).elapsedText,
+          suggestedInterestRupees: paiseToRupees(t.interestDuePaise),
+          totalDueRupees: paiseToRupees(t.principalOpenPaise + t.interestDuePaise),
+        })),
         isRepledged: repledgeLinks.some(
           (rl) => rl.returnedOn === null && ['PLANNED', 'ACTIVE', 'PARTIAL'].includes(rl.loan.status)
         ),

@@ -4,6 +4,7 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { GirviStatus, Direction, PayRefType, FlowKind, PayMode } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
+import { girviAccount } from '@/server/services/girviAccount';
 import { findActiveVendorHolds, getGirviPolicySettings, glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
@@ -33,12 +34,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       principalPaidRupees = 0,
       interestPaidRupees = 0,
       totalPaidRupees,
-      accruedInterestRupees = 0,
       allocationOrder = 'INTEREST_FIRST',
       paymentMode = 'CASH',
       paymentDate,
       notes,
     } = body;
+
+    const payDate = paymentDate ? new Date(paymentDate) : new Date();
+    const { interestDuePaise } = await girviAccount(loan, payDate);
 
     let pPaid = parseFloat(principalPaidRupees) || 0;
     let iPaid = parseFloat(interestPaidRupees) || 0;
@@ -46,13 +49,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // Support unified counter payment entry split automatically by INTEREST_FIRST or PRINCIPAL_FIRST
     if (totalPaidRupees !== undefined && totalPaidRupees !== null && pPaid === 0 && iPaid === 0) {
       const lump = Math.max(0, parseFloat(totalPaidRupees) || 0);
-      const dueInt = Math.max(0, parseFloat(accruedInterestRupees) || 0);
+      const dueInt = paiseToRupees(interestDuePaise);
       if (allocationOrder === 'PRINCIPAL_FIRST') {
         const principalCap = paiseToRupees(loan.principalPaise);
         pPaid = Math.min(lump, principalCap);
         iPaid = Math.max(0, Math.round((lump - pPaid) * 100) / 100);
       } else {
-        iPaid = Math.min(lump, dueInt > 0 ? dueInt : lump);
+        iPaid = Math.min(lump, dueInt);
         pPaid = Math.max(0, Math.round((lump - iPaid) * 100) / 100);
       }
     }
@@ -87,7 +90,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
 
     let newStatus: GirviStatus = loan.status;
-    if (newPrincipalPaise === BigInt(0)) {
+    if (newPrincipalPaise === BigInt(0) && iPaidPaise >= interestDuePaise) {
       newStatus = GirviStatus.REDEEMED;
     } else {
       newStatus = GirviStatus.PARTIAL;
@@ -98,9 +101,6 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (pm === 'UPI') mode = PayMode.UPI;
     else if (pm === 'BANK') mode = PayMode.BANK;
 
-    const cashOverLimit = false;
-
-    const payDate = paymentDate ? new Date(paymentDate) : new Date();
 
     const [updatedLoan] = await db.$transaction(async (tx) => {
       // 1. Update loan principal & status
@@ -178,7 +178,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             openingPrincipalPaise: loan.principalPaise,
             interestMode: loan.interestMode,
             ratePerMonthPct: loan.interestRatePerMonthPct,
-            accruedInterestPaise: iPaidPaise,
+            accruedInterestPaise: interestDuePaise,
             paidInterestPaise: iPaidPaise,
             closingPrincipalPaise: newPrincipalPaise,
             paymentId: iPay.id,

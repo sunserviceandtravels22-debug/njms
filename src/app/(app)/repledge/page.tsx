@@ -104,6 +104,7 @@ export default function VendorGirviPage() {
   const [vendorName, setVendorName] = useState('Sharma Jewellers / Vendor');
   const [vendorRate, setVendorRate] = useState('1.25');
   const [vendorPayMode, setVendorPayMode] = useState<'BANK' | 'CASH' | 'UPI'>('BANK');
+  const [vendorAmount, setVendorAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Settle Vendor Lot / Single Packet Modal
@@ -276,6 +277,10 @@ export default function VendorGirviPage() {
 
   const handleCreateRePledge = async () => {
     if (selectedGirviIds.size === 0) return;
+    if (!(parseFloat(vendorAmount) > 0)) {
+      alert('Enter the amount received from the vendor');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/v1/repledge', {
@@ -287,6 +292,7 @@ export default function VendorGirviPage() {
           rateBp: Math.round(parseFloat(vendorRate) * 100),
           interestType: 'SIMPLE',
           ratePeriod: 'MONTH',
+          principalRupees: vendorAmount,
           paymentMode: vendorPayMode,
           repledgeDate: new Date().toISOString(),
           selectedGirviIds: Array.from(selectedGirviIds),
@@ -298,6 +304,7 @@ export default function VendorGirviPage() {
         alert(json.message || 'Vendor Girvi lot created!');
         setIsWizardOpen(false);
         setSelectedGirviIds(new Set());
+        setVendorAmount('');
         setSearchQuery('');
         fetchLoans();
         fetchWaitingQueue();
@@ -1034,7 +1041,11 @@ export default function VendorGirviPage() {
                 }}
                 label="Girvi Vendor (Select Predefined or Add New)"
               />
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="text-text-muted block mb-1">Amount from Vendor (₹)</label>
+                  <input type="number" inputMode="decimal" min="0" value={vendorAmount} onChange={(e) => setVendorAmount(e.target.value)} className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg font-bold text-base" />
+                </div>
                 <div>
                   <label className="text-text-muted block mb-1">Search Shop Girvis</label>
                   <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Loan #, name, phone..." className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg" />
