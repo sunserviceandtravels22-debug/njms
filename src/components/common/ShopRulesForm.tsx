@@ -39,10 +39,10 @@ export default function ShopRulesForm() {
       lotCategories: r.lotCategories.join(', '),
     }),
   );
-  if (!form) return null;
-
   const savedBranding = useBranding();
   const [chosenBranding, setChosenBranding] = useState<Branding | null>(null);
+  if (!form) return null;
+
   const branding = chosenBranding ?? savedBranding;
 
   const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
