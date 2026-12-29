@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NJMS screen mockups (sample figures)</title>
+<style>
+:root{--ink:#181d26;--body:#333840;--muted:#5b6070;--line:#ddd;--soft:#f8fafc;--link:#1b61c9;--coral:#aa2d00;--forest:#0a2e0e;--cream:#f5e9d4;--mint:#a8d8c4;--yellow:#f4d35e;--peach:#fcab79;--ok:#006400}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--body);background:#fff;padding-bottom:84px}
+h1{font-size:26px;font-weight:500;color:var(--ink)}
+h2{font-size:17px;font-weight:500;color:var(--ink);margin:0 0 10px}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:0 16px}
+button.solid{background:var(--ink);border-color:var(--ink);color:#fff}
+.wrap{max-width:1180px;margin:0 auto;padding:16px}
+.top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
+.note{background:var(--cream);color:var(--ink);text-align:center;padding:6px 12px;font-size:13px}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;max-width:1180px;margin:0 auto;padding:0 16px}
+nav button,.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);white-space:nowrap}
+nav button[aria-selected=true],.tabs button[aria-selected=true]{border-color:var(--ink);color:var(--ink);font-weight:500}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:14px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+.chips button{border-radius:999px;white-space:nowrap;font-size:14px}
+.chips button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+input{font:16px inherit;width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:0 14px;margin-bottom:10px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:800px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.two{grid-template-columns:1fr 1fr!important}}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.card small{display:block;font-size:12px;color:var(--muted)}
+.card b{display:block;font-size:21px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.card.coral,.card.forest,.card.navy{border:0;color:#fff}
+.coral{background:var(--coral)}.forest{background:var(--forest)}.navy{background:var(--ink)}.cream{background:var(--cream);border:0!important}.mint{background:var(--mint);border:0!important}
+.coral small,.coral b,.forest small,.forest b,.navy small,.navy b{color:#fff}
+.rate{display:flex;gap:18px;flex-wrap:wrap;align-items:center;background:var(--soft);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.rate span{font-variant-numeric:tabular-nums}.rate button{margin-left:auto}
+.two{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);margin-top:16px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0}
+.row>div{min-width:0}.row small{display:block;color:var(--muted);font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--coral)}.dot.y{background:var(--yellow)}.dot.g{background:var(--mint)}
+.row .grow{flex:1}
+.bars{display:flex;align-items:flex-end;gap:8px;height:150px}
+.bars div{flex:1;background:var(--ink);border-radius:6px 6px 0 0;position:relative;min-height:4px}
+.bars div span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:12px;color:var(--muted)}
+.cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.ph{aspect-ratio:1;border-radius:10px;background:linear-gradient(135deg,var(--cream),var(--peach));display:grid;place-items:center;font-size:34px;margin-bottom:8px}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;background:var(--soft);border:1px solid var(--line)}
+.pill.due{background:#fde8e0;border-color:#f3b7a3;color:var(--coral)}.pill.paid{background:#e4f3ec;border-color:var(--mint);color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--muted);font-size:12px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.desk{display:none}@media(min-width:800px){.desk{display:table}.phone{display:none}}
+tr[data-bill],.row[data-bill]{cursor:pointer}
+.total{display:flex;gap:16px;flex-wrap:wrap;background:var(--soft);border-radius:12px;padding:10px 14px;margin-top:12px;font-size:14px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;gap:8px;padding:10px 12px;justify-content:center}
+.bar button{flex:1;max-width:190px;padding:0 8px}
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.12);padding:18px;overflow:auto;z-index:5}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="note">Mockup only. Every name and figure here is made up.</div>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-screen="dash">Dashboard</button>
+  <button role="tab" aria-selected="false" data-screen="stock">Stock</button>
+  <button role="tab" aria-selected="false" data-screen="sales">Sales</button>
+</nav>
+
+<div class="wrap">
+
+<section id="dash">
+  <div class="top"><h1>Today</h1><button>Hide amounts</button></div>
+  <div class="rate"><span>Gold 24K <b>₹10,000 /g</b> ▲ 120</span><span>Silver <b>₹120 /g</b> ▼ 1</span><button>Set rate</button></div>
+  <div class="grid">
+    <div class="card navy"><small>Sales today</small><b>₹1,84,500</b><small>4 bills · yesterday ₹96,200</small></div>
+    <div class="card forest"><small>Money in today</small><b>₹2,10,000</b><small>cash ₹1,40,000</small></div>
+    <div class="card coral"><small>Owed to you</small><b>₹12,46,300</b><small>udhari and girvi with interest</small></div>
+    <div class="card cream"><small>You owe</small><b>₹4,52,400</b><small>and 28.000 g gold</small></div>
+  </div>
+  <div class="two">
+    <div class="card">
+      <h2>To do today (7)</h2>
+      <div class="row"><span class="dot"></span><div class="grow">Sample Customer A: udhari ₹18,000<small>6 days late</small></div><button>Call</button></div>
+      <div class="row"><span class="dot"></span><div class="grow">Girvi GR-0041 is overdue<small>₹52,000 with interest</small></div><button>Open</button></div>
+      <div class="row"><span class="dot y"></span><div class="grow">Cover 9.200 g sold today<small>Sample Wholesaler</small></div><button>Cover</button></div>
+      <div class="row"><span class="dot y"></span><div class="grow">Order ORD-018 is ready<small>promised today</small></div><button>Open</button></div>
+      <div class="row"><span class="dot g"></span><div class="grow">3 items have no HUID<small>stock</small></div><button>Fix</button></div>
+    </div>
+    <div class="card">
+      <h2>Sales, last 7 days</h2>
+      <div class="bars" style="margin-bottom:26px">
+        <div style="height:40%"><span>Wed</span></div><div style="height:62%"><span>Thu</span></div><div style="height:35%"><span>Fri</span></div><div style="height:88%"><span>Sat</span></div><div style="height:100%"><span>Sun</span></div><div style="height:48%"><span>Mon</span></div><div style="height:74%"><span>Tue</span></div>
+      </div>
+      <h2>Metal position</h2>
+      <div class="row"><div>Gold net<small>+₹100/g changes value by +₹21,200</small></div><b>+212.000 g</b></div>
+    </div>
+  </div>
+</section>
+
+<section id="stock" hidden>
+  <div class="top"><h1>Stock</h1><div><button>Scan</button> <button class="solid">Add stock</button></div></div>
+  <div class="tabs"><button aria-selected="true">Items</button><button aria-selected="false">Overview</button><button aria-selected="false">Categories</button><button aria-selected="false">Ageing</button><button aria-selected="false">Movements</button><button aria-selected="false">Stock check</button></div>
+  <input placeholder="Search tag, name, HUID, or scan" aria-label="Search stock">
+  <div class="chips"><button class="on">All</button><button>Gold</button><button>Silver</button><button>22K</button><button>Bangles</button><button>On approval</button><button>Over 1 year</button><button>No photo</button></div>
+  <div class="top"><span><button data-view="cards">Photo cards</button> <button data-view="table">Table</button></span><button>Sort: newest</button></div>
+  <div id="cards" class="cards">
+    <div class="card"><div class="ph">💍</div><b style="font-size:15px">Ring, floral</b><small>R-1042 · 22K · 4.210 g</small><span class="pill paid">In stock</span></div>
+    <div class="card"><div class="ph">📿</div><b style="font-size:15px">Chain, rope</b><small>C-0311 · 22K · 12.480 g</small><span class="pill">On approval</span></div>
+    <div class="card"><div class="ph">⭕</div><b style="font-size:15px">Bangle pair</b><small>B-0207 · 22K · 24.600 g</small><span class="pill paid">In stock</span></div>
+    <div class="card"><div class="ph">✨</div><b style="font-size:15px">Jhumka, lot of 8</b><small>J-0009 · 22K · 80.000 g</small><span class="pill due">Wholesaler unpaid</span></div>
+  </div>
+  <div id="table" hidden style="overflow-x:auto">
+    <table><thead><tr><th>Tag</th><th>Item</th><th class="n">Pcs</th><th class="n">Net g</th></tr></thead>
+    <tbody><tr><td>R-1042</td><td>Ring, floral</td><td class="n">1</td><td class="n">4.210</td></tr><tr><td>C-0311</td><td>Chain, rope</td><td class="n">1</td><td class="n">12.480</td></tr><tr><td>B-0207</td><td>Bangle pair</td><td class="n">2</td><td class="n">24.600</td></tr><tr><td>J-0009</td><td>Jhumka lot</td><td class="n">8</td><td class="n">80.000</td></tr></tbody></table>
+  </div>
+  <div class="total"><span>All matching: <b>1,248 pieces</b></span><span>Gold fine <b>3,412.500 g</b></span><span>Silver fine <b>18,204.000 g</b></span></div>
+</section>
+
+<section id="sales" hidden>
+  <div class="top"><h1>Sales</h1><div><button>Export</button> <button class="solid">New bill</button></div></div>
+  <div class="tabs"><button aria-selected="true">Bills</button><button aria-selected="false">Returns</button><button aria-selected="false">Estimates</button><button aria-selected="false">Unpaid</button><button aria-selected="false">Summary</button></div>
+  <div class="chips"><button>Today</button><button>This week</button><button class="on">This month</button><button>This year</button><button>Custom</button><button>Filters</button></div>
+  <input placeholder="Bill, customer, phone, tag or HUID" aria-label="Search bills">
+  <div class="grid">
+    <div class="card"><small>Sales value</small><b>₹18,42,000</b></div>
+    <div class="card"><small>Bills</small><b>63</b></div>
+    <div class="card"><small>Still unpaid</small><b>₹1,12,500</b></div>
+    <div class="card mint"><small>Profit (owner)</small><b>₹1,37,900</b><small>2 bills: cost not known</small></div>
+  </div>
+  <table class="desk" style="margin-top:14px"><thead><tr><th>Bill</th><th>Customer</th><th>Items</th><th class="n">Total</th><th class="n">Due</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr data-bill="GST-00063"><td>GST-00063</td><td>Sample Customer B</td><td>Ring, floral</td><td class="n">₹48,200</td><td class="n">₹0</td><td><span class="pill paid">Paid</span></td></tr>
+    <tr data-bill="INV-00062"><td>INV-00062</td><td>Sample Customer A</td><td>Chain + 1 more</td><td class="n">₹1,02,000</td><td class="n">₹18,000</td><td><span class="pill due">Due</span></td></tr>
+    <tr data-bill="INV-00061"><td>INV-00061</td><td>Walk-in</td><td>Silver anklet</td><td class="n">₹6,450</td><td class="n">₹0</td><td><span class="pill">Returned</span></td></tr>
+  </tbody></table>
+  <div class="phone" style="margin-top:10px">
+    <div class="row" data-bill="GST-00063"><div>Sample Customer B<small>GST-00063 · Ring, floral</small></div><div style="text-align:right">₹48,200<br><span class="pill paid">Paid</span></div></div>
+    <div class="row" data-bill="INV-00062"><div>Sample Customer A<small>INV-00062 · Chain + 1 more</small></div><div style="text-align:right">₹1,02,000<br><span class="pill due">Due ₹18,000</span></div></div>
+  </div>
+</section>
+</div>
+
+<aside id="panel" hidden aria-label="Bill details">
+  <div class="top"><h1 id="pno">Bill</h1><button id="close">Close</button></div>
+  <div class="row"><div>Customer<small>tap to open 360</small></div><button>Open</button></div>
+  <div class="row"><div>Ring, floral<small>R-1042 · 22K · 4.210 g · making ₹1,900</small></div><b>₹48,200</b></div>
+  <div class="row"><div>Paid by UPI<small>today, 4:12 pm</small></div><span>₹48,200</span></div>
+  <div class="row"><div>Profit (owner)<small>cost ₹42,100</small></div><span>₹6,100</span></div>
+  <div class="chips" style="margin-top:14px"><button class="on">Print</button><button>Share</button><button>Return</button><button>Exchange</button></div>
+</aside>
+
+<div class="bar"><button class="solid">New bill</button><button>New girvi</button><button>Take payment</button></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+$$('nav button').forEach((b) => b.onclick = () => {
+  $$('nav button').forEach((x) => x.setAttribute('aria-selected', x === b));
+  ['dash', 'stock', 'sales'].forEach((id) => $('#' + id).hidden = id !== b.dataset.screen);
+  $('#panel').hidden = true;
+});
+$$('[data-view]').forEach((b) => b.onclick = () => ['cards', 'table'].forEach((id) => $('#' + id).hidden = id !== b.dataset.view));
+$$('[data-bill]').forEach((r) => r.onclick = () => { $('#pno').textContent = r.dataset.bill; $('#panel').hidden = false; });
+$('#close').onclick = () => $('#panel').hidden = true;
+</script>
+</body>
+</html>
