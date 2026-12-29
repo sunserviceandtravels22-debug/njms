@@ -137,6 +137,8 @@ All forms keep drafts, work at phone width, and show the balance before and afte
 
 ## 6. Situations covered
 
+The full list of scenarios, the sold-but-unpaid case, the algorithms and the wiring are in `2026-12-29-part1b-wholesaler-scenarios-and-wiring.md`.
+
 - **Part cut many times:** each cut is its own line with its own rate and date.
 - **Which bill a cut belongs to:** oldest first by default; you can pick another.
 - **Item sold before the rate is cut:** fine. Item cost stays; the difference goes to rate gain or loss.
