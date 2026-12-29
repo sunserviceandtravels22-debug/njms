@@ -1,5 +1,7 @@
 'use client';
 
+import { printDocument } from '@/lib/print';
+import { useShopInfo } from '@/lib/useShopInfo';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import {
@@ -81,6 +83,7 @@ const PURITY_PRESETS_SILVER = [
 ];
 
 export default function OldGoldPage() {
+  const shop = useShopInfo();
   const [activeTab, setActiveTab] = useState<'INTAKE' | 'HISTORY'>('INTAKE');
 
   // Voucher Level Header States
@@ -1037,10 +1040,10 @@ export default function OldGoldPage() {
             </div>
 
             {/* Receipt Printable Card */}
-            <div id="print-area" className="p-4 bg-surface-2 border border-border rounded-xl space-y-3 font-mono">
+            <div id="print-area" data-print-area className="p-4 bg-surface-2 border border-border rounded-xl space-y-3 font-mono">
               <div className="text-center pb-2 border-b border-border">
-                <h4 className="text-sm font-black text-text uppercase">Narayan Jewellers</h4>
-                <p className="text-[10px] text-text-muted">Sarafa Bazaar • Old Gold Assay & Purchase Parchi</p>
+                <h4 className="text-sm font-black text-text uppercase">{shop.name}</h4>
+                <p className="text-[10px] text-text-muted">{[shop.address, 'Old metal purchase voucher'].filter(Boolean).join(' • ')}</p>
                 <div className="text-[10px] text-text-muted mt-1">
                   Voucher: <strong>{completedVoucher.voucherNo}</strong> • Date:{' '}
                   {new Date(completedVoucher.voucherDate).toLocaleDateString('en-IN')}
@@ -1115,7 +1118,7 @@ export default function OldGoldPage() {
                 Close
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => printDocument(completedVoucher?.voucherNo ?? 'Old metal voucher', 'A5')}
                 className="flex-1 py-2.5 bg-primary text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-primary/90"
               >
                 <Printer className="w-4 h-4" />

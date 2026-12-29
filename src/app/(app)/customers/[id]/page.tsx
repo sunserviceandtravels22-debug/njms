@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-CUS-08 | Screen: S-21 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §29
+import { printDocument } from '@/lib/print';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, MessageCircle, Phone, Printer } from 'lucide-react';
@@ -53,7 +54,7 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
   const whatsapp = `https://wa.me/91${digits}?text=${encodeURIComponent(`Namaste ${customer.name} ji.${due} - Narayan Jewellers`)}`;
 
   return (
-    <div className="space-y-4 pb-24">
+    <div data-print-area className="space-y-4 pb-24">
       <Link href="/customers" className="inline-flex min-h-[44px] items-center gap-2 text-sm text-link print:hidden">
         <ArrowLeft className="w-4 h-4" /> Customers
       </Link>
@@ -109,7 +110,7 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
             </a>
           </>
         )}
-        <button type="button" onClick={() => window.print()} className={action}><Printer className="w-4 h-4" /> Statement</button>
+        <button type="button" onClick={() => printDocument(`Statement ${customer.name}`)} className={action}><Printer className="w-4 h-4" /> Statement</button>
         <button type="button" onClick={() => setShowProfile(true)} className={action}>Profile, KYC and metal</button>
       </div>
 

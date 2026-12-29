@@ -168,3 +168,13 @@ body {
     min-width: 0;
   }
 }
+
+/* One document on paper, and nothing else (lib/print.ts) */
+.print-root { display: none; }
+@media print {
+  body:has(> .print-root) > *:not(.print-root) { display: none !important; }
+  .print-root { display: block !important; background: #fff; color: #000; }
+  .print-root [data-print-area] { max-width: 100%; margin: 0; box-shadow: none; }
+  .print-root table thead { display: table-header-group; }
+  .print-root tr { break-inside: avoid; }
+}

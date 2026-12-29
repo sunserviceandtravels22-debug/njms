@@ -1,5 +1,6 @@
 'use client';
 
+import { printDocument } from '@/lib/print';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -15,6 +16,9 @@ import {
   Receipt,
   RotateCcw,
 } from 'lucide-react';
+
+/** The percentage actually charged, so the label follows the owner's GST setting. */
+const taxPct = (tax: number, taxable: number) => (taxable > 0 ? Math.round((tax / taxable) * 1000) / 10 : 0);
 
 interface InvoiceData {
   invoiceNo: string;
@@ -141,7 +145,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
   if (!saleId) return null;
 
   const handlePrint = () => {
-    window.print();
+    printDocument(invoice?.invoiceNo ?? 'Bill', format === 'THERMAL' ? 'THERMAL' : 'A4');
     // Later copies are marked as reprints
     fetch(`/api/v1/sales/${saleId}/invoice`, { method: 'POST', credentials: 'include' }).catch(() => {});
     setInvoice((i) => (i ? { ...i, printCount: (i.printCount ?? 0) + 1 } : i));
@@ -152,7 +156,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
     const phone = invoice.customer.phone?.replace(/[^0-9]/g, '') || '';
     const text = encodeURIComponent(
       `*${invoice.store.name}*\n` +
-      `Tax Invoice #${invoice.invoiceNo}\n` +
+      `${invoice.isGstInvoice ? 'Tax Invoice' : 'Bill'} #${invoice.invoiceNo}\n` +
       `Date: ${new Date(invoice.date).toLocaleDateString('en-IN')}\n` +
       `Customer: ${invoice.customer.name}\n` +
       `Total Net Payable: ₹${invoice.totals.netPayable.toLocaleString('en-IN')}\n` +
@@ -235,7 +239,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
             /* ─────────────────────────────────────────────────────────── */
             /* A4 LUXURY JEWELLERY TAX INVOICE FORMAT                      */
             /* ─────────────────────────────────────────────────────────── */
-            <div className="bg-white text-slate-900 border border-slate-300 rounded-2xl shadow-xl p-8 max-w-3xl mx-auto print:border-none print:shadow-none print:p-4 print:max-w-full print:rounded-none">
+            <div data-print-area className="bg-white text-slate-900 border border-slate-300 rounded-2xl shadow-xl p-8 max-w-3xl mx-auto print:border-none print:shadow-none print:p-4 print:max-w-full print:rounded-none">
               {(invoice.status !== 'COMPLETED' || (invoice.printCount ?? 0) > 0) && (
                 <p className="mb-3 text-center text-sm font-bold uppercase tracking-widest border border-current rounded py-1">
                   {invoice.status !== 'COMPLETED' ? invoice.status.replace('_', ' ') : 'Reprint'}
@@ -251,7 +255,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                   <p className="text-[11px] font-semibold text-slate-600">{invoice.store.legalName}</p>
                   <p className="text-[11px] text-slate-500 max-w-sm mt-0.5">{[invoice.store.address, invoice.store.cityStateZip].filter(Boolean).join(', ')}</p>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-700 font-mono mt-2">
-                    {invoice.store.gstin && <span><strong>GSTIN:</strong> {invoice.store.gstin}</span>}
+                    {invoice.isGstInvoice && invoice.store.gstin && <span><strong>GSTIN:</strong> {invoice.store.gstin}</span>}
                     {invoice.store.bisRegNo && <span><strong>BIS Reg:</strong> {invoice.store.bisRegNo}</span>}
                     {invoice.store.phone && <span><strong>Ph:</strong> {invoice.store.phone}</span>}
                   </div>
@@ -261,7 +265,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                   <span className={`inline-block px-3 py-1 rounded-md text-[10px] font-black uppercase tracking-wider mb-2 ${
                     invoice.isGstInvoice ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-slate-100 text-slate-800 border border-slate-300'
                   }`}>
-                    {invoice.isGstInvoice ? 'TAX INVOICE (GST)' : 'BILL OF SUPPLY / ESTIMATE'}
+                    {invoice.isGstInvoice ? 'TAX INVOICE (GST)' : 'BILL'}
                   </span>
                   <div className="text-xs space-y-1">
                     <p className="font-mono font-bold text-slate-900">
@@ -271,7 +275,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                       Date: <span className="font-semibold">{new Date(invoice.date).toLocaleDateString('en-IN')}</span>
                     </p>
                     <p className="text-slate-500 text-[10px]">
-                      {invoice.store.stateCode ? `State code: ${invoice.store.stateCode}` : ''}
+                      {invoice.isGstInvoice && invoice.store.stateCode ? `State code: ${invoice.store.stateCode}` : ''}
                     </p>
                   </div>
                 </div>
@@ -291,12 +295,14 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                   {invoice.customer.pan && (
                     <p className="text-slate-700"><strong>PAN:</strong> {invoice.customer.pan}</p>
                   )}
-                  {invoice.customer.gstin && (
+                  {invoice.isGstInvoice && invoice.customer.gstin && (
                     <p className="text-slate-700"><strong>Customer GSTIN:</strong> {invoice.customer.gstin}</p>
                   )}
-                  <p className="text-slate-600 text-[11px]">
-                    <strong>Place of Supply:</strong> {invoice.customer.placeOfSupply}
-                  </p>
+                  {invoice.isGstInvoice && (
+                    <p className="text-slate-600 text-[11px]">
+                      <strong>Place of Supply:</strong> {invoice.customer.placeOfSupply}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -307,12 +313,12 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                     <tr>
                       <th className="p-2 border-r border-slate-300">#</th>
                       <th className="p-2 border-r border-slate-300">Description & HUID</th>
-                      <th className="p-2 border-r border-slate-300">HSN</th>
+                      {invoice.isGstInvoice && <th className="p-2 border-r border-slate-300">HSN</th>}
                       <th className="p-2 border-r border-slate-300 text-center">Purity</th>
                       <th className="p-2 border-r border-slate-300 text-right">Gross (g)</th>
                       <th className="p-2 border-r border-slate-300 text-right">Net (g)</th>
                       <th className="p-2 border-r border-slate-300 text-right">Rate/g</th>
-                      <th className="p-2 border-r border-slate-300 text-right">Making</th>
+                      {invoice.items.some((i) => i.makingCharge > 0) && <th className="p-2 border-r border-slate-300 text-right">Making</th>}
                       <th className="p-2 text-right">Total (₹)</th>
                     </tr>
                   </thead>
@@ -323,15 +329,15 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                         <td className="p-2 border-r border-slate-300">
                           <span className="font-bold text-slate-900 block">{it.description}</span>
                           <span className="text-[10px] text-amber-700 font-mono font-semibold">
-                            HUID: {it.huid} • Tag: {it.tagNo}
+                            {it.huid && it.huid !== 'N/A' ? `HUID: ${it.huid} • ` : ''}Tag: {it.tagNo}
                           </span>
                         </td>
-                        <td className="p-2 border-r border-slate-300 font-mono text-[11px] text-slate-600">{it.hsn}</td>
+                        {invoice.isGstInvoice && <td className="p-2 border-r border-slate-300 font-mono text-[11px] text-slate-600">{it.hsn}</td>}
                         <td className="p-2 border-r border-slate-300 text-center font-bold text-slate-800">{it.purity}</td>
                         <td className="p-2 border-r border-slate-300 text-right font-mono">{it.grossWeightGrams.toFixed(3)}</td>
                         <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">{it.netWeightGrams.toFixed(3)}</td>
                         <td className="p-2 border-r border-slate-300 text-right font-mono">₹{it.ratePerGram.toLocaleString('en-IN')}</td>
-                        <td className="p-2 border-r border-slate-300 text-right font-mono">₹{it.makingCharge.toLocaleString('en-IN')}</td>
+                        {invoice.items.some((i) => i.makingCharge > 0) && <td className="p-2 border-r border-slate-300 text-right font-mono">₹{it.makingCharge.toLocaleString('en-IN')}</td>}
                         <td className="p-2 text-right font-mono font-bold text-slate-900">₹{it.totalAmount.toLocaleString('en-IN')}</td>
                       </tr>
                     ))}
@@ -377,28 +383,30 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                       <span>₹{invoice.totals.serviceCharge!.toLocaleString('en-IN')}</span>
                     </div>
                   )}
+                  {invoice.isGstInvoice && (
                   <div className="flex justify-between text-slate-600">
                     <span>Taxable Value:</span>
                     <span>₹{invoice.totals.taxableAmount.toLocaleString('en-IN')}</span>
                   </div>
+                  )}
 
                   {invoice.isGstInvoice && (
                     <>
                       {invoice.totals.cgst > 0 && (
                         <div className="flex justify-between text-slate-600">
-                          <span>CGST (1.5%):</span>
+                          <span>CGST ({taxPct(invoice.totals.cgst, invoice.totals.taxableAmount)}%):</span>
                           <span>₹{invoice.totals.cgst.toLocaleString('en-IN')}</span>
                         </div>
                       )}
                       {invoice.totals.sgst > 0 && (
                         <div className="flex justify-between text-slate-600">
-                          <span>SGST (1.5%):</span>
+                          <span>SGST ({taxPct(invoice.totals.sgst, invoice.totals.taxableAmount)}%):</span>
                           <span>₹{invoice.totals.sgst.toLocaleString('en-IN')}</span>
                         </div>
                       )}
                       {invoice.totals.igst > 0 && (
                         <div className="flex justify-between text-slate-600">
-                          <span>IGST (3.0%):</span>
+                          <span>IGST ({taxPct(invoice.totals.igst, invoice.totals.taxableAmount)}%):</span>
                           <span>₹{invoice.totals.igst.toLocaleString('en-IN')}</span>
                         </div>
                       )}
@@ -441,11 +449,11 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
             /* ─────────────────────────────────────────────────────────── */
             /* 80MM / 3-INCH THERMAL POS RECEIPT FORMAT                    */
             /* ─────────────────────────────────────────────────────────── */
-            <div className="bg-white text-black font-mono text-[11px] p-4 max-w-[320px] mx-auto border border-slate-300 shadow-lg rounded-xl print:border-none print:shadow-none print:p-0 print:max-w-none">
+            <div data-print-area className="bg-white text-black font-mono text-[11px] p-4 max-w-[320px] mx-auto border border-slate-300 shadow-lg rounded-xl print:border-none print:shadow-none print:p-0 print:max-w-none">
               <div className="text-center space-y-0.5 border-b border-dashed border-black pb-2 mb-2">
                 <h2 className="text-base font-black tracking-tight uppercase">{invoice.store.name}</h2>
                 <p className="text-[10px]">{invoice.store.address}</p>
-                {invoice.store.gstin && <p className="text-[9px]">GSTIN: {invoice.store.gstin}</p>}
+                {invoice.isGstInvoice && invoice.store.gstin && <p className="text-[9px]">GSTIN: {invoice.store.gstin}</p>}
                 <p className="text-[9px]">{[invoice.store.bisRegNo && `BIS: ${invoice.store.bisRegNo}`, invoice.store.phone && `Ph: ${invoice.store.phone}`].filter(Boolean).join(' • ')}</p>
               </div>
 
@@ -471,7 +479,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                       <span>₹{it.totalAmount.toLocaleString('en-IN')}</span>
                     </div>
                     <div className="flex justify-between text-[9px] text-slate-700">
-                      <span>{it.purity} • HUID: {it.huid}</span>
+                      <span>{it.purity}{it.huid && it.huid !== 'N/A' ? ` • HUID: ${it.huid}` : ''}</span>
                       <span>{it.netWeightGrams.toFixed(3)}g @ ₹{it.ratePerGram}</span>
                     </div>
                   </div>
@@ -485,13 +493,15 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                     <span>₹{invoice.totals.serviceCharge!.toLocaleString('en-IN')}</span>
                   </div>
                 )}
+                {invoice.isGstInvoice && (
                 <div className="flex justify-between">
                   <span>Taxable:</span>
                   <span>₹{invoice.totals.taxableAmount.toLocaleString('en-IN')}</span>
                 </div>
+                )}
                 {invoice.isGstInvoice && (
                   <div className="flex justify-between">
-                    <span>GST (3%):</span>
+                    <span>GST ({taxPct(invoice.totals.totalGst, invoice.totals.taxableAmount)}%):</span>
                     <span>₹{invoice.totals.totalGst.toLocaleString('en-IN')}</span>
                   </div>
                 )}

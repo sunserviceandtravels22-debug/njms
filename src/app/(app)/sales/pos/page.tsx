@@ -1,5 +1,6 @@
 'use client';
 
+import { printDocument } from '@/lib/print';
 import { todayInIndia } from '@/domain/dates';
 import React, { useRef, useState, useEffect } from 'react';
 import {
@@ -1532,7 +1533,7 @@ export default function PosSaleTerminalPage() {
             </div>
 
             {/* Printable Area */}
-            <div id="invoice-print-area" className="p-5 bg-surface-2 border border-border rounded-xl space-y-4 font-mono">
+            <div id="invoice-print-area" data-print-area className="p-5 bg-surface-2 border border-border rounded-xl space-y-4 font-mono">
               <div className="text-center pb-3 border-b border-border">
                 <h2 className="text-base font-black text-text uppercase">{shop.name}</h2>
                 <p className="text-[10px] text-text-muted">{[shop.address, shop.gstin && `GSTIN: ${shop.gstin}`].filter(Boolean).join(' • ')}</p>
@@ -1653,7 +1654,7 @@ export default function PosSaleTerminalPage() {
                 Close Terminal
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => printDocument('Bill', 'THERMAL')}
                 className="flex-1 py-2.5 bg-primary text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-primary/90"
               >
                 <Printer className="w-4 h-4" />

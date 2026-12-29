@@ -86,6 +86,7 @@ export async function GET(req: NextRequest) {
         : [];
     const girviMap = new Map(girvis.map((g) => [g.id, g]));
     const accounts = await vendorAccounts(db, loans, todayInIndia());
+    const partners = await db.tradePartner.findMany({ where: { id: { in: loans.map((l) => l.vendorId) } }, select: { id: true, name: true } });
 
     const formatted = loans.map((l) => {
       let totalGrossWeightMg = 0;
@@ -145,6 +146,7 @@ export async function GET(req: NextRequest) {
         principalPaise: l.principalPaise.toString(),
         metal: l.metal,
         interestType: l.interestType,
+        vendorName: partners.find((p) => p.id === l.vendorId)?.name ?? l.vendorId,
         rateBp: l.rateBp,
         ratePeriod: l.ratePeriod,
         repledgeDate: l.date ? l.date.toISOString().split('T')[0] : l.createdAt.toISOString().split('T')[0],

@@ -1,5 +1,8 @@
 'use client';
 
+import { useShopInfo } from '@/lib/useShopInfo';
+import { useBranding } from '@/lib/useBranding';
+import { printDocument } from '@/lib/print';
 import React, { useState } from 'react';
 import { Printer, Share2, X, CopyCheck } from 'lucide-react';
 
@@ -54,9 +57,13 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
       // allow print even if print-log hiccups
     } finally {
       setLogging(false);
-      setTimeout(() => window.print(), 100);
+      setTimeout(() => printDocument(loan.loanNo, paperSize), 100);
     }
   };
+
+  // The shop is named on girvi papers only if Settings say so
+  const shop = useShopInfo();
+  const shopName = useBranding().girviShopName ? shop.name : '';
 
   const handleWhatsAppShare = () => {
     const phone = (loan.customer?.phone || '').replace(/\D/g, '');
@@ -64,7 +71,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
       .map((i: any) => `${i.ornamentType} (${i.netWeightGrams}g ${i.purity})`)
       .join(', ');
     const text = [
-      `Narayan Jewellers · गिरवी विवरण (${loan.loanNo})`,
+      `${shopName ? `${shopName} · ` : ''}गिरवी विवरण (${loan.loanNo})`,
       `ग्राहक / Customer: ${loan.customer?.name || ''}`,
       `मूलधन / Principal: ₹${Number(loan.principalRupees || 0).toLocaleString('en-IN')} @ ${loan.interestRatePerMonthPct}%/mo`,
       `अनुमानित ब्याज / Due Interest: ₹${Number(loan.estimatedInterestRupees || 0).toLocaleString('en-IN')}`,
@@ -134,6 +141,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
 
         {/* Printable Document Area */}
         <div
+          data-print-area
           className={`p-5 space-y-6 bg-white text-slate-900 ${
             paperSize === 'THERMAL' ? 'max-w-[340px] mx-auto font-mono text-[11px]' : 'text-xs'
           }`}
@@ -155,7 +163,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
 
               <div className="flex items-start justify-between border-b border-slate-200 pb-2">
                 <div>
-                  <h2 className="text-base font-extrabold tracking-tight">नारायण ज्वैलर्स / NARAYAN JEWELLERS</h2>
+                  {shopName && <h2 className="text-base font-extrabold tracking-tight">{shopName}</h2>}
                   <p className="text-[11px] text-slate-600">
                     {titleMap[docType].hi} · {titleMap[docType].en}
                   </p>

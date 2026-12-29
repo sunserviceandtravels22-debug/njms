@@ -1,5 +1,6 @@
 'use client';
 
+import { printDocument } from '@/lib/print';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Clock,
@@ -1018,7 +1019,7 @@ export default function JangadApprovalPage() {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => printDocument('Jangad', 'A4')}
                   className="px-4 py-1.5 bg-primary text-white font-bold text-xs rounded-xl hover:bg-primary/90"
                 >
                   Print Challan
@@ -1094,7 +1095,7 @@ export default function JangadApprovalPage() {
                 <div className="font-bold">Terms & Conditions of Approval Stock:</div>
                 <ol className="list-decimal pl-4 space-y-0.5">
                   <li>The ornaments specified above are delivered strictly for customer trial and inspection only.</li>
-                  <li>Title and ownership of ornaments remain solely with Narayan Jewellers until an official tax invoice is issued and paid.</li>
+                  <li>Title and ownership of ornaments remain solely with {shop.name} until an official tax invoice is issued and paid.</li>
                   <li>Customer assumes full responsibility for safekeeping. Any damage, stone loss, or weight shortage will be billed in full.</li>
                   <li>Items must be returned to the store within 48 hours in unaltered condition.</li>
                 </ol>

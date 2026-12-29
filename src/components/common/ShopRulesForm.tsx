@@ -1,5 +1,7 @@
 'use client';
 // Implements: FR-SET-01 | Screen: S-90 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §12
+import { useBranding } from '@/lib/useBranding';
+import { type Branding } from '@/domain/settings/branding';
 import React, { useEffect, useState } from 'react';
 import { DEFAULT_IDLE_MINUTES } from '@/domain/security/loginRules';
 import { useShopRules } from '@/lib/useShopRules';
@@ -39,6 +41,10 @@ export default function ShopRulesForm() {
   );
   if (!form) return null;
 
+  const savedBranding = useBranding();
+  const [chosenBranding, setChosenBranding] = useState<Branding | null>(null);
+  const branding = chosenBranding ?? savedBranding;
+
   const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f!, [key]: e.target.value }));
 
@@ -54,6 +60,7 @@ export default function ShopRulesForm() {
           updates: {
           'shop.bisRegNo': (bisRegNo ?? shop.bisRegNo).trim(),
           'shop.terms': (terms ?? shop.terms).trim(),
+          ...(chosenBranding ? { 'documents.branding': chosenBranding } : {}),
           ...(idle !== null ? { 'security.idleMinutes': Number(idle) } : {}),
           'shop.rules': {
             girviInterestMode: form.girviInterestMode,
@@ -125,6 +132,20 @@ export default function ShopRulesForm() {
           <textarea value={terms ?? shop.terms} onChange={(e) => setTerms(e.target.value)} rows={2} className={input} />
         </label>
       </div>
+      <fieldset className="space-y-1">
+        <legend className="text-xs text-muted">Names on papers</legend>
+        {([
+          ['girviShopName', 'Show the shop name on girvi tickets and receipts'],
+          ['vendorShopName', 'Show the shop name on vendor girvi slips'],
+          ['vendorFinancierName', 'Show the financier’s name on vendor girvi slips'],
+          ['vendorCustomerNames', 'Show customer names on vendor girvi slips'],
+        ] as const).map(([key, text]) => (
+          <label key={key} className="flex items-center gap-2 min-h-[44px] text-sm text-ink">
+            <input type="checkbox" className="h-5 w-5" checked={branding[key]} onChange={(e) => setChosenBranding({ ...branding, [key]: e.target.checked })} />
+            {text}
+          </label>
+        ))}
+      </fieldset>
       {message && <p className="text-sm text-ink" role="status">{message}</p>}
       <button type="button" onClick={save} disabled={saving} className="min-h-[48px] px-5 rounded-2xl bg-primary text-on-primary text-sm font-medium disabled:opacity-50">
         {saving ? 'Saving…' : 'Save shop rules'}

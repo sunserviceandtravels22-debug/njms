@@ -1,5 +1,6 @@
 'use client';
 
+import { VendorSlip } from '@/components/repledge/VendorSlip';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -113,6 +114,7 @@ export default function VendorGirviPage() {
     setSubNewRatePercent(String(r.vendorRatePct));
   });
   const [submitting, setSubmitting] = useState(false);
+  const [slipLoan, setSlipLoan] = useState<any>(null);
 
   // Settle Vendor Lot / Single Packet Modal
   const [settleTarget, setSettleTarget] = useState<any | null>(null);
@@ -627,6 +629,7 @@ export default function VendorGirviPage() {
                         {l.status !== 'CLOSED' && (
                           <p className="text-xs font-medium text-ink">Interest owed to date: ₹{interestToDate.toLocaleString('en-IN')}</p>
                         )}
+                        <button type="button" onClick={() => setSlipLoan(l)} className="min-h-[44px] text-xs text-link">Packet slip</button>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-sm text-text">{l.loanNo}</span>
                           <span className="px-2 py-0.5 text-[11px] rounded border border-border bg-surface-2 tabular-nums">
@@ -1210,6 +1213,7 @@ export default function VendorGirviPage() {
           </div>
         </div>
       )}
+      {slipLoan && <VendorSlip loan={slipLoan} onClose={() => setSlipLoan(null)} />}
     </div>
   );
 }

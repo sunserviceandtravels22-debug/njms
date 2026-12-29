@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-PUR-01..09 | Screen: S-25 | Doc: docs/plans/2026-12-29-part1-wholesaler-metal-billing-plan.md §5
+import { printDocument } from '@/lib/print';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AdjustForm, CutForm, PayForm, ReceiveForm, send } from '@/components/wholesalers/WholesalerForms';
@@ -125,10 +126,10 @@ export default function WholesalerPage({ params }: { params: { id: string } }) {
 
       {tab === 'statement' && (
         <>
-          <button type="button" onClick={() => window.print()} className="min-h-[44px] px-4 rounded-2xl border border-hairline text-sm text-ink print:hidden">
+          <button type="button" onClick={() => printDocument(`Account ${partner.name}`)} className="min-h-[44px] px-4 rounded-2xl border border-hairline text-sm text-ink print:hidden">
             Print statement
           </button>
-          <ul className="divide-y divide-hairline">
+          <ul data-print-area className="divide-y divide-hairline">
             {entries.length === 0 && <li className="py-6 text-center text-sm text-text-muted">No entries yet. Start with their balance under Adjust, or receive goods.</li>}
             {entries.map((e: any) => (
               <li key={e.id} className={`py-3 flex flex-wrap items-start justify-between gap-2 ${e.reversed || e.type === 'REVERSAL' ? 'opacity-60' : ''}`}>
