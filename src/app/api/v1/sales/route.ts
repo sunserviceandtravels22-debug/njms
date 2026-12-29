@@ -43,6 +43,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Resolve or link Customer
+    if (item.status !== 'IN_STOCK' && item.status !== 'ON_TRAY') {
+      return NextResponse.json({ ok: false, error: `"${item.name}" is not in stock (${item.status}).` }, { status: 409 });
+    }
     let resolvedCustomerId: string | null = customerId || null;
     if (!resolvedCustomerId && customerPhone && customerPhone.trim().length >= 10) {
       const cleanPhone = customerPhone.trim();
@@ -132,7 +135,7 @@ export async function POST(req: NextRequest) {
 
       // 2. Mark Inventory Item as SOLD and flip MEMO_IN ownership to OWNED
       const upd = await tx.inventoryItem.update({
-        where: { id: item.id },
+        where: { id: item.id, status: item.status },
         data: {
           status: 'SOLD',
           ownership: 'OWNED',

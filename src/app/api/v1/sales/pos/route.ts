@@ -36,6 +36,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
+    // A repeated save of the same bill (double tap, retry) must not bill twice
+    const requestKey = req.headers.get('Idempotency-Key')?.slice(0, 64) || null;
+    if (requestKey) {
+      const saved = await db.sale.findUnique({ where: { idempotencyKey: requestKey } });
+      if (saved) {
+        return NextResponse.json(
+          { ok: false, code: 'ALREADY_SAVED', error: `This bill is already saved as invoice ${saved.invoiceNo}.` },
+          { status: 409 }
+        );
+      }
+    }
+
     const body = await req.json();
     const {
       customerId,
@@ -229,7 +241,7 @@ export async function POST(req: NextRequest) {
 
     const saleDate = invoiceDate ? new Date(invoiceDate) : new Date();
     const datePrefix = saleDate.toISOString().slice(2, 10).replace(/-/g, '');
-    const idempotencyKey = `POS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const idempotencyKey = requestKey || `POS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     // Check HUID enforcement & GST Regime setting
     const policyRows = await db.setting.findMany({
@@ -334,7 +346,15 @@ export async function POST(req: NextRequest) {
       for (const ci of computedItems) {
         if (ci.raw.inventoryItemId) {
           const inv = await tx.inventoryItem.findUnique({ where: { id: ci.raw.inventoryItemId } });
-          if (inv) {
+          if (!inv || (inv.status !== ItemStatus.IN_STOCK && inv.status !== ItemStatus.ON_TRAY)) {
+            throw new Error(`"${inv?.name ?? ci.raw.name}" is not in stock${inv ? ` (${inv.status})` : ''}. It was not billed.`);
+          }
+          // Only change the row if nobody else sold from it since it was read
+          const unchanged = { id: inv.id, status: inv.status, quantity: inv.quantity, netWeightMg: inv.netWeightMg };
+          const assertSaved = ({ count }: { count: number }) => {
+            if (count !== 1) throw new Error(`"${inv.name}" was just changed on another screen. Please try again.`);
+          };
+          {
             const piecesSold = Math.max(1, Number((ci.raw as any).piecesSold || 1));
             const currentPieces = Math.max(1, inv.quantity || 1);
 
@@ -350,23 +370,23 @@ export async function POST(req: NextRequest) {
               const nextNetMg = Math.max(0, inv.netWeightMg - ci.calc.netWeightMg);
               const fullyDepleted = nextPieces <= 0 || nextNetMg <= 0;
 
-              await tx.inventoryItem.update({
-                where: { id: inv.id },
+              assertSaved(await tx.inventoryItem.updateMany({
+                where: unchanged,
                 data: {
                   quantity: nextPieces,
                   grossWeightMg: fullyDepleted ? 0 : nextGrossMg,
                   netWeightMg: fullyDepleted ? 0 : nextNetMg,
                   status: fullyDepleted ? ItemStatus.SOLD : ItemStatus.IN_STOCK,
                 },
-              });
+              }));
             } else {
-              await tx.inventoryItem.update({
-                where: { id: inv.id },
+              assertSaved(await tx.inventoryItem.updateMany({
+                where: unchanged,
                 data: {
                   quantity: 0,
                   status: ItemStatus.SOLD,
                 },
-              });
+              }));
             }
           }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   ShoppingCart,
   Plus,
@@ -122,6 +122,7 @@ export default function PosSaleTerminalPage() {
 
   // Submission & Print States
   const [submitting, setSubmitting] = useState(false);
+  const billKey = useRef('');
   const [completedSale, setCompletedSale] = useState<any | null>(null);
   const [printFormat, setPrintFormat] = useState<'A4' | 'THERMAL'>('A4');
   const [isEstimatesOpen, setIsEstimatesOpen] = useState(false);
@@ -567,18 +568,21 @@ export default function PosSaleTerminalPage() {
         promissoryNoteSigned,
       };
 
+      billKey.current ||= `pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const res = await fetch('/api/v1/sales/pos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': billKey.current },
         credentials: 'include',
         body: JSON.stringify(payload),
       });
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
+        if (json.code === 'ALREADY_SAVED') billKey.current = '';
         throw new Error(json.error || 'Failed to complete sale transaction');
       }
 
+      billKey.current = '';
       setCompletedSale(json.data);
       // Reset cart
       setCartItems([]);
