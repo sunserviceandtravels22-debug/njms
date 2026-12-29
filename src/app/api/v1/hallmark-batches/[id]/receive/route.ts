@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { HallmarkService } from '@/server/services/hallmarkService';
 import { safeJsonResponse } from '@/lib/json';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -29,3 +30,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message || 'Failed to receive hallmark batch' }, { status: 500 });
   }
 }
+
+export const POST = guard('STOCK_WRITE', handlePOST);

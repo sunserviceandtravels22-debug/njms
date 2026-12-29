@@ -11,10 +11,11 @@ import {
   PayMode,
   PayRefType,
 } from '@prisma/client';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -232,3 +233,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     );
   }
 }
+
+export const POST = guard('PAYMENT_TAKE', handlePOST, { once: true });

@@ -2433,6 +2433,45 @@ model TradePartner {
   @@index([partnerType, active])
 }
 
+// ───────── Stock movement ledger (append-only) ─────────
+// Stock is never typed over: every change to an item writes what came in or went out.
+model StockMovement {
+  id           String        @id @default(cuid())
+  itemId       String        @db.VarChar(40) // no relation: history stays if an item is removed
+  tagNo        String        @db.VarChar(30)
+  name         String        @db.VarChar(120)
+  metal        Metal
+  purityPpt    Int
+  category     String        @db.VarChar(60)
+  ownership    ItemOwnership @default(OWNED)
+  type         String        @db.VarChar(20) // OPENING, ADDED, SALE, SALE_RETURN, SALE_CANCEL, ...
+  pieces       Int
+  grossMg      Int
+  netMg        Int
+  fineMg       Int
+  refType      String?       @db.VarChar(30)
+  refId        String?       @db.VarChar(40)
+  reason       String?       @db.VarChar(255)
+  businessDate DateTime      @db.Date
+  byUserId     String        @db.VarChar(40)
+  createdAt    DateTime      @default(now())
 
+  @@index([itemId])
+  @@index([businessDate, metal])
+  @@index([refType, refId])
+}
 
+// ───────── Saved copy of every printed document ─────────
+model DocumentSnapshot {
+  id          String   @id @default(cuid())
+  docType     String   @db.VarChar(30) // SALE_INVOICE, GIRVI_SLIP, ...
+  refId       String   @db.VarChar(40)
+  docNo       String   @db.VarChar(40)
+  data        Json
+  printCount  Int      @default(0)
+  createdById String   @db.VarChar(40)
+  createdAt   DateTime @default(now())
 
+  @@unique([docType, refId])
+  @@index([docNo])
+}

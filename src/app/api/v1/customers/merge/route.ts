@@ -3,8 +3,9 @@ import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { moveCustomerRecords } from '@/server/services/customerMerge';
+import { guard } from '@/server/guard';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -76,3 +77,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to merge customer profiles' }, { status: 500 });
   }
 }
+
+export const POST = guard('REVERSE_WRITE_OFF', handlePOST);

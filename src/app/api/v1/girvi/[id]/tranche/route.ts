@@ -10,10 +10,11 @@ import { GlPostingService } from '@/server/services/glPosting';
 import { PinGate } from '@/server/auth/pinGate';
 import { writeLog } from '@/server/services/activityLog';
 import { Direction, FlowKind, GirviStatus, PayMode, PayRefType } from '@prisma/client';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -326,3 +327,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message || 'Failed to update tranche' }, { status: 500 });
   }
 }
+
+export const POST = guard('GIRVI_CREATE', handlePOST, { once: true });

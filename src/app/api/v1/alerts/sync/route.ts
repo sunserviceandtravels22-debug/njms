@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { evaluateThresholds } from '@/server/services/alertService';
 import { writeAuditLog } from '@/server/audit';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -39,3 +40,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('OWN_WORK', handlePOST);

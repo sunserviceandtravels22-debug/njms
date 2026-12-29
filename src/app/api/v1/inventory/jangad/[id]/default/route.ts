@@ -8,8 +8,10 @@ import { ItemStatus } from '@prisma/client';
 export const dynamic = 'force-dynamic';
 
 import { chargeLostPieces } from '@/server/services/jangadMoney';
+import { syncStock } from '@/server/services/stockLedger';
+import { guard } from '@/server/guard';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user || (user.role !== 'OWNER' && user.role !== 'MANAGER')) {
@@ -59,6 +61,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         .reduce((n, it) => n + it.provisionalValuePaise, 0n);
       await chargeLostPieces(tx, voucher.voucherNo, voucher.customerId, lostValue, user.id);
 
+      await syncStock(tx, voucher.items.map((it) => it.inventoryItemId), { type: 'LOSS', userId: user.id, refType: 'JANGAD', refId: voucher.id });
+
       return updatedVoucher;
     });
 
@@ -80,3 +84,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 }
+
+export const POST = guard('STOCK_WRITE', handlePOST);

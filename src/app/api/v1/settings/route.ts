@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
 import { assertCapability } from '@/server/permissions';
 import { writeAuditLog } from '@/server/audit';
+import { guard } from '@/server/guard';
 
 export async function GET() {
   const user = await getSessionUser();
@@ -21,7 +22,7 @@ export async function GET() {
   return NextResponse.json({ ok: true, data: settingsMap, settings: settingsMap });
 }
 
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ ok: false, code: 'UNAUTHORIZED', error: 'Not authenticated', message: 'Not authenticated' }, { status: 401 });
@@ -86,3 +87,5 @@ export async function PUT(request: Request) {
     return NextResponse.json({ ok: false, code: 'SERVER_ERROR', error: error.message || 'Failed to update setting', message: 'Failed to update setting' }, { status: 500 });
   }
 }
+
+export const PUT = guard('EDIT_RATES_SETTINGS', handlePUT);

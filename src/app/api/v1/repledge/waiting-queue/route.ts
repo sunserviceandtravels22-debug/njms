@@ -7,6 +7,7 @@ import { writeLog } from '@/server/services/activityLog';
 import { GlPostingService } from '@/server/services/glPosting';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { Direction, FlowKind, PayMode, PayRefType, RecallStatus } from '@prisma/client';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -176,7 +177,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -277,7 +278,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -388,3 +389,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to update waiting queue' }, { status: 500 });
   }
 }
+
+export const POST = guard('REPLEDGE_MANAGE', handlePOST);
+export const PATCH = guard('REPLEDGE_MANAGE', handlePATCH);

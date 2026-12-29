@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { snooze } from '@/server/services/alertService';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ const snoozeSchema = z.object({
   until: z.string().datetime().transform((v) => new Date(v)),
 });
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -28,3 +29,5 @@ export async function POST(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to snooze alert' }, { status: 400 });
   }
 }
+
+export const POST = guard('OWN_WORK', handlePOST);

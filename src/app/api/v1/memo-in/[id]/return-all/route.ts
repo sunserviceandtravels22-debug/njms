@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { returnAllRemainingMemoLines } from '@/server/services/memoIn';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> | { id: string } }
 ) {
@@ -29,3 +30,5 @@ export async function POST(
     return NextResponse.json({ ok: false, error: error.message || 'Return all failed' }, { status: 500 });
   }
 }
+
+export const POST = guard('PURCHASE_WRITE', handlePOST);

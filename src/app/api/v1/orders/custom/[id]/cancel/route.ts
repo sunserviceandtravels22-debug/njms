@@ -7,10 +7,11 @@ import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
 import { ensureAdvancePosted } from '@/server/services/orderAccounting';
 import { businessToday } from '@/server/services/saleReversal';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -104,3 +105,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 }
+
+export const POST = guard('SALE_REVERSE', handlePOST, { once: true });

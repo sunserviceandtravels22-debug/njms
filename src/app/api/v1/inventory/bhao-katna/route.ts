@@ -4,10 +4,11 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { executeBhaoKatna, RateBasis } from '@/domain/inventory/bhaoKatna';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -150,3 +151,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('STOCK_WRITE', handlePOST);

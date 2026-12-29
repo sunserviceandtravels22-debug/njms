@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { ack } from '@/server/services/alertService';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -20,3 +21,5 @@ export async function POST(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to acknowledge alert' }, { status: 500 });
   }
 }
+
+export const POST = guard('OWN_WORK', handlePOST);

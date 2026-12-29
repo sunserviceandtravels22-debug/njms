@@ -6,6 +6,7 @@ import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
 
 import { receiveDeposit } from '@/server/services/jangadMoney';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -153,7 +154,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -314,3 +315,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to create Jangad voucher' }, { status: 500 });
   }
 }
+
+export const POST = guard('SALE_READ_WRITE', handlePOST, { once: true });

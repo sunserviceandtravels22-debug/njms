@@ -5,10 +5,11 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { assertCapability } from '@/server/permissions';
 import { enterOldGirvi, enterOldUdhari, OpeningEntryError } from '@/server/services/openingEntries';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -40,3 +41,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to save' }, { status });
   }
 }
+
+export const POST = guard('EDIT_RATES_SETTINGS', handlePOST, { once: true });

@@ -5,6 +5,7 @@ import { CreditStatus, Direction, FlowKind, ItemStatus, PayMode, PayRefType, Pri
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService, type GlLineInput } from '@/server/services/glPosting';
 import { PostingRules } from '@/server/services/postingRules';
+import { syncStock } from '@/server/services/stockLedger';
 
 type Tx = Prisma.TransactionClient;
 
@@ -65,7 +66,9 @@ export async function cancelSale(tx: Tx, saleId: string, userId: string, reason:
   const claimed = await tx.sale.updateMany({ where: { id: saleId, status: sale.status }, data: { status: 'CANCELLED' } });
   if (claimed.count !== 1) throw new SaleReversalError('This sale was just changed on another screen');
 
-  for (const item of sale.items.filter((i) => !isReturned(i))) await restock(tx, item);
+  const backInStock = sale.items.filter((i) => !isReturned(i));
+  for (const item of backInStock) await restock(tx, item);
+  await syncStock(tx, backInStock.map((i) => i.inventoryItemId), { type: 'SALE_CANCEL', userId, refType: 'SALE', refId: saleId, reason });
 
   const payments = await tx.payment.findMany({ where: { refType: PayRefType.SALE, refId: sale.invoiceNo } });
   const done = new Set(payments.map((p) => p.reversedOfId).filter(Boolean));
@@ -167,6 +170,8 @@ export async function returnSaleItems(tx: Tx, saleId: string, input: ReturnInput
     );
     if (i > -1) await PostingRules.reverseMetalEntry(tx, metal.splice(i, 1)[0].id, input.userId, today);
   }
+
+  await syncStock(tx, items.map((i) => i.inventoryItemId), { type: 'SALE_RETURN', userId: input.userId, refType: 'SALE', refId: saleId, reason: input.reason });
 
   if (refund > 0n) {
     await tx.payment.create({

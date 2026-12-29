@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { GlPostingService } from '@/server/services/glPosting';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST() {
+async function handlePOST() {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -25,3 +26,5 @@ export async function POST() {
     );
   }
 }
+
+export const POST = guard('EDIT_RATES_SETTINGS', handlePOST);

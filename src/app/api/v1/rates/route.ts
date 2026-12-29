@@ -6,6 +6,7 @@ import { Metal } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { createSnapshot } from '@/server/services/rateSnapshot';
 import { getLiveDashboardRates } from '@/server/services/dailyRates';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -98,7 +99,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -212,3 +213,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to update daily rate' }, { status: 500 });
   }
 }
+
+export const POST = guard('EDIT_RATES_SETTINGS', handlePOST);

@@ -5,10 +5,11 @@ import { db } from '@/server/db';
 import { rupeesToPaise } from '@/domain/money';
 import { PinGate } from '@/server/auth/pinGate';
 import { writeLog } from '@/server/services/activityLog';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -116,3 +117,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     );
   }
 }
+
+export const POST = guard('GIRVI_RELEASE', handlePOST, { once: true });

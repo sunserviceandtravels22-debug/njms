@@ -10,10 +10,12 @@ import { girviAccount } from '@/server/services/girviAccount';
 import { findActiveVendorHolds, getGirviPolicySettings, glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
+import { guard } from '@/server/guard';
+import { PinGate } from '@/server/auth/pinGate';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -51,6 +53,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       paymentMode = 'CASH',
       redemptionDate,
       notes,
+      ownerPin,
     } = body;
 
     const principalPaise = loan.principalPaise;
@@ -61,6 +64,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const interestPaise = Number.isFinite(given) ? rupeesToPaise(Math.max(0, given)) : interestDuePaise;
     const discountPaise = interestDuePaise > interestPaise ? interestDuePaise - interestPaise : 0n;
     const totalPaise = principalPaise + interestPaise;
+
+    // Anyone but the owner needs a PIN to take less interest than is due
+    if (discountPaise > 0n && user.role !== 'OWNER') {
+      const pinResult = await PinGate.authorize({ currentUser: user as any, requiredTier: 'MANAGER', pin: ownerPin });
+      if (!pinResult.authorized) {
+        return NextResponse.json({ ok: false, error: pinResult.error || 'PIN required for a discount' }, { status: 403 });
+      }
+    }
 
     let mode: PayMode = PayMode.CASH;
     const pm = (paymentMode || 'CASH').toUpperCase();
@@ -235,3 +246,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message || 'Failed to redeem loan' }, { status: 500 });
   }
 }
+
+export const POST = guard('GIRVI_RELEASE', handlePOST, { once: true });

@@ -3,6 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { receiveMemoIn } from '@/server/services/memoIn';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -71,3 +72,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to receive memo-in lot' }, { status: 400 });
   }
 }
+
+export const POST = guard('PURCHASE_WRITE', handlePOST, { once: true });

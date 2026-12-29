@@ -86,6 +86,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
   const [claimPin, setClaimPin] = useState('');
   const [redeemInterest, setRedeemInterest] = useState('');
   const [redeemMode, setRedeemMode] = useState('CASH');
+  const [redeemPin, setRedeemPin] = useState('');
   const [settleDate, setSettleDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [settleMode, setSettleMode] = useState<InterestMode>('COMPOUND_YEARLY');
   const [partPrincipal, setPartPrincipal] = useState('');
@@ -197,6 +198,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
           interestPaidRupees: parseFloat(redeemInterest) || 0,
           paymentMode: redeemMode,
           redemptionDate: settleDate,
+          ownerPin: redeemPin || undefined,
         }),
       });
       const json = await res.json();
@@ -1089,6 +1091,20 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                       </span>
                     )}
                   </div>
+
+                  {currentInterestVal < suggestedInterestNum && (
+                    <div>
+                      <label className="font-semibold text-text-muted block mb-1">PIN for the discount (not needed for the owner)</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={redeemPin}
+                        onChange={(e) => setRedeemPin(e.target.value)}
+                        className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-base"
+                      />
+                    </div>
+                  )}
 
                   {/* Payment Mode Selector */}
                   <div>

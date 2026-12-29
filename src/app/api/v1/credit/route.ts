@@ -7,6 +7,7 @@ import { Direction, PayRefType, FlowKind, PayMode, CreditStatus } from '@prisma/
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
 import { computeCreditInterest } from '@/domain/interest/creditInterest';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -261,7 +262,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -366,3 +367,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Failed to record credit payment' }, { status: 500 });
   }
 }
+
+export const POST = guard('PAYMENT_TAKE', handlePOST, { once: true });

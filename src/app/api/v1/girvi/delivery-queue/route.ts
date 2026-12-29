@@ -3,6 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -114,7 +115,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -152,3 +153,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('GIRVI_RELEASE', handlePOST);

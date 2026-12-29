@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { convertMemoToSale } from '@/server/services/memoIn';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ const convertMemoSaleSchema = z.object({
   idempotencyKey: z.string().default(() => `conv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`),
 });
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; lineId: string }> | { id: string; lineId: string } }
 ) {
@@ -44,3 +45,5 @@ export async function POST(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to convert memo line' }, { status: 400 });
   }
 }
+
+export const POST = guard('PURCHASE_WRITE', handlePOST, { once: true });

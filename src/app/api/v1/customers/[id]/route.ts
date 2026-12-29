@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { CustomerTag, RelationType } from '@prisma/client';
 import { paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -260,7 +261,7 @@ export async function GET(
   }
 }
 
-export async function PUT(
+async function handlePUT(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
@@ -357,3 +358,5 @@ export async function PUT(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to update customer' }, { status: 500 });
   }
 }
+
+export const PUT = guard('CUSTOMER_READ_WRITE', handlePUT);

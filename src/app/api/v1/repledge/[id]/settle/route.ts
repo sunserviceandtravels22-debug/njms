@@ -14,10 +14,11 @@ import {
 import { GlPostingService } from '@/server/services/glPosting';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { writeLog } from '@/server/services/activityLog';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -269,3 +270,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message || 'Failed to settle repledge loan' }, { status: 500 });
   }
 }
+
+export const POST = guard('VENDOR_SETTLE', handlePOST, { once: true });

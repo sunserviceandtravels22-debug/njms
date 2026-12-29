@@ -20,6 +20,7 @@ import { writeLog } from '@/server/services/activityLog';
 import { splitPaise } from '@/domain/splitPaise';
 import { paiseToRupees, rupeesToPaise } from '@/domain/money';
 import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -170,7 +171,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -446,3 +447,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to create repledge loan' }, { status: 500 });
   }
 }
+
+export const POST = guard('REPLEDGE_MANAGE', handlePOST, { once: true });

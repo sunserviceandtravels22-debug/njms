@@ -4,10 +4,12 @@ import { db } from '@/server/db';
 import { writeAuditLog } from '@/server/audit';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { PayMode, Direction, PayRefType, FlowKind, CustomerTag, RelationType } from '@prisma/client';
+import { syncStock } from '@/server/services/stockLedger';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -141,6 +143,8 @@ export async function POST(req: NextRequest) {
           ownership: 'OWNED',
         },
       });
+
+      await syncStock(tx, [item.id], { type: 'SALE', userId: user.id, refType: 'SALE', refId: sale.id });
 
       // 2b. If item came from a wholesaler memo-in, update the MemoInLine
       if (item.memoInLineId) {
@@ -299,3 +303,4 @@ export async function GET(req: NextRequest) {
   }
 }
 
+export const POST = guard('SALE_READ_WRITE', handlePOST, { once: true });

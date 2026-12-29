@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { markLineOnHold } from '@/server/services/memoIn';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,7 @@ const holdSchema = z.object({
   expectedDecisionOn: z.string().datetime().optional().transform((v) => v ? new Date(v) : undefined),
 });
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; lineId: string }> | { id: string; lineId: string } }
 ) {
@@ -30,3 +31,5 @@ export async function POST(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to place line on hold' }, { status: 400 });
   }
 }
+
+export const POST = guard('PURCHASE_WRITE', handlePOST);

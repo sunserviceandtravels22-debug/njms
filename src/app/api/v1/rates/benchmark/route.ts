@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { Metal } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { createSnapshot } from '@/server/services/rateSnapshot';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +46,7 @@ async function upsertDailyRate(
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -231,3 +232,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('EDIT_RATES_SETTINGS', handlePOST);

@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { Prisma, ItemStatus, ItemClass, TrackingMode, ItemOwnership } from '@prisma/client';
 import { getRateStamp } from './rateSnapshot';
 import { writeLog, LogAction } from './activityLog';
+import { syncStock } from '@/server/services/stockLedger';
 
 export interface CreateInventoryItemInput {
   tagNo: string;
@@ -70,6 +71,8 @@ export async function createItem(
       },
     });
 
+    await syncStock(client, [item.id], { type: 'ADDED', userId });
+
     // 3. Write activity log in the same transaction
     await writeLog({
       tx: client,
@@ -102,6 +105,7 @@ export async function updateItemStatus(
       where: { id },
       data: { status: newStatus },
     });
+    await syncStock(client, [id], { type: 'ADJUSTMENT', userId, reason });
 
     await writeLog({
       tx: client,
@@ -149,6 +153,7 @@ export async function reviseWeight(
       where: { id },
       data: { netWeightMg: newNetMg },
     });
+    await syncStock(client, [id], { type: 'ADJUSTMENT', userId, reason });
 
     // 3. Write ActivityLog
     await writeLog({

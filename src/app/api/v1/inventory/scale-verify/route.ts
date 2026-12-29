@@ -4,10 +4,11 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { verifyScaleWeight, SARAFA_SCALE_TOLERANCE_MG } from '@/domain/inventory/scaleVerify';
 import { gramsToMg } from '@/domain/weight';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -167,3 +168,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('SALE_READ_WRITE', handlePOST);

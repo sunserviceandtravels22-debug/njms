@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { settleMemoLoss } from '@/server/services/memoIn';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ const lossSchema = z.object({
   insuranceClaimRef: z.string().optional(),
 });
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; lineId: string }> | { id: string; lineId: string } }
 ) {
@@ -39,3 +40,5 @@ export async function POST(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to settle loss' }, { status: 400 });
   }
 }
+
+export const POST = guard('PURCHASE_WRITE', handlePOST, { once: true });

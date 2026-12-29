@@ -233,12 +233,6 @@ export const PostingRules = {
         rateSnapshotId: params.rateSnapshotId,
         byUserId: params.byUserId,
       });
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (tx as any).inventoryItem.update({
-        where: { id: item.inventoryItemId },
-        data: { status: 'SOLD' },
-      });
     }
 
     await writeOutbox(tx, 'SALE_COMPLETED', 'Sale', params.saleId, {

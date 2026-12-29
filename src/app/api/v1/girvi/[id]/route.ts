@@ -18,6 +18,7 @@ import {
   calculateGirviItemValuation,
   computeGirviDualLtvMeters,
 } from '@/domain/girvi/girviValuation';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -307,7 +308,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -409,3 +410,5 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     return NextResponse.json({ ok: false, error: error.message || 'Failed to update girvi loan' }, { status: 500 });
   }
 }
+
+export const PUT = guard('GIRVI_CREATE', handlePUT);

@@ -7,10 +7,12 @@ import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
 import { businessToday, isReturned, restock } from '@/server/services/saleReversal';
 import { Direction, FlowKind, PayMode, PayRefType } from '@prisma/client';
+import { syncStock } from '@/server/services/stockLedger';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -94,6 +96,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         where: { id: newItem.id, status: 'IN_STOCK' },
         data: { status: 'SOLD' },
       });
+
+      await syncStock(tx, [oldSaleItem.inventoryItemId, newItem.id], { type: 'EXCHANGE', userId: user.id, refType: 'SALE', refId: sale.id });
 
       // 3. Add new SaleItem to the sale record
       await tx.saleItem.create({
@@ -234,3 +238,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message || 'Failed to process replacement' }, { status: 500 });
   }
 }
+
+export const POST = guard('SALE_RETURN', handlePOST, { once: true });

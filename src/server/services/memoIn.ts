@@ -9,6 +9,7 @@ import { writeLog, LogAction } from './activityLog';
 import { computePayable } from '@/domain/touchCalc';
 import { buildConversionLines } from '@/domain/memoConvert';
 import { PostingRules } from './postingRules';
+import { syncStock } from '@/server/services/stockLedger';
 
 export interface ReceiveMemoInLineInput {
   category: string;
@@ -139,6 +140,8 @@ export async function receiveMemoIn(
         },
       });
 
+      await syncStock(tx, [invItem.id], { type: 'MEMO_IN', userId, refType: 'MEMO_IN', refId: memoLine.id });
+
       // Link inventory item back to line
       const updatedLine = await tx.memoInLine.update({
         where: { id: memoLine.id },
@@ -240,6 +243,7 @@ export async function returnMemoLine(
         where: { id: line.inventoryItemId },
         data: { status: 'RETURNED_TO_VENDOR' },
       });
+        await syncStock(tx, [line.inventoryItemId], { type: 'MEMO_RETURN', userId, refType: 'MEMO_IN', refId: line.id });
     }
 
     // Post to 5-Ledger central engine
@@ -302,6 +306,7 @@ export async function returnAllRemainingMemoLines(
           where: { id: line.inventoryItemId },
           data: { status: 'RETURNED_TO_VENDOR' },
         });
+        await syncStock(tx, [line.inventoryItemId], { type: 'MEMO_RETURN', userId, refType: 'MEMO_IN', refId: line.id });
       }
 
       await PostingRules.postMemoInReturn(tx, {
@@ -379,6 +384,7 @@ export async function settleMemoLoss(
         where: { id: line.inventoryItemId },
         data: { status: 'LOST' },
       });
+        await syncStock(tx, [line.inventoryItemId], { type: 'LOSS', userId, refType: 'MEMO_IN', refId: line.id });
     }
 
     await writeLog({
@@ -536,6 +542,8 @@ export async function convertMemoToSale(
         },
       });
     }
+
+    await syncStock(tx, [line.inventoryItemId], { type: 'SALE', userId, refType: 'SALE', refId: sale.id });
 
     // 7. Post to 5-Ledger central engine
     await PostingRules.postMemoInConvert(tx, {

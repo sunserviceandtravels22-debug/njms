@@ -5,6 +5,8 @@ import { writeAuditLog } from '@/server/audit';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { Metal, MakingType, ItemStatus } from '@prisma/client';
+import { syncStock } from '@/server/services/stockLedger';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,7 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -104,6 +106,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       },
     });
 
+    await syncStock(db, [params.id], { type: 'ADJUSTMENT', userId: user.id, refType: 'INVENTORY', refId: params.id, reason: body.reason || 'Item edited' });
+
+
     await writeAuditLog({
       userId: user.id,
       action: 'UPDATE_INVENTORY_ITEM',
@@ -140,7 +145,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+async function handleDELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -156,6 +161,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     await db.inventoryItem.delete({
       where: { id: params.id },
     });
+    await syncStock(db, [params.id], { type: 'REMOVED', userId: user.id, refType: 'INVENTORY', refId: params.id, reason: 'Item deleted' });
 
     await writeAuditLog({
       userId: user.id,
@@ -174,3 +180,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return NextResponse.json({ ok: false, error: error.message || 'Failed to delete item' }, { status: 500 });
   }
 }
+
+export const PUT = guard('STOCK_WRITE', handlePUT);
+export const DELETE = guard('STOCK_DELETE', handleDELETE);

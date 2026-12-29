@@ -6,6 +6,7 @@ import { Metal, MakingType, PayRefType, FlowKind, Direction, PayMode } from '@pr
 import { gramsToMg, mgToGrams } from '@/domain/weight';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { ensureAdvancePosted } from '@/server/services/orderAccounting';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,7 +117,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -278,3 +279,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to book custom order' }, { status: 500 });
   }
 }
+
+export const POST = guard('SALE_READ_WRITE', handlePOST, { once: true });

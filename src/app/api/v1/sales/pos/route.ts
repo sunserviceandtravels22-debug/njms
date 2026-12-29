@@ -28,10 +28,13 @@ import {
 } from '@prisma/client';
 
 import { markBilled } from '@/server/services/jangadMoney';
+import { takeFromLot, WEIGHT_TOLERANCE_MG } from '@/domain/inventory/stockState';
+import { syncStock } from '@/server/services/stockLedger';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -367,30 +370,23 @@ export async function POST(req: NextRequest) {
           };
           {
             const piecesSold = Math.max(1, Number((ci.raw as any).piecesSold || 1));
-            const currentPieces = Math.max(1, inv.quantity || 1);
+            const isLot = inv.trackingMode !== 'UNIQUE' || inv.quantity > 1;
 
-            if (currentPieces > 1) {
-              if (piecesSold > currentPieces) {
-                throw new Error(`Cannot sell ${piecesSold} pcs of "${inv.name}" — only ${currentPieces} pcs remaining.`);
-              }
-              if (ci.calc.netWeightMg > inv.netWeightMg) {
-                throw new Error(`Cannot sell ${(ci.calc.netWeightMg / 1000).toFixed(3)} g of "${inv.name}" — only ${(inv.netWeightMg / 1000).toFixed(3)} g remaining.`);
-              }
-              const nextPieces = Math.max(0, currentPieces - piecesSold);
-              const nextGrossMg = Math.max(0, inv.grossWeightMg - ci.raw.grossWeightMg);
-              const nextNetMg = Math.max(0, inv.netWeightMg - ci.calc.netWeightMg);
-              const fullyDepleted = nextPieces <= 0 || nextNetMg <= 0;
-
+            if (isLot) {
+              const left = takeFromLot(inv, { pieces: piecesSold, grossMg: ci.raw.grossWeightMg, netMg: ci.calc.netWeightMg });
               assertSaved(await tx.inventoryItem.updateMany({
                 where: unchanged,
                 data: {
-                  quantity: nextPieces,
-                  grossWeightMg: fullyDepleted ? 0 : nextGrossMg,
-                  netWeightMg: fullyDepleted ? 0 : nextNetMg,
-                  status: fullyDepleted ? ItemStatus.SOLD : ItemStatus.IN_STOCK,
+                  quantity: left.quantity,
+                  grossWeightMg: left.grossWeightMg,
+                  netWeightMg: left.netWeightMg,
+                  status: left.emptied ? ItemStatus.SOLD : ItemStatus.IN_STOCK,
                 },
               }));
             } else {
+              if (ci.calc.netWeightMg > inv.netWeightMg + WEIGHT_TOLERANCE_MG) {
+                throw new Error(`"${inv.name}" weighs ${(inv.netWeightMg / 1000).toFixed(3)} g in stock. It cannot be billed as ${(ci.calc.netWeightMg / 1000).toFixed(3)} g.`);
+              }
               assertSaved(await tx.inventoryItem.updateMany({
                 where: unchanged,
                 data: {
@@ -414,6 +410,8 @@ export async function POST(req: NextRequest) {
           });
         }
       }
+
+      await syncStock(tx, computedItems.map((c) => c.raw.inventoryItemId), { type: 'SALE', userId: user.id, refType: 'SALE', refId: sale.id });
 
       // Step C: Link Old Gold Vouchers to Sale
       if (oldGoldVouchersList.length > 0) {
@@ -612,3 +610,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('SALE_READ_WRITE', handlePOST);

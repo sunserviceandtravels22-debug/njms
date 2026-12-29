@@ -4,10 +4,12 @@ import { db } from '@/server/db';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
 import { writeLog } from '@/server/services/activityLog';
 import { LocationType, RecallStatus, RepledgeStatus } from '@prisma/client';
+import { guard } from '@/server/guard';
+import { PinGate } from '@/server/auth/pinGate';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -21,6 +23,7 @@ export async function POST(req: NextRequest) {
       discrepancyNote = '',
       returnLocationId,
       forceAcceptWithOwnerPin = false,
+      ownerPin,
     } = body;
 
     if (!linkId) {
@@ -61,6 +64,14 @@ export async function POST(req: NextRequest) {
     }
 
     const now = new Date();
+
+    // Accepting a return that does not match needs a real Owner PIN, not just a flag from the screen
+    if (hasIssue && forceAcceptWithOwnerPin) {
+      const pinResult = await PinGate.authorize({ currentUser: user as any, requiredTier: 'OWNER', pin: ownerPin });
+      if (!pinResult.authorized) {
+        return NextResponse.json({ ok: false, error: pinResult.error || 'Owner PIN required' }, { status: 403 });
+      }
+    }
 
     if (hasIssue && !forceAcceptWithOwnerPin) {
       // Hold in shop dispute / do NOT unlock customer release until resolved
@@ -172,3 +183,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to verify vendor return' }, { status: 500 });
   }
 }
+
+export const POST = guard('REPLEDGE_MANAGE', handlePOST);

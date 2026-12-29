@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { resolve } from '@/server/services/alertService';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ const resolveSchema = z.object({
   reason: z.string().optional(),
 });
 
-export async function POST(
+async function handlePOST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -28,3 +29,5 @@ export async function POST(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to resolve alert' }, { status: 400 });
   }
 }
+
+export const POST = guard('OWN_WORK', handlePOST);

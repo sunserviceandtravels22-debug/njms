@@ -5,6 +5,8 @@ import { db } from '@/server/db';
 import { Metal, MakingType, ItemStatus } from '@prisma/client';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
+import { syncStock } from '@/server/services/stockLedger';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -128,7 +130,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -210,6 +212,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    await syncStock(db, [newItem.id], { type: 'ADDED', userId: user.id, refType: 'INVENTORY', refId: newItem.id });
+
+
     await writeAuditLog({
       userId: user.id,
       action: 'CREATE_INVENTORY_ITEM',
@@ -237,3 +242,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to create inventory item' }, { status: 500 });
   }
 }
+
+export const POST = guard('STOCK_WRITE', handlePOST, { once: true });

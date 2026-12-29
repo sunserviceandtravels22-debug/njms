@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -79,3 +80,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('CUSTOMER_READ_WRITE', handlePOST);

@@ -5,10 +5,11 @@ import { db } from '@/server/db';
 import { Direction, Metal } from '@prisma/client';
 import { gramsToMg } from '@/domain/weight';
 import { rupeesToPaise } from '@/domain/money';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -122,3 +123,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message || 'Failed to issue job card' }, { status: 500 });
   }
 }
+
+export const POST = guard('SALE_READ_WRITE', handlePOST);

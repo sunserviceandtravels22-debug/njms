@@ -3,6 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { computeLotRateFix } from '@/domain/purchase/lotCalculator';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -133,3 +134,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Purchase lot operation error' }, { status: 500 });
   }
 }
+
+export const POST = guard('PURCHASE_WRITE', handlePOST, { once: true });

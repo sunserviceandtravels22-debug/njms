@@ -5,10 +5,12 @@ import { db } from '@/server/db';
 import { Metal, MakingType, ItemStatus } from '@prisma/client';
 import { gramsToMg } from '@/domain/weight';
 import { rupeesToPaise } from '@/domain/money';
+import { syncStock } from '@/server/services/stockLedger';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -82,6 +84,7 @@ export async function POST(req: NextRequest) {
         });
         created.push(item);
       }
+      await syncStock(tx, created.map((c: { id: string }) => c.id), { type: 'ADDED', userId: user.id, refType: 'BULK_ENTRY' });
       return created;
     });
 
@@ -111,3 +114,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('STOCK_WRITE', handlePOST, { once: true });

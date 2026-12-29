@@ -6,10 +6,11 @@ import { Direction, PayRefType, FlowKind, PayMode, GirviStatus, Role } from '@pr
 import { PinGate } from '@/server/auth/pinGate';
 import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -31,16 +32,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       );
     }
 
-    if (pin) {
-      const pinResult = await PinGate.authorize({
-        currentUser: user as any,
-        requiredTier: 'OWNER',
-        pin,
-      });
-      // If PIN is explicitly provided but fails and user has a pinHash, reject
-      if (!pinResult.authorized && (user as any).pinHash) {
-        return NextResponse.json({ ok: false, error: pinResult.error || 'Invalid Owner PIN' }, { status: 403 });
-      }
+    // The Owner PIN is always needed to sell a customer's pledge
+    const pinResult = await PinGate.authorize({ currentUser: user as any, requiredTier: 'OWNER', pin });
+    if (!pinResult.authorized) {
+      return NextResponse.json({ ok: false, error: pinResult.error || 'Owner PIN required' }, { status: 403 });
     }
 
     const loan = await db.girviLoan.findUnique({
@@ -193,3 +188,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: false, error: error.message || 'Liquidation failed' }, { status: 500 });
   }
 }
+
+export const POST = guard('REVERSE_WRITE_OFF', handlePOST, { once: true });

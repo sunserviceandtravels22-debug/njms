@@ -7,6 +7,7 @@ import { PinGate } from '@/server/auth/pinGate';
 import { cashInHandPaise, dayBefore, postCashDifference, setClosedThrough, todayInIndia } from '@/server/services/dayClose';
 import { getPeriodLockConfig } from '@/server/services/periodLock';
 import { writeLog } from '@/server/services/activityLog';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,7 +116,7 @@ export async function GET() {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -212,7 +213,7 @@ export async function POST(req: NextRequest) {
 }
 
 /** Owner only: open the last closed day again. */
-export async function DELETE(req: NextRequest) {
+async function handleDELETE(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user || user.role !== 'OWNER') {
@@ -242,3 +243,6 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to reopen' }, { status: 500 });
   }
 }
+
+export const POST = guard('CASH_ENTRY', handlePOST, { once: true });
+export const DELETE = guard('CASH_ENTRY', handleDELETE);

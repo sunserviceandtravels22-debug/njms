@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
 import { MetalMasterService } from '@/server/services/metalMasterService';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +34,7 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+async function handlePOST() {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -51,3 +52,5 @@ export async function POST() {
     );
   }
 }
+
+export const POST = guard('MASTERS_WRITE', handlePOST);

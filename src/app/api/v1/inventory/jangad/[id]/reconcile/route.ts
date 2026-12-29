@@ -7,6 +7,7 @@ import { gramsToMg } from '@/domain/weight';
 
 import { refundDeposit } from '@/server/services/jangadMoney';
 import { rupeesToPaise } from '@/domain/money';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ interface ReconcileAction {
   notes?: string;
 }
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+async function handlePUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -257,3 +258,5 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     );
   }
 }
+
+export const PUT = guard('SALE_READ_WRITE', handlePUT);

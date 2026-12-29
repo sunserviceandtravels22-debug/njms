@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +48,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> | { id: string } }
 ) {
@@ -92,3 +93,5 @@ export async function PATCH(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to update memo' }, { status: 400 });
   }
 }
+
+export const PATCH = guard('PURCHASE_WRITE', handlePATCH);

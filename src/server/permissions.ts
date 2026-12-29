@@ -4,6 +4,18 @@ import { Role } from '@prisma/client';
 
 export type Capability =
   | 'SALE_READ_WRITE'
+  | 'SALE_REVERSE'
+  | 'SALE_RETURN'
+  | 'STOCK_WRITE'
+  | 'STOCK_DELETE'
+  | 'PURCHASE_WRITE'
+  | 'REPLEDGE_MANAGE'
+  | 'VENDOR_SETTLE'
+  | 'CASH_ENTRY'
+  | 'CASH_CANCEL'
+  | 'MASTERS_WRITE'
+  | 'ACCOUNTS_WRITE'
+  | 'OWN_WORK'
   | 'CUSTOMER_READ_WRITE'
   | 'PAYMENT_TAKE'
   | 'GIRVI_CREATE'
@@ -23,6 +35,18 @@ export type Capability =
 
 const PERMISSION_MATRIX: Record<Capability, Role[]> = {
   SALE_READ_WRITE: [Role.STAFF, Role.MANAGER, Role.OWNER],
+  SALE_REVERSE: [Role.OWNER], // cancel a bill
+  SALE_RETURN: [Role.MANAGER, Role.OWNER], // return or exchange at the counter
+  STOCK_WRITE: [Role.MANAGER, Role.OWNER],
+  STOCK_DELETE: [Role.OWNER],
+  PURCHASE_WRITE: [Role.MANAGER, Role.OWNER], // purchase lots, memo-in, old metal refining
+  REPLEDGE_MANAGE: [Role.MANAGER, Role.OWNER],
+  VENDOR_SETTLE: [Role.OWNER],
+  CASH_ENTRY: [Role.STAFF, Role.MANAGER, Role.OWNER],
+  CASH_CANCEL: [Role.MANAGER, Role.OWNER],
+  MASTERS_WRITE: [Role.MANAGER, Role.OWNER], // vendors, locations, categories, tags
+  ACCOUNTS_WRITE: [Role.OWNER],
+  OWN_WORK: [Role.STAFF, Role.MANAGER, Role.OWNER, Role.ACCOUNTANT], // own drafts, sign-out, calculators
   CUSTOMER_READ_WRITE: [Role.STAFF, Role.MANAGER, Role.OWNER],
   PAYMENT_TAKE: [Role.STAFF, Role.MANAGER, Role.OWNER],
   GIRVI_CREATE: [Role.STAFF, Role.MANAGER, Role.OWNER],

@@ -4,10 +4,11 @@ import { db } from '@/server/db';
 import { writeAuditLog } from '@/server/audit';
 import { safeJsonResponse } from '@/lib/json';
 import { CreditStatus } from '@prisma/client';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -115,3 +116,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = guard('PAYMENT_TAKE', handlePOST, { once: true });

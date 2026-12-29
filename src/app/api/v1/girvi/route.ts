@@ -12,6 +12,7 @@ import { parsePurityToPctAndPpt, calculateGirviItemValuation } from '@/domain/gi
 import { getGirviPolicySettings, glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -170,7 +171,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -533,3 +534,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to create girvi loan' }, { status: 500 });
   }
 }
+
+export const POST = guard('GIRVI_CREATE', handlePOST, { once: true });

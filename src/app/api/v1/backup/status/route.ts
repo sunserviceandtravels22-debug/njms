@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
 import crypto from 'crypto';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,7 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+async function handlePOST() {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -125,3 +126,5 @@ export async function POST() {
     );
   }
 }
+
+export const POST = guard('EXPORT_BACKUP', handlePOST);

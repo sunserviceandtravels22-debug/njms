@@ -1,5 +1,6 @@
 import { db } from '@/server/db';
 import { Prisma, ItemStatus } from '@prisma/client';
+import { syncStock } from '@/server/services/stockLedger';
 
 export interface CreateHallmarkBatchInput {
   dispatchDate: Date;
@@ -120,6 +121,8 @@ export const HallmarkService = {
           });
         }
       }
+
+      await syncStock(tx, batch.items.map((i: { inventoryItemId: string }) => i.inventoryItemId), { type: 'HALLMARK', userId: input.userId, refType: 'HALLMARK', refId: input.batchId });
 
       // Mark batch received / closed
       const updatedBatch = await txClient.hallmarkBatch.update({

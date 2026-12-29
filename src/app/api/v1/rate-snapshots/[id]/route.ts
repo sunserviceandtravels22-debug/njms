@@ -4,6 +4,7 @@ import { assertCapability } from '@/server/permissions';
 import { correctSnapshot } from '@/server/services/rateSnapshot';
 import { db } from '@/server/db';
 import { z } from 'zod';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +54,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function handlePATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -86,3 +87,5 @@ export async function PATCH(
     return NextResponse.json({ ok: false, error: error.message || 'Failed to correct rate snapshot' }, { status: 400 });
   }
 }
+
+export const PATCH = guard('RATE_SNAPSHOT_CORRECT', handlePATCH);

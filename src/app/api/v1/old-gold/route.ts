@@ -3,6 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
 import { POST as batchPost } from './batch/route';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,7 +106,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   // If request contains body with "items" array, delegate to batchPost
   // If request contains legacy single-item format (grossWeightGrams), adapt it to items array
   try {
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
         headers: req.headers,
         body: JSON.stringify(rawBody),
       });
-      return batchPost(clonedReq);
+      return batchPost(clonedReq, {});
     }
 
     // Convert legacy format to batch format
@@ -157,8 +158,10 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify(adaptedPayload),
     });
 
-    return batchPost(adaptedReq);
+    return batchPost(adaptedReq, {});
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 }
+
+export const POST = guard('SALE_READ_WRITE', handlePOST); // the batch route below refuses repeats
