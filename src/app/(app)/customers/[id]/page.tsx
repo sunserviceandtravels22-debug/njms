@@ -5,11 +5,17 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, MessageCircle, Phone, Printer } from 'lucide-react';
 import { Customer360Modal } from '@/components/customers/Customer360Modal';
+import { BillPanel } from '@/components/sales/BillPanel';
+import { Girvi360Modal } from '@/components/girvi/Girvi360Modal';
+import { RecordPanel, type RecordEntry } from '@/components/customers/RecordPanel';
+import { CustomerCharts } from '@/components/customers/CustomerCharts';
 
 const TABS = [
   ['ALL', 'Timeline'],
+  ['CHARTS', 'Charts'],
   ['SALE', 'Bills'],
   ['GIRVI', 'Girvi'],
+  ['VENDOR', 'With financiers'],
   ['UDHARI', 'Udhari'],
   ['MONEY', 'Payments'],
   ['ORDER', 'Orders'],
@@ -28,6 +34,9 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('ALL');
   const [showProfile, setShowProfile] = useState(false);
+  const [opened, setOpened] = useState<RecordEntry | null>(null);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
 
   const load = useCallback(() => {
     fetch(`/api/v1/customers/${params.id}/ledger`, { credentials: 'include' })
@@ -45,10 +54,11 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
   if (error) return <p className="p-6 text-sm text-danger">{error}</p>;
   if (!data) return <p className="p-10 text-center text-sm text-text-muted">Loading customer…</p>;
 
-  const { customer, money: m, entries, followUps } = data;
-  const shown = entries.filter((e: any) => tab === 'ALL' || (tab === 'MONEY' ? e.kind.startsWith('MONEY') : e.kind === tab));
+  const { customer, money: m, entries, followUps, charts, facts } = data;
+  const inDates = (e: any) => (!from || e.date >= from) && (!to || e.date <= to);
+  const shown = entries.filter((e: any) => inDates(e) && (tab === 'ALL' || (tab === 'MONEY' ? e.kind.startsWith('MONEY') : e.kind === tab)));
   const count = (key: Tab) =>
-    key === 'NOTES' ? followUps.length : entries.filter((e: any) => key === 'ALL' || (key === 'MONEY' ? e.kind.startsWith('MONEY') : e.kind === key)).length;
+    key === 'NOTES' ? followUps.length : key === 'CHARTS' ? null : entries.filter((e: any) => key === 'ALL' || (key === 'MONEY' ? e.kind.startsWith('MONEY') : e.kind === key)).length;
   const digits = String(customer.phone || '').replace(/\D/g, '').slice(-10);
   const due = m.netRupees > 0 ? ` Balance due: ${money(m.netRupees)}.` : '';
   const whatsapp = `https://wa.me/91${digits}?text=${encodeURIComponent(`Namaste ${customer.name} ji.${due} - Narayan Jewellers`)}`;
@@ -94,6 +104,10 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
           </div>
         ))}
       </div>
+      <p className="text-sm text-text-muted">
+        {facts.bills} bill(s){facts.bills > 0 && `, average ${money(facts.averageBillRupees)}, last on ${date(facts.lastBill)}`}
+        {facts.onTimePct !== null && ` · paid ${facts.onTimePct}% of udhari on time`}
+      </p>
       {m.metalCreditGrams > 0 && <p className="text-sm text-ink">Metal held for them: {m.metalCreditGrams.toFixed(3)} g fine</p>}
 
       <div className="flex flex-wrap gap-2 print:hidden">
@@ -127,12 +141,22 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
             }}
             className={`min-h-[44px] shrink-0 px-3 text-sm border-b-2 ${tab === key ? 'border-ink text-ink font-medium' : 'border-transparent text-text-muted'}`}
           >
-            {label} ({count(key)})
+            {label}{count(key) === null ? '' : ` (${count(key)})`}
           </button>
         ))}
       </div>
 
-      {tab === 'NOTES' ? (
+      {tab !== 'NOTES' && tab !== 'CHARTS' && (
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className="min-h-[44px] px-3 rounded-xl border border-hairline bg-canvas text-base" />
+          <input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className="min-h-[44px] px-3 rounded-xl border border-hairline bg-canvas text-base" />
+          {(from || to) && <button type="button" onClick={() => { setFrom(''); setTo(''); }} className={action}>All dates</button>}
+        </div>
+      )}
+
+      {tab === 'CHARTS' ? (
+        <CustomerCharts charts={charts} />
+      ) : tab === 'NOTES' ? (
         <ul className="divide-y divide-hairline">
           {followUps.length === 0 && <li className="py-6 text-center text-sm text-text-muted">No follow-ups recorded.</li>}
           {followUps.map((f: any, i: number) => (
@@ -159,9 +183,25 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
                 )}
               </span>
             );
-            return <li key={i}>{e.href ? <Link href={e.href} className="block">{body}</Link> : body}</li>;
+            return (
+              <li key={i}>
+                {e.ref ? (
+                  <button type="button" onClick={() => setOpened(e)} className="block w-full text-left">{body}</button>
+                ) : e.href ? (
+                  <Link href={e.href} className="block">{body}</Link>
+                ) : (
+                  body
+                )}
+              </li>
+            );
           })}
         </ul>
+      )}
+
+      {opened?.ref.type === 'sale' && <BillPanel saleId={opened.ref.id} onClose={() => setOpened(null)} onChanged={load} />}
+      {opened?.ref.type === 'girvi' && <Girvi360Modal girviId={opened.ref.id} onClose={() => setOpened(null)} onRefresh={load} />}
+      {opened && opened.ref.type !== 'sale' && opened.ref.type !== 'girvi' && (
+        <RecordPanel entry={opened} customerName={customer.name} onClose={() => setOpened(null)} />
       )}
 
       {showProfile && (

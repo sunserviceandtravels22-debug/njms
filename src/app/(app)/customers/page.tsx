@@ -27,11 +27,14 @@ import { useRouter } from 'next/navigation';
 /** What this customer still owes, from open udhari and girvi principal. */
 function Dues({ c }: { c: any }) {
   const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
-  if (!c.udhariRupees && !c.girviRupees) return <span className="text-xs text-text-muted">Nothing</span>;
+  const seen = c.lastVisit ? <span className="block text-xs text-text-muted">Last visit {c.lastVisit.split('-').reverse().join('/')}</span> : null;
+  if (!c.udhariRupees && !c.girviRupees) return <span className="text-xs text-text-muted">Nothing due{seen}</span>;
   return (
     <span className="block text-sm text-ink tabular-nums">
       {c.udhariRupees > 0 && <span className="block">Udhari {rupees(c.udhariRupees)}</span>}
       {c.girviRupees > 0 && <span className="block">Girvi {rupees(c.girviRupees)}</span>}
+      {c.overdueDays > 0 && <span className="block text-xs text-danger">{c.overdueDays} days late</span>}
+      {seen}
     </span>
   );
 }
@@ -52,6 +55,8 @@ export default function CustomersPage() {
   // Photo Preview State
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; driveUrl?: string; name: string } | null>(null);
 
+  const [sort, setSort] = useState('recent');
+
   const fetchCustomers = async () => {
     setLoading(true);
     try {
@@ -59,6 +64,7 @@ export default function CustomersPage() {
       if (search) url += `&search=${encodeURIComponent(search)}`;
       if (activeTag !== 'ALL') url += `&tag=${activeTag}`;
       if (due) url += `&due=${due}`;
+      url += `&sort=${sort}`;
 
       const res = await fetch(url, { credentials: 'include' });
       const json = await res.json();
@@ -77,7 +83,7 @@ export default function CustomersPage() {
       fetchCustomers();
     }, 300);
     return () => clearTimeout(timer);
-  }, [search, activeTag, due]);
+  }, [search, activeTag, due, sort]);
 
   const renderTagBadge = (tag: string) => {
     switch (tag) {
@@ -316,6 +322,14 @@ export default function CustomersPage() {
             />
           </div>
 
+          <select aria-label="Sort customers" value={sort} onChange={(e) => setSort(e.target.value)} className="min-h-[44px] px-3 rounded-xl border border-hairline bg-canvas text-base text-ink">
+            <option value="recent">Last visit, newest</option>
+            <option value="due">Owes the most</option>
+            <option value="late">Longest overdue</option>
+            <option value="quiet">Not seen longest</option>
+            <option value="buyer">Biggest buyer</option>
+            <option value="name">Name</option>
+          </select>
           <div className="flex flex-wrap gap-1.5">
             {([['', 'Everyone'], ['DUES', 'Owes money'], ['OVERDUE', 'Late']] as const).map(([key, label]) => (
               <button

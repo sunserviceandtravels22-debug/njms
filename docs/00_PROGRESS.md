@@ -37,6 +37,7 @@
 | 2026-12-29 | Built, stage 5 (FR-INV-15): metal position counts wholesaler grams, customer metal deposits and fixed-price orders, shows held-for-others separately, no made-up rates, daily history; tray weighing kept; menus rearranged with a Wholesalers group. |
 | 2026-12-29 | Built, stage 6 (documents): one print path that puts only the document on paper (A4, A5, 80 mm); non-GST bills show no HSN, taxable or tax columns and lines; GST percentages follow the rate charged; shop name hidden on girvi papers and vendor slips unless switched on in Settings; vendor packet slip added. PDF is through the print window; sharing a file needs a new library (not added, awaiting approval). |
 | 2026-12-29 | Built, stage 7 (sales history): date ranges including this financial year, search and filters, totals over every match, paging, bill panel with return, exchange over all stock and cancel with a reason, summary charts; profit from recorded cost (owner), shown as not known otherwise, also in the Report Centre. |
+| 2026-12-29 | Built, stage 8 (customer list and page): sort by money owed, lateness, last visit, buyer, name, with dues including interest; customer page opens each bill, girvi, udhari and receipt on the spot, printable receipts, vendor-packet tab, date filter, facts and four charts. The older popup is still used for editing profile, KYC and metal. |
 | 2026-12-29 | Found, not changed: the files in `prisma/migrations` do not create 47 of the tables (the live database has them), so a fresh install would fail. |
 
 ## Open questions (from PRD §9)

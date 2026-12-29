@@ -1,3 +1,4 @@
+import { compareCustomers, CUSTOMER_SORTS, customerFigures, type CustomerSort } from '@/server/services/customerFigures';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -55,29 +56,30 @@ export async function GET(req: NextRequest) {
       ];
     }
 
-    const [customers, total] = await Promise.all([
-      db.customer.findMany({
-        where: whereClause,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-      }),
-      db.customer.count({ where: whereClause }),
-    ]);
-
-    const ids = customers.map((c) => c.id);
-    const [udhari, girvi] = await Promise.all([
-      db.customerCredit.groupBy({
-        by: ['customerId'],
-        where: { customerId: { in: ids }, status: { in: ['OPEN', 'PARTIAL', 'OVERDUE'] } },
-        _sum: { outstandingPrincipalPaise: true },
-      }),
-      db.girviLoan.groupBy({
-        by: ['customerId'],
-        where: { customerId: { in: ids }, status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] } },
-        _sum: { principalPaise: true },
-      }),
-    ]);
+    const sort = searchParams.get('sort') as CustomerSort | null;
+    const sorted = sort && CUSTOMER_SORTS.includes(sort);
+    let customers;
+    let total;
+    let figures;
+    if (sorted) {
+      // Sorting by money or visits needs every match worked out first
+      const all = await db.customer.findMany({ where: whereClause, select: { id: true, name: true } });
+      figures = await customerFigures(all.map((c) => c.id));
+      const order = all
+        .map((c) => ({ id: c.id, name: c.name, f: figures!.get(c.id)! }))
+        .sort((a, b) => compareCustomers(sort, a, b))
+        .slice(skip, skip + limit)
+        .map((c) => c.id);
+      const rows = await db.customer.findMany({ where: { id: { in: order } } });
+      customers = order.map((id) => rows.find((r) => r.id === id)!);
+      total = all.length;
+    } else {
+      [customers, total] = await Promise.all([
+        db.customer.findMany({ where: whereClause, orderBy: { createdAt: 'desc' }, skip, take: limit }),
+        db.customer.count({ where: whereClause }),
+      ]);
+      figures = await customerFigures(customers.map((c) => c.id));
+    }
 
     const formatted = customers.map((c: any) => ({
       ...c,
@@ -85,8 +87,7 @@ export async function GET(req: NextRequest) {
       ...(user.role === 'STAFF'
         ? { identityDocNumber: c.identityDocNumber ? `••••${String(c.identityDocNumber).slice(-4)}` : null, pan: c.pan ? `••••${String(c.pan).slice(-4)}` : null, identityDocPhotoUrl: null }
         : {}),
-      udhariRupees: Number(udhari.find((u) => u.customerId === c.id)?._sum.outstandingPrincipalPaise ?? 0n) / 100,
-      girviRupees: Number(girvi.find((g) => g.customerId === c.id)?._sum.principalPaise ?? 0n) / 100,
+      ...figures.get(c.id)!,
       creditLimitPaise: c.creditLimitPaise.toString(),
       dob: c.dob ? c.dob.toISOString().split('T')[0] : null,
     }));
