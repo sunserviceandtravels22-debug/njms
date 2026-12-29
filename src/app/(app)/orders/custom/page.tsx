@@ -1,5 +1,6 @@
 'use client';
 
+import { PrintSlip, type Slip } from '@/components/common/PrintSlip';
 import React, { useState, useEffect } from 'react';
 import {
   Hammer,
@@ -86,6 +87,7 @@ interface CustomOrderData {
 
 export default function CustomOrdersPage() {
   const [orders, setOrders] = useState<CustomOrderData[]>([]);
+  const [slip, setSlip] = useState<Slip | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusTab, setStatusTab] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -494,6 +496,29 @@ export default function CustomOrdersPage() {
                 <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 bg-surface-2/40">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="font-mono font-black text-sm text-text">{order.orderNo}</span>
+                    <button
+                      type="button"
+                      className="min-h-[44px] text-xs text-link"
+                      onClick={() =>
+                        setSlip({
+                          title: 'Order slip',
+                          number: order.orderNo,
+                          rows: [
+                            ['Customer', order.customer.name],
+                            ['Phone', order.customer.phone],
+                            ['Item', order.ornamentTitle],
+                            ['Metal', `${order.metal} ${order.targetPurityPpt}`],
+                            ['Target weight', `${order.targetGrossWeightGrams} g`],
+                            ['Size', order.sizeDimension ?? ''],
+                            ['Price agreed', (order as any).customAgreedQuotedPriceRupees ? `₹${Number((order as any).customAgreedQuotedPriceRupees).toLocaleString('en-IN')}` : ''],
+                            ['Advance taken', (order as any).advanceDepositRupees ? `₹${Number((order as any).advanceDepositRupees).toLocaleString('en-IN')}` : ''],
+                            ['Promised by', String((order as any).customerPromiseDate ?? '').slice(0, 10).split('-').reverse().join('/')],
+                          ],
+                        })
+                      }
+                    >
+                      Print slip
+                    </button>
                     <span className="text-xs font-extrabold text-text">{order.ornamentTitle}</span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300">
                       {order.metal} {order.targetPurityPpt >= 916 ? '22K' : '18K'} • {order.targetGrossWeightGrams}g target
@@ -1074,6 +1099,7 @@ export default function CustomOrdersPage() {
           </div>
         </div>
       )}
+      {slip && <PrintSlip slip={slip} onClose={() => setSlip(null)} />}
     </div>
   );
 }

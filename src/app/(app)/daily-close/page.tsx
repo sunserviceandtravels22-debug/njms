@@ -1,5 +1,6 @@
 'use client';
 
+import TodayPanels from '@/components/dashboard/TodayPanels';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Lock, Download, ShieldCheck, Scale, AlertTriangle, RefreshCw } from 'lucide-react';
@@ -86,6 +87,8 @@ export default function DailyClosePage() {
 
   return (
     <div className="space-y-5 pb-24 max-w-4xl">
+      {/* Day opening: what is waiting today, before the closing checklist */}
+      <TodayPanels />
       <div className="bg-surface border border-border rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-medium text-text">Opening &amp; Closing Daily Checklist (HOM-04)</h1>

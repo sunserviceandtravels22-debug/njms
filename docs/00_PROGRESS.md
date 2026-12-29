@@ -39,6 +39,7 @@
 | 2026-12-29 | Built, stage 7 (sales history): date ranges including this financial year, search and filters, totals over every match, paging, bill panel with return, exchange over all stock and cancel with a reason, summary charts; profit from recorded cost (owner), shown as not known otherwise, also in the Report Centre. |
 | 2026-12-29 | Built, stage 8 (customer list and page): sort by money owed, lateness, last visit, buyer, name, with dues including interest; customer page opens each bill, girvi, udhari and receipt on the spot, printable receipts, vendor-packet tab, date filter, facts and four charts. The older popup is still used for editing profile, KYC and metal. |
 | 2026-12-29 | Built, stage 9 (dashboard): to-do list from udhari, girvi, orders, jangad, memo, financiers, wholesalers, HUID, rate and backup; owed-to-you against you-owe with cash by the books; hide amounts; "later" per device. |
+| 2026-12-29 | Built, stage 10 (slips and day opening): the to-do list and position also open the day-close screen; order booking slip; cash receipt and payment vouchers. **Not built:** Excel import of starting figures, five-step girvi form, automatic off-site backup (needs a destination and sign-in), separate GST rate on making (needs CA advice: it changes tax charged), splitting large screens, branches. |
 | 2026-12-29 | Found, not changed: the files in `prisma/migrations` do not create 47 of the tables (the live database has them), so a fresh install would fail. |
 
 ## Open questions (from PRD §9)

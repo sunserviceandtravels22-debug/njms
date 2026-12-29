@@ -1,5 +1,6 @@
 'use client';
 
+import { PrintSlip, type Slip } from '@/components/common/PrintSlip';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import {
@@ -55,6 +56,7 @@ interface PaymentItem {
 
 
 export default function CashbookPage() {
+  const [slip, setSlip] = useState<Slip | null>(null);
   const todayStr = todayInIndia();
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
@@ -358,6 +360,26 @@ export default function CashbookPage() {
                         <span className="text-sm font-bold text-text truncate">
                           {p.partyName || p.categoryName}
                         </span>
+                        <button
+                          type="button"
+                          className="min-h-[44px] text-xs text-link"
+                          onClick={() =>
+                            setSlip({
+                              title: isIn ? 'Receipt voucher' : 'Payment voucher',
+                              number: (p as any).txnNo || p.id.slice(-8).toUpperCase(),
+                              rows: [
+                                ['Date', String((p as any).businessDate ?? '').slice(0, 10).split('-').reverse().join('/')],
+                                [isIn ? 'Received from' : 'Paid to', p.partyName || ''],
+                                ['For', p.categoryName || ''],
+                                ['Mode', p.mode],
+                                ['Amount', `₹${(Number((p as any).amountPaise ?? 0) / 100 || Number((p as any).amountRupees ?? 0)).toLocaleString('en-IN')}`],
+                                ['Note', (p as any).notes || ''],
+                              ],
+                            })
+                          }
+                        >
+                          Voucher
+                        </button>
                         {p.refType && (
                           <span className="px-1.5 py-0.5 text-[9px] font-extrabold rounded-md bg-primary/10 text-primary border border-primary/20 uppercase">
                             {p.refType}
@@ -701,6 +723,7 @@ export default function CashbookPage() {
           </div>
         </div>
       )}
+      {slip && <PrintSlip slip={slip} onClose={() => setSlip(null)} />}
     </div>
   );
 }
