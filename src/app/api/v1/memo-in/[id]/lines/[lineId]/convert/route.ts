@@ -13,6 +13,7 @@ const convertMemoSaleSchema = z.object({
   gstRateBp: z.number().int().default(300),
   rateMode: z.enum(['LOCKED_AT_SALE', 'QUEUED_FLOATING']).default('LOCKED_AT_SALE'),
   settlementRatePaisePerGram: z.union([z.string(), z.number(), z.bigint()]).transform((v) => BigInt(v)).optional(),
+  paymentMode: z.enum(['CASH', 'UPI', 'BANK', 'CARD', 'CREDIT']).default('CASH'),
   idempotencyKey: z.string().default(() => `conv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`),
 });
 

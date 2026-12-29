@@ -10,6 +10,8 @@ import { computePayable } from '@/domain/touchCalc';
 import { buildConversionLines } from '@/domain/memoConvert';
 import { PostingRules } from './postingRules';
 import { syncStock } from '@/server/services/stockLedger';
+import { postEntry, postSupplierPurchase } from '@/server/services/accounting';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
 
 export interface ReceiveMemoInLineInput {
   category: string;
@@ -379,6 +381,16 @@ export async function settleMemoLoss(
       data: { status: 'LOST', lossSettlementId: loss.id },
     });
 
+    await postSupplierPurchase(tx, {
+      refType: 'MEMO_LOSS',
+      refId: loss.id,
+      date: new Date(),
+      userId,
+      paise: payablePaise,
+      account: '4002',
+      narration: 'Memo piece lost: owed to wholesaler',
+    });
+
     if (line.inventoryItemId) {
       await tx.inventoryItem.update({
         where: { id: line.inventoryItemId },
@@ -413,6 +425,7 @@ export interface ConvertMemoSaleInput {
   rateMode: RateMode;
   settlementRatePaisePerGram?: bigint;
   idempotencyKey: string;
+  paymentMode?: 'CASH' | 'UPI' | 'BANK' | 'CARD' | 'CREDIT';
 }
 
 /**
@@ -435,6 +448,14 @@ export async function convertMemoToSale(
       throw new Error(`Cannot convert memo line with status ${line.status}`);
     }
 
+    const mode = input.paymentMode ?? 'CASH';
+    if (mode === 'CREDIT' && !input.customerId) throw new Error('Choose the customer to sell on udhari');
+
+    // GST follows the owner's setting
+    const gstRow = await tx.setting.findUnique({ where: { key: 'gst.settings' } });
+    const gst = (gstRow?.value ?? {}) as { enabled?: boolean; jewelleryBp?: number };
+    const gstRateBp = gst.enabled === false ? 0 : gst.jewelleryBp ?? 300;
+
     // 1. Domain conversion calculation
     const conversion = buildConversionLines({
       line: {
@@ -449,7 +470,7 @@ export async function convertMemoToSale(
       salePricing: {
         retailRatePaisePerGram: input.retailRatePaisePerGram,
         makingPercentBp: input.makingPercentBp,
-        gstRateBp: input.gstRateBp,
+        gstRateBp,
       },
       rateMode: input.rateMode,
       settlementRatePaisePerGram: input.settlementRatePaisePerGram,
@@ -475,7 +496,12 @@ export async function convertMemoToSale(
         gstPaise: conversion.customerSale.gstPaise,
         roundOffPaise: 0n,
         totalPaise: conversion.customerSale.totalPaise,
-        paidPaise: conversion.customerSale.totalPaise,
+        paidPaise: mode === 'CREDIT' ? 0n : conversion.customerSale.totalPaise,
+        promissoryCreditPaise: mode === 'CREDIT' ? conversion.customerSale.totalPaise : 0n,
+        gstEnabled: gstRateBp > 0,
+        gstMode: gstRateBp > 0 ? 'STANDARD_3PCT' : 'EXEMPT',
+        cgstPaise: conversion.customerSale.gstPaise / 2n,
+        sgstPaise: conversion.customerSale.gstPaise - conversion.customerSale.gstPaise / 2n,
         status: 'COMPLETED',
         idempotencyKey: input.idempotencyKey,
         createdById: userId,
@@ -544,6 +570,60 @@ export async function convertMemoToSale(
     }
 
     await syncStock(tx, [line.inventoryItemId], { type: 'SALE', userId, refType: 'SALE', refId: sale.id });
+
+    // Money (or udhari) and accounts for the sale, and the purchase now owed to the wholesaler
+    const total = conversion.customerSale.totalPaise;
+    const tax = conversion.customerSale.gstPaise;
+    if (mode === 'CREDIT') {
+      const today = new Date();
+      await tx.customerCredit.create({
+        data: {
+          creditNo: `CR-${invoiceNo}`,
+          saleId: sale.id,
+          customerId: input.customerId!,
+          principalPaise: total,
+          outstandingPrincipalPaise: total,
+          agreementDate: today,
+          promiseDate: new Date(today.getTime() + 30 * 86400000),
+          createdById: userId,
+        },
+      });
+    } else {
+      await tx.payment.create({
+        data: {
+          businessDate: new Date(),
+          refType: 'SALE',
+          refId: invoiceNo,
+          direction: 'IN',
+          flowKind: 'SALE_RECEIPT',
+          mode,
+          amountPaise: total,
+          createdById: userId,
+        },
+      });
+    }
+    await postEntry(tx, {
+      date: new Date(),
+      refType: 'POS_SALE',
+      refId: invoiceNo,
+      narration: `Memo piece sold on ${invoiceNo}`,
+      userId,
+      lines: [
+        { accountCode: mode === 'CREDIT' ? '1005' : glAccountForPayMode(mode), debitPaise: total, creditPaise: 0n },
+        { accountCode: '3001', debitPaise: 0n, creditPaise: total - tax },
+        { accountCode: '2002', debitPaise: 0n, creditPaise: tax / 2n },
+        { accountCode: '2003', debitPaise: 0n, creditPaise: tax - tax / 2n },
+      ],
+    });
+    await postSupplierPurchase(tx, {
+      refType: 'MEMO_PURCHASE',
+      refId: purchaseLot.id,
+      date: new Date(),
+      userId,
+      paise: payablePaise,
+      account: '4003',
+      narration: `Memo piece bought from wholesaler for ${invoiceNo}`,
+    });
 
     // 7. Post to 5-Ledger central engine
     await PostingRules.postMemoInConvert(tx, {

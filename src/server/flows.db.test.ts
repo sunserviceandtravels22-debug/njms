@@ -1,0 +1,152 @@
+// Implements: Doc: docs/plans/2026-12-29-reconstruction-plan.md §25
+// Saves, cancels and totals on a real database. Runs only against a throwaway local database:
+//   NJMS_TEST_DB=1 DATABASE_URL=mysql://root@127.0.0.1:3399/<empty db> (after `prisma db push`)
+// Synthetic data only.
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+
+const enabled = process.env.NJMS_TEST_DB === '1' && /@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? '');
+
+const who = vi.hoisted(() => ({ user: null as any }));
+vi.mock('@/server/auth', async (orig) => ({ ...(await orig<any>()), getSessionUser: async () => who.user }));
+vi.mock('@/server/auth/pinGate', () => ({ PinGate: { authorize: async () => ({ authorized: true }) } }));
+
+const call = async (handler: any, body?: unknown, params?: Record<string, string>, url = 'http://localhost/x') => {
+  const request = new NextRequest(url, body === undefined ? undefined : { method: 'POST', body: JSON.stringify(body) });
+  const res = await handler(request, { params });
+  return { status: res.status as number, json: await res.json() };
+};
+const ok = (r: { json: any }) => {
+  expect(r.json.ok, JSON.stringify(r.json)).not.toBe(false);
+  return r.json;
+};
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+describe.skipIf(!enabled)('money and stock flows', () => {
+  let db: typeof import('@/server/db').db;
+  let customerId = '';
+
+  /** Balance of every account: debit positive. */
+  const books = async () => {
+    const lines = await db.glLine.findMany({ include: { account: true } });
+    const out: Record<string, bigint> = {};
+    for (const l of lines) out[l.account.code] = (out[l.account.code] ?? 0n) + l.debitPaise - l.creditPaise;
+    return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== 0n));
+  };
+  const clearMoney = async () => {
+    await db.glLine.deleteMany();
+    await db.glJournal.deleteMany();
+    await db.payment.deleteMany();
+  };
+  const ledgerOf = async (itemId: string) => {
+    const s = await db.stockMovement.aggregate({ where: { itemId }, _sum: { pieces: true, netMg: true } });
+    return [s._sum.pieces ?? 0, s._sum.netMg ?? 0];
+  };
+  const stockOf = async (id: string) => {
+    const i = await db.inventoryItem.findUniqueOrThrow({ where: { id } });
+    return [i.quantity, i.netWeightMg, i.status];
+  };
+  const addStock = async (name: string, grams: number, quantity: number) => {
+    const { POST } = await import('@/app/api/v1/inventory/route');
+    await call(POST, { name, category: 'Ring', metal: 'GOLD', purityPpt: 916, grossWeightGrams: grams, netWeightGrams: grams, quantity, tagNo: name, sku: name });
+    return db.inventoryItem.findFirstOrThrow({ where: { name } });
+  };
+  const bill = async (item: { id: string; name: string }, grams: number, extra: Record<string, unknown> = {}) => {
+    const { POST } = await import('@/app/api/v1/sales/pos/route');
+    return call(POST, {
+      customerId,
+      items: [{ inventoryItemId: item.id, name: item.name, metal: 'GOLD', purityPpt: 916, grossWeightMg: grams * 1000, ratePaisePerGram: '700000', makingType: 'FLAT', makingValuePaise: '0', huid: 'ABC123', piecesSold: 1 }],
+      cashPaise: String(grams * 700000),
+      ...extra,
+    });
+  };
+
+  beforeAll(async () => {
+    ({ db } = await import('@/server/db'));
+    who.user = await db.user.create({ data: { name: 'Test Owner', username: `t_${Date.now()}`, passwordHash: 'x', role: 'OWNER' } });
+    customerId = (await db.customer.create({ data: { name: 'Test Buyer', phone: '9000000001', city: 'Test', relationType: 'FATHER', createdById: who.user.id } })).id;
+  });
+
+  it('lot stock: sell one ring, cancel the bill, block overselling; ledger always matches', async () => {
+    const lot = await addStock('LOT-RINGS', 100, 10);
+    expect(await ledgerOf(lot.id)).toEqual([10, 100_000]);
+    ok(await bill(lot, 5));
+    expect(await stockOf(lot.id)).toEqual([9, 95_000, 'IN_STOCK']);
+    expect(await ledgerOf(lot.id)).toEqual([9, 95_000]);
+
+    const sale = await db.sale.findFirstOrThrow({ orderBy: { createdAt: 'desc' } });
+    const { POST: cancel } = await import('@/app/api/v1/sales/[id]/void/route');
+    ok(await call(cancel, { reason: 'wrong bill' }, { id: sale.id }));
+    expect(await stockOf(lot.id)).toEqual([10, 100_000, 'IN_STOCK']);
+    expect(await ledgerOf(lot.id)).toEqual([10, 100_000]);
+    expect(await books()).toEqual({});
+
+    const too = await bill(lot, 200);
+    expect(too.json.ok).toBe(false);
+    expect(too.json.error).toContain('only 100.000 g');
+  });
+
+  it('a single piece cannot be billed heavier than it is, or twice', async () => {
+    const piece = await addStock('ONE-CHAIN', 8, 1);
+    expect((await bill(piece, 9)).json.ok).toBe(false);
+    ok(await bill(piece, 8));
+    expect(await ledgerOf(piece.id)).toEqual([0, 0]);
+    expect((await bill(piece, 8)).json.error).toContain('not in stock');
+  });
+
+  it('cash book entries reach the accounts and reverse fully', async () => {
+    await clearMoney();
+    const { POST } = await import('@/app/api/v1/cash-txns/route');
+    const entry = ok(await call(POST, { direction: 'OUT', mode: 'CASH', flowKind: 'EXPENSE', amountPaise: '50000' }));
+    expect(await books()).toEqual({ '4006': 50000n, '1001': -50000n });
+    const { POST: cancel } = await import('@/app/api/v1/cash-txns/[id]/cancel/route');
+    ok(await call(cancel, { reason: 'typed twice' }, { id: entry.data.id }));
+    expect(await books()).toEqual({});
+  });
+
+  it('lending on udhari and collecting more than owed keeps the extra as advance', async () => {
+    await clearMoney();
+    await db.creditPayment.deleteMany();
+    await db.customerCredit.deleteMany();
+    const { POST: lend } = await import('@/app/api/v1/credit/promissory/route');
+    ok(await call(lend, { customerId, principalRupees: 1000, promiseDate: daysAgo(-30), source: 'CASH_GIVEN' }));
+    expect(await books()).toEqual({ '1005': 100000n, '1001': -100000n });
+    const { POST: collect } = await import('@/app/api/v1/credit/route');
+    ok(await call(collect, { customerId, amountRupees: 1200 }));
+    expect(await books()).toEqual({ '1001': 20000n, '2007': -20000n });
+  });
+
+  it('the same save twice in a row is refused', async () => {
+    const { POST } = await import('@/app/api/v1/cash-txns/route');
+    const body = { direction: 'IN', mode: 'CASH', flowKind: 'OTHER_INCOME', amountPaise: '12345' };
+    ok(await call(POST, body));
+    const again = await call(POST, body);
+    expect(again.status).toBe(409);
+  });
+
+  it('staff cannot cancel a bill', async () => {
+    const owner = who.user;
+    who.user = { ...owner, role: 'STAFF' };
+    const { POST } = await import('@/app/api/v1/sales/[id]/void/route');
+    expect((await call(POST, {}, { id: 'none' })).status).toBe(403);
+    who.user = owner;
+  });
+
+  it('girvi part payment charges the reduced principal from that day', async () => {
+    const { POST: open } = await import('@/app/api/v1/girvi/route');
+    ok(await call(open, { customerId, principalRupees: 50000, interestRatePerMonthPct: 2, interestMode: 'SIMPLE', loanDate: daysAgo(179), items: [{ name: 'Chain', metal: 'GOLD', purity: '22K', grossWeightGrams: 20 }] }));
+    const loan = await db.girviLoan.findFirstOrThrow({ where: { customerId }, orderBy: { createdAt: 'desc' } });
+    const { POST: pay } = await import('@/app/api/v1/girvi/[id]/part-payment/route');
+    ok(await call(pay, { totalPaidRupees: 10000, paymentDate: daysAgo(90) }, { id: loan.id }));
+    const { girviAccount } = await import('@/server/services/girviAccount');
+    const due = await girviAccount(await db.girviLoan.findUniqueOrThrow({ where: { id: loan.id } }), new Date());
+    expect([due.principalOpenPaise, due.interestDuePaise]).toEqual([4_300_000n, 258_000n]);
+  });
+
+  it('every accounts entry balances', async () => {
+    const journals = await db.glJournal.findMany({ include: { lines: true } });
+    for (const j of journals) {
+      expect(j.lines.reduce((n, l) => n + l.debitPaise - l.creditPaise, 0n)).toBe(0n);
+    }
+  });
+});

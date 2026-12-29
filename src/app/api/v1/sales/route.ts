@@ -6,6 +6,8 @@ import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { PayMode, Direction, PayRefType, FlowKind, CustomerTag, RelationType } from '@prisma/client';
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
+import { postEntry } from '@/server/services/accounting';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
 
 export const dynamic = 'force-dynamic';
 
@@ -145,6 +147,20 @@ async function handlePOST(req: NextRequest) {
       });
 
       await syncStock(tx, [item.id], { type: 'SALE', userId: user.id, refType: 'SALE', refId: sale.id });
+
+      const oldGold = oldGoldAdjPaise > sellingPaise ? sellingPaise : oldGoldAdjPaise;
+      await postEntry(tx, {
+        date: now,
+        refType: 'POS_SALE',
+        refId: invoiceNo,
+        narration: `Sale ${invoiceNo}`,
+        userId: user.id,
+        lines: [
+          { accountCode: isCreditSale ? '1005' : glAccountForPayMode(mode), debitPaise: netPayablePaise, creditPaise: 0n },
+          { accountCode: '1008', debitPaise: oldGold, creditPaise: 0n },
+          { accountCode: '3001', debitPaise: 0n, creditPaise: netPayablePaise + oldGold },
+        ],
+      });
 
       // 2b. If item came from a wholesaler memo-in, update the MemoInLine
       if (item.memoInLineId) {

@@ -12,6 +12,7 @@ import {
   PayRefType,
 } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { postUdhariReceipt } from '@/server/services/accounting';
 
 export const dynamic = 'force-dynamic';
 
@@ -146,7 +147,9 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         ? credit.outstandingPrincipalPaise - principalPaid
         : 0n;
 
-    const isFullyClosed = newOutstanding === 0n;
+    // Interest still unpaid keeps the account open even when the principal is cleared
+    const isFullyClosed = newOutstanding === 0n && interestPaid + waivedInterestPaise >= suggestedInterestPaise;
+    const toPrincipal = principalPaid > credit.outstandingPrincipalPaise ? credit.outstandingPrincipalPaise : principalPaid;
     const datePrefix = payDate.toISOString().slice(2, 10).replace(/-/g, '');
     const receiptNo = `RCT-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -199,6 +202,16 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
           fundAccountId: fundAccountId || null,
           createdById: user.id,
         },
+      });
+
+      await postUdhariReceipt(tx, {
+        refId: cashbookPayment.id,
+        date: payDate,
+        userId: user.id,
+        mode: cashbookPayment.mode,
+        principalPaise: toPrincipal,
+        interestPaise: interestPaid,
+        advancePaise: principalPaid - toPrincipal,
       });
 
       return { creditPayment, updatedCredit, cashbookPayment };

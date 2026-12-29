@@ -5,6 +5,8 @@ import { writeAuditLog } from '@/server/audit';
 import { safeJsonResponse } from '@/lib/json';
 import { CreditStatus } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { postUdhariGiven, runInTransaction } from '@/server/services/accounting';
+import { Direction, FlowKind, PayMode, PayRefType } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +38,8 @@ async function handlePOST(req: NextRequest) {
       guarantorRelation,
       promissoryNoteSigned = false,
       notes,
+      source = 'GOODS', // CASH_GIVEN = money handed over today
+      paymentMode = 'CASH',
     } = body;
 
     if (!customerId) {
@@ -61,7 +65,8 @@ async function handlePOST(req: NextRequest) {
     const datePrefix = agrDate.toISOString().slice(2, 10).replace(/-/g, '');
     const creditNo = `CR-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const credit = await db.customerCredit.create({
+    const credit = await runInTransaction(async (tx) => {
+      const created = await tx.customerCredit.create({
       data: {
         creditNo,
         saleId: saleId || null,
@@ -89,6 +94,28 @@ async function handlePOST(req: NextRequest) {
       include: {
         customer: true,
       },
+    });
+
+      // A bill already has its own accounts entry
+      if (!saleId) {
+        const cashMode = source === 'CASH_GIVEN' ? ((['UPI', 'BANK'].includes(paymentMode) ? paymentMode : 'CASH') as PayMode) : null;
+        if (cashMode) {
+          await tx.payment.create({
+            data: {
+              businessDate: agrDate,
+              refType: PayRefType.CREDIT,
+              refId: created.id,
+              direction: Direction.OUT,
+              flowKind: FlowKind.CREDIT_GIVEN,
+              mode: cashMode,
+              amountPaise: pPaise,
+              createdById: user.id,
+            },
+          });
+        }
+        await postUdhariGiven(tx, { refId: created.id, date: agrDate, userId: user.id, paise: pPaise, cashMode });
+      }
+      return created;
     });
 
     await writeAuditLog({

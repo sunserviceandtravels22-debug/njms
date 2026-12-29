@@ -60,6 +60,7 @@ export default function MemoDetailPage() {
   const [rateMode, setRateMode] = useState<'LOCKED_AT_SALE' | 'QUEUED_FLOATING'>('LOCKED_AT_SALE');
   const [settlementRate, setSettlementRate] = useState('9400');
   const [customerId, setCustomerId] = useState('');
+  const [salePayMode, setSalePayMode] = useState('CASH');
   const [selectedHoldCustomer, setSelectedHoldCustomer] = useState<CustomerOmniData | null>(null);
   const [returnReason, setReturnReason] = useState('Customer rejected or return window reached');
   const [lossRate, setLossRate] = useState('9400');
@@ -160,6 +161,7 @@ export default function MemoDetailPage() {
           settlementRatePaisePerGram:
             rateMode === 'LOCKED_AT_SALE' ? Math.round(parseFloat(settlementRate) * 100) : undefined,
           customerId: customerId || undefined,
+          paymentMode: salePayMode,
         }),
       });
       const json = await res.json();
@@ -466,6 +468,21 @@ export default function MemoDetailPage() {
                       />
                     </div>
                   )}
+
+                  <div>
+                    <label className="block font-semibold mb-1">Customer pays by</label>
+                    <select
+                      value={salePayMode}
+                      onChange={(e) => setSalePayMode(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-1.5 rounded border border-border bg-bg text-text"
+                    >
+                      <option value="CASH">Cash</option>
+                      <option value="UPI">UPI</option>
+                      <option value="CARD">Card</option>
+                      <option value="BANK">Bank</option>
+                      <option value="CREDIT">Udhari (choose the customer)</option>
+                    </select>
+                  </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>

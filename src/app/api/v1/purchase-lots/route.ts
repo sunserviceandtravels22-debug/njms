@@ -4,6 +4,7 @@ import { db } from '@/server/db';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { computeLotRateFix } from '@/domain/purchase/lotCalculator';
 import { guard } from '@/server/guard';
+import { postSupplierPurchase, runInTransaction } from '@/server/services/accounting';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,6 +89,17 @@ async function handlePOST(req: NextRequest) {
         },
       });
 
+      await runInTransaction((tx) =>
+        postSupplierPurchase(tx, {
+          refType: 'RATE_FIX',
+          refId: fixEvent.id,
+          date: new Date(),
+          userId: user.id,
+          paise: calculation.metalValueDeltaPaise,
+          narration: 'Rate fixed: difference from the provisional value',
+        }),
+      );
+
       const newOpenFine = Math.max(0, lot.openFineMg - fineMgFixed);
       const newStatus = newOpenFine === 0 ? 'FIXED' : 'PARTLY_FIXED';
 
@@ -114,7 +126,12 @@ async function handlePOST(req: NextRequest) {
     const provRatePaise = rupeesToPaise(provisionalRateRupees || 7000);
     const provValPaise = BigInt(Math.round((totalFineMg * Number(provRatePaise)) / 1000));
 
-    const newLot = await db.purchaseLot.create({
+    if (!vendorId || !(Number(totalFineMg) > 0)) {
+      return NextResponse.json({ ok: false, error: 'Supplier and fine weight are required' }, { status: 400 });
+    }
+
+    const newLot = await runInTransaction(async (tx) => {
+      const lot = await tx.purchaseLot.create({
       data: {
         vendorId: vendorId || 'VEND-001',
         vendorInvoiceNo: vendorInvoiceNo || 'INV-' + Math.floor(1000 + Math.random() * 9000),
@@ -127,6 +144,16 @@ async function handlePOST(req: NextRequest) {
         dueDate: dueDate ? new Date(dueDate) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
         createdById: user.id,
       },
+    });
+      await postSupplierPurchase(tx, {
+        refType: 'PURCHASE_LOT',
+        refId: lot.id,
+        date: new Date(),
+        userId: user.id,
+        paise: lot.provisionalValuePaise,
+        narration: `Metal bought on account ${lot.vendorInvoiceNo ?? ''}`.trim(),
+      });
+      return lot;
     });
 
     return NextResponse.json({ ok: true, data: newLot });

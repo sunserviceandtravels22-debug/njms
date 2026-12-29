@@ -170,6 +170,7 @@ export default function CustomerKhata360Page() {
   const [newCompounding, setNewCompounding] = useState('SIMPLE');
   const [newGraceDays, setNewGraceDays] = useState('7');
   const [newNotes, setNewNotes] = useState('');
+  const [newSource, setNewSource] = useState<'GOODS' | 'CASH_GIVEN'>('GOODS');
   const [creatingKhata, setCreatingKhata] = useState(false);
   const [createErr, setCreateErr] = useState<string | null>(null);
 
@@ -395,6 +396,7 @@ export default function CustomerKhata360Page() {
           ratePerMonthPct: newInterestOn ? parseFloat(newRatePct) || 0 : 0,
           compoundingMode: newCompounding,
           notes: newNotes.trim() || null,
+          source: newSource,
         }),
       });
       const json = await res.json();
@@ -990,6 +992,18 @@ export default function CustomerKhata360Page() {
                     </div>
                   </div>
                 )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">What is this udhari for?</label>
+                <select
+                  value={newSource}
+                  onChange={(e) => setNewSource(e.target.value as 'GOODS' | 'CASH_GIVEN')}
+                  className="w-full min-h-[44px] rounded-md border border-slate-200 px-3 py-2 text-base"
+                >
+                  <option value="GOODS">Goods given without a bill</option>
+                  <option value="CASH_GIVEN">Cash given to the customer now</option>
+                </select>
               </div>
 
               <div>

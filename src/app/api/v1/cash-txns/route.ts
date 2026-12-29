@@ -4,6 +4,7 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { Direction, PayMode, FlowKind, PayRefType } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { postCashEntry, runInTransaction } from '@/server/services/accounting';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,7 +86,8 @@ async function handlePOST(req: NextRequest) {
         : FlowKind.EXPENSE;
 
     // Create payment entry in core payment ledger
-    const newPayment = await db.payment.create({
+    const newPayment = await runInTransaction(async (tx) => {
+      const created = await tx.payment.create({
       data: {
         businessDate: date,
         refType: PayRefType.CASHBOOK,
@@ -99,6 +101,9 @@ async function handlePOST(req: NextRequest) {
         utr: utr?.trim() || null,
         createdById: user.id,
       },
+    });
+      await postCashEntry(tx, created, user.id, notes?.trim());
+      return created;
     });
 
     await writeAuditLog({

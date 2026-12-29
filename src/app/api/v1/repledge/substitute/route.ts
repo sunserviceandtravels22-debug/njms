@@ -17,6 +17,8 @@ import {
   Metal,
 } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { postEntry } from '@/server/services/accounting';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
 
 export const dynamic = 'force-dynamic';
 
@@ -261,6 +263,18 @@ async function handlePOST(req: NextRequest) {
             amountPaise: varianceAbsPaise,
             createdById: user.id,
           },
+        });
+        const money = glAccountForPayMode(paymentMode);
+        await postEntry(tx, {
+          date: subDate,
+          refType: 'REPLEDGE_SWAP',
+          refId: newRepledgeLoan.id,
+          narration: 'Vendor packet swap: net difference',
+          userId: user.id,
+          lines: [
+            { accountCode: isSurplusIn ? money : '2005', debitPaise: varianceAbsPaise, creditPaise: 0n },
+            { accountCode: isSurplusIn ? '2005' : money, debitPaise: 0n, creditPaise: varianceAbsPaise },
+          ],
         });
       }
 

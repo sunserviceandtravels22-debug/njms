@@ -8,6 +8,7 @@ import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
 import { computeCreditInterest } from '@/domain/interest/creditInterest';
 import { guard } from '@/server/guard';
+import { postUdhariReceipt, runInTransaction } from '@/server/services/accounting';
 
 export const dynamic = 'force-dynamic';
 
@@ -296,7 +297,8 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Customer not found' }, { status: 404 });
     }
 
-    // Auto-allocate against oldest open promissory credit if available
+    // One transaction: oldest dues first, anything extra stays as the customer's advance
+    const payment = await runInTransaction(async (tx) => {
     let remainingPayment = pAmt;
     if (cust.customerCredits.length > 0) {
       for (const cr of cust.customerCredits) {
@@ -304,7 +306,7 @@ async function handlePOST(req: NextRequest) {
         const toPay = cr.outstandingPrincipalPaise < remainingPayment ? cr.outstandingPrincipalPaise : remainingPayment;
         const newRem = cr.outstandingPrincipalPaise - toPay;
 
-        await db.customerCredit.update({
+        await tx.customerCredit.update({
           where: { id: cr.id },
           data: {
             paidPrincipalPaise: cr.paidPrincipalPaise + toPay,
@@ -313,7 +315,7 @@ async function handlePOST(req: NextRequest) {
           },
         });
 
-        await db.creditPayment.create({
+        await tx.creditPayment.create({
           data: {
             creditId: cr.id,
             paymentDate: new Date(),
@@ -331,7 +333,7 @@ async function handlePOST(req: NextRequest) {
     }
 
     // Record cashbook payment
-    const payment = await db.payment.create({
+    const received = await tx.payment.create({
       data: {
         businessDate: new Date(),
         refType: PayRefType.CREDIT,
@@ -342,6 +344,17 @@ async function handlePOST(req: NextRequest) {
         amountPaise: pAmt,
         createdById: user.id,
       },
+    });
+    await postUdhariReceipt(tx, {
+      refId: received.id,
+      date: received.businessDate,
+      userId: user.id,
+      mode: received.mode,
+      principalPaise: pAmt - remainingPayment,
+      interestPaise: 0n,
+      advancePaise: remainingPayment,
+    });
+    return received;
     });
 
     await writeAuditLog({

@@ -4,6 +4,7 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { Direction, PayRefType } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { CASH_REF, reverseEntries, runInTransaction } from '@/server/services/accounting';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,11 +32,20 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ ok: false, error: 'Transaction is already reversed' }, { status: 400 });
     }
 
+    // Money that belongs to a bill, loan or order is cancelled there, so every ledger is reversed together
+    if (existing.refType !== PayRefType.CASHBOOK) {
+      return NextResponse.json(
+        { ok: false, error: 'This entry belongs to a bill or loan. Cancel it from that record.' },
+        { status: 400 },
+      );
+    }
+
     // Determine opposite direction for offsetting row
     const oppositeDirection = existing.direction === Direction.IN ? Direction.OUT : Direction.IN;
 
     // Create offsetting reversal entry
-    const reversalRow = await db.payment.create({
+    const reversalRow = await runInTransaction(async (tx) => {
+      const row = await tx.payment.create({
       data: {
         businessDate: new Date(),
         refType: existing.refType || PayRefType.CASHBOOK,
@@ -50,6 +60,9 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         reversedOfId: existing.id,
         createdById: user.id,
       },
+    });
+      await reverseEntries(tx, CASH_REF, existing.id, user.id, reason.trim());
+      return row;
     });
 
     await writeAuditLog({
