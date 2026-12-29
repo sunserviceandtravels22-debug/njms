@@ -1,3 +1,5 @@
+import { ON_HAND_STATUSES } from '@/domain/inventory/stockState';
+import { stockTotals } from '@/domain/inventory/stockView';
 import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
@@ -26,10 +28,28 @@ export async function GET(req: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '20', 10)));
     const skip = (page - 1) * limit;
+    const category = searchParams.get('category')?.trim();
+    const purity = Number(searchParams.get('purity')) || 0;
+    const olderThan = Number(searchParams.get('olderThan')) || 0;
+    const inHand = searchParams.get('inHand') === '1';
+    const missing = searchParams.get('missing'); // photo | huid | cost
+    const sort = searchParams.get('sort') || 'newest';
+    const orderBy =
+      sort === 'oldest' ? { createdAt: 'asc' as const }
+      : sort === 'weight' ? { netWeightMg: 'desc' as const }
+      : sort === 'tag' ? { tagNo: 'asc' as const }
+      : { createdAt: 'desc' as const };
 
     const whereClause: any = {};
     if (metal) whereClause.metal = metal;
     if (status) whereClause.status = status;
+    else if (inHand) whereClause.status = { in: ON_HAND_STATUSES };
+    if (category) whereClause.category = category;
+    if (purity) whereClause.purityPpt = purity;
+    if (olderThan) whereClause.createdAt = { lt: new Date(Date.now() - olderThan * 86_400_000) };
+    if (missing === 'photo') whereClause.photoUrl = null;
+    if (missing === 'huid') whereClause.huid = null;
+    if (missing === 'cost') whereClause.costPaise = null;
 
     if (search) {
       whereClause.OR = [
@@ -43,7 +63,7 @@ export async function GET(req: NextRequest) {
     const [items, total] = await Promise.all([
       db.inventoryItem.findMany({
         where: whereClause,
-        orderBy: { createdAt: 'desc' },
+        orderBy,
         skip,
         take: limit,
       }),
@@ -72,8 +92,9 @@ export async function GET(req: NextRequest) {
       ownership: item.ownership,
       memoInLineId: item.memoInLineId,
       preferredVendorId: item.preferredVendorId,
-      costPaise: item.costPaise ? item.costPaise.toString() : null,
-      costRupees: item.costPaise ? paiseToRupees(item.costPaise) : null,
+      // Cost is for the manager and owner only
+      costPaise: user.role !== 'STAFF' && item.costPaise !== null ? item.costPaise.toString() : null,
+      costRupees: user.role !== 'STAFF' && item.costPaise !== null ? paiseToRupees(item.costPaise) : null,
       attributesJson: item.attributesJson,
       photoUrl: item.photoUrl || null,
       createdAt: item.createdAt.toISOString(),
@@ -120,10 +141,27 @@ export async function GET(req: NextRequest) {
       }))
       .sort((a, b) => b.totalNetGrams - a.totalNetGrams);
 
+    // Totals and filter choices cover everything that matches, not only this page
+    const [matching, categories, purities] = await Promise.all([
+      db.inventoryItem.findMany({ where: whereClause, select: { quantity: true, netWeightMg: true, purityPpt: true, metal: true, costPaise: true } }),
+      db.inventoryItem.findMany({ distinct: ['category'], select: { category: true }, orderBy: { category: 'asc' } }),
+      db.inventoryItem.findMany({ distinct: ['purityPpt'], select: { purityPpt: true }, orderBy: { purityPpt: 'desc' } }),
+    ]);
+    const sums = stockTotals(matching);
+
     return NextResponse.json({
       ok: true,
       data: formatted,
       categorySummary,
+      totals: {
+        entries: sums.entries,
+        pieces: sums.pieces,
+        netGrams: mgToGrams(sums.netMg),
+        goldFineGrams: mgToGrams(sums.goldFineMg),
+        silverFineGrams: mgToGrams(sums.silverFineMg),
+        costRupees: user.role === 'STAFF' ? null : paiseToRupees(sums.costPaise),
+      },
+      facets: { categories: categories.map((c) => c.category), purities: purities.map((p) => p.purityPpt) },
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     });
   } catch (error: any) {

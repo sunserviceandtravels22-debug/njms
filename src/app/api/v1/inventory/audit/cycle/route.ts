@@ -86,6 +86,10 @@ async function handlePOST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Cannot scan into a completed audit' }, { status: 400 });
       }
 
+      if (await db.stockCycleLine.findFirst({ where: { auditId, barcode } })) {
+        return NextResponse.json({ ok: true, duplicate: true, message: 'Already counted' });
+      }
+
       // Check if tag exists in system
       const item = await db.inventoryItem.findFirst({
         where: {
@@ -132,7 +136,13 @@ async function handlePOST(req: NextRequest) {
       });
       if (!audit) return NextResponse.json({ ok: false, error: 'Audit not found' }, { status: 404 });
 
-      const missing = Math.max(0, audit.expectedTags - audit.scannedTags);
+      const counted = await db.stockCycleLine.findMany({ where: { auditId, status: 'VERIFIED' }, select: { inventoryItemId: true } });
+      const notSeen = await db.inventoryItem.findMany({
+        where: { status: 'IN_STOCK', id: { notIn: counted.map((c) => c.inventoryItemId!).filter(Boolean) } },
+        select: { id: true, tagNo: true, name: true, netWeightMg: true },
+        orderBy: { tagNo: 'asc' },
+      });
+      const missing = notSeen.length;
 
       const completed = await db.stockCycleAudit.update({
         where: { id: auditId },
@@ -148,6 +158,7 @@ async function handlePOST(req: NextRequest) {
         ok: true,
         message: `Audit ${completed.auditNo} finalized. Missing: ${missing}, Unexpected: ${completed.unexpectedTags}`,
         data: completed,
+        missingItems: notSeen,
       });
     }
 
