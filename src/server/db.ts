@@ -45,6 +45,21 @@ export const db =
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   });
 
+if (!globalForPrisma.prisma) {
+  // A closed day takes no new money entries, even from routes that do not post to accounts
+  db.$use(async (params, next) => {
+    if (params.model === 'Payment' && (params.action === 'create' || params.action === 'createMany')) {
+      const lock = await db.setting.findUnique({ where: { key: 'accounting.periodLocks' } });
+      const closed = (lock?.value as { closedThroughDate?: string } | null)?.closedThroughDate;
+      const rows: Array<{ businessDate?: Date | string }> = [params.args?.data ?? []].flat();
+      if (closed && rows.some((r) => r.businessDate && new Date(r.businessDate).toISOString().slice(0, 10) <= closed)) {
+        throw new Error(`PERIOD_LOCKED: The day is closed up to ${closed}. The owner can reopen it on the Day Close screen.`);
+      }
+    }
+    return next(params);
+  });
+}
+
 if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = db;
 }

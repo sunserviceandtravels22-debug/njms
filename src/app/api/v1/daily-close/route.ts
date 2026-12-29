@@ -4,9 +4,9 @@ import { db } from '@/server/db';
 import { paiseToRupees, rupeesToPaise } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
 import { PinGate } from '@/server/auth/pinGate';
-import { GlPostingService } from '@/server/services/glPosting';
+import { cashInHandPaise, dayBefore, postCashDifference, setClosedThrough, todayInIndia } from '@/server/services/dayClose';
+import { getPeriodLockConfig } from '@/server/services/periodLock';
 import { writeLog } from '@/server/services/activityLog';
-import { Direction, PayMode } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,11 +23,11 @@ export async function GET() {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const todayStr = todayInIndia();
     const todayDate = new Date(todayStr);
 
     const [
-      cashPayments,
+      bookCashPaise,
       inStockItems,
       pendingHandovers,
       waitingQueueCount,
@@ -35,10 +35,7 @@ export async function GET() {
       latestBackup,
       closedTodayLog,
     ] = await Promise.all([
-      db.payment.findMany({
-        where: { mode: PayMode.CASH, reversedOfId: null },
-        select: { direction: true, amountPaise: true },
-      }),
+      cashInHandPaise(db, todayStr),
       db.inventoryItem.findMany({
         where: { status: 'IN_STOCK' },
         select: { metal: true, netWeightMg: true, purityPpt: true },
@@ -62,10 +59,11 @@ export async function GET() {
       }),
     ]);
 
-    let bookCashPaise = 0n;
-    for (const p of cashPayments) {
-      bookCashPaise += p.direction === Direction.IN ? p.amountPaise : -p.amountPaise;
-    }
+    const [lock, openedLog] = await Promise.all([
+      getPeriodLockConfig(),
+      db.activityLog.findFirst({ where: { action: 'DAILY_OPEN', businessDate: todayDate } }),
+    ]);
+    const isLockedToday = Boolean(lock.closedThroughDate && lock.closedThroughDate >= todayStr);
 
     let goldItems = 0;
     let goldFineMg = 0;
@@ -105,8 +103,11 @@ export async function GET() {
               status: latestBackup.status,
             }
           : null,
-        isLockedToday: Boolean(closedTodayLog),
-        lockedSummary: closedTodayLog?.after || null,
+        isLockedToday,
+        lockedSummary: isLockedToday ? closedTodayLog?.after || null : null,
+        closedThroughDate: lock.closedThroughDate ?? null,
+        openedSummary: openedLog?.after || null,
+        canReopen: user.role === 'OWNER' && Boolean(lock.closedThroughDate),
       },
     });
   } catch (error: any) {
@@ -121,8 +122,8 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const {
+      action = 'CLOSE',
       countedCashRupees,
-      bookCashRupees,
       differenceReason = '',
       metalVerified = false,
       packetsVerified = false,
@@ -130,15 +131,26 @@ export async function POST(req: NextRequest) {
       ownerPin,
     } = body;
 
-    if (!metalVerified || !packetsVerified) {
+    const opening = action === 'OPEN';
+    if (!opening && (!metalVerified || !packetsVerified)) {
       return NextResponse.json(
         { ok: false, error: 'Confirm both Metal Stock & Girvi Packet checklists before closing the day.' },
         { status: 400 }
       );
     }
 
+    const todayStr = todayInIndia();
+    const todayDate = new Date(todayStr);
+    const lock = await getPeriodLockConfig();
+    if (lock.closedThroughDate && lock.closedThroughDate >= todayStr) {
+      return NextResponse.json({ ok: false, error: 'Today is already closed' }, { status: 400 });
+    }
+    if (opening && (await db.activityLog.findFirst({ where: { action: 'DAILY_OPEN', businessDate: todayDate } }))) {
+      return NextResponse.json({ ok: false, error: 'Today is already opened' }, { status: 400 });
+    }
+
     const countedPaise = rupeesToPaise(parseFloat(countedCashRupees) || 0);
-    const bookPaise = rupeesToPaise(parseFloat(bookCashRupees) || 0);
+    const bookPaise = await cashInHandPaise(db, todayStr);
     const diffPaise = countedPaise - bookPaise;
 
     if (diffPaise !== 0n && !differenceReason.trim()) {
@@ -162,41 +174,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    const todayDate = new Date(todayStr);
-
     await db.$transaction(async (tx) => {
-      if (diffPaise !== 0n) {
-        const absDiff = diffPaise > 0n ? diffPaise : -diffPaise;
-        await GlPostingService.postJournalEntry(tx, {
-          journalDate: todayDate,
-          refType: 'DAILY_CLOSE_DIFF',
-          refId: todayStr,
-          narration: `Daily Cash Close Difference (${differenceReason.trim()})`,
-          createdById: user.id,
-          lines:
-            diffPaise > 0n
-              ? [
-                  { accountCode: '1001', debitPaise: absDiff, creditPaise: 0n },
-                  { accountCode: '4007', debitPaise: 0n, creditPaise: absDiff },
-                ]
-              : [
-                  { accountCode: '4007', debitPaise: absDiff, creditPaise: 0n },
-                  { accountCode: '1001', debitPaise: 0n, creditPaise: absDiff },
-                ],
-        });
-      }
+      await postCashDifference(tx, diffPaise, todayStr, differenceReason.trim(), user.id);
 
       await writeLog({
         module: 'CASHBOOK',
         entityType: 'DAILY_CLOSE',
         entityId: todayStr,
-        action: 'DAILY_CLOSE_LOCKED',
+        action: opening ? 'DAILY_OPEN' : 'DAILY_CLOSE_LOCKED',
         businessDate: todayDate,
         reasonText: differenceReason.trim() || 'Exact match',
         after: {
           date: todayStr,
-          bookCashRupees: Number(bookCashRupees),
+          bookCashRupees: paiseToRupees(bookPaise),
           countedCashRupees: Number(countedCashRupees),
           differenceRupees: paiseToRupees(diffPaise),
           metalVerified,
@@ -207,13 +197,48 @@ export async function POST(req: NextRequest) {
         userId: user.id,
         tx,
       });
+
+      // Lock last, after the difference is posted
+      if (!opening) await setClosedThrough(tx, todayStr, user.id);
     });
 
     return NextResponse.json({
       ok: true,
-      message: `Day ${todayStr} closed and locked cleanly!`,
+      message: opening ? `Day ${todayStr} opened.` : `Day ${todayStr} closed and locked.`,
     });
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to lock daily close' }, { status: 500 });
+  }
+}
+
+/** Owner only: open the last closed day again. */
+export async function DELETE(req: NextRequest) {
+  try {
+    const user = await getSessionUser();
+    if (!user || user.role !== 'OWNER') {
+      return NextResponse.json({ ok: false, error: 'Only the owner can reopen a day' }, { status: 403 });
+    }
+    const reason = (new URL(req.url).searchParams.get('reason') || '').trim();
+    if (!reason) return NextResponse.json({ ok: false, error: 'Give a reason for reopening' }, { status: 400 });
+
+    const { closedThroughDate } = await getPeriodLockConfig();
+    if (!closedThroughDate) return NextResponse.json({ ok: false, error: 'No day is closed' }, { status: 400 });
+
+    await db.$transaction(async (tx) => {
+      await setClosedThrough(tx, dayBefore(closedThroughDate), user.id);
+      await writeLog({
+        module: 'CASHBOOK',
+        entityType: 'DAILY_CLOSE',
+        entityId: closedThroughDate,
+        action: 'DAILY_CLOSE_REOPENED',
+        businessDate: new Date(closedThroughDate),
+        reasonText: reason,
+        userId: user.id,
+        tx,
+      });
+    });
+    return NextResponse.json({ ok: true, message: `Day ${closedThroughDate} reopened.` });
+  } catch (error: any) {
+    return NextResponse.json({ ok: false, error: error.message || 'Failed to reopen' }, { status: 500 });
   }
 }

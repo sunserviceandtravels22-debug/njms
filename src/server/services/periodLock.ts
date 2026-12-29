@@ -39,7 +39,7 @@ export async function isDateLocked(
   if (cfg.closedThroughDate && dateStr <= cfg.closedThroughDate) {
     return {
       locked: true,
-      reason: `Period locked through ${cfg.closedThroughDate}. Owner PIN override required to post or edit on ${dateStr}.`,
+      reason: `The day is closed up to ${cfg.closedThroughDate}. The owner can reopen it on the Day Close screen.`,
     };
   }
 

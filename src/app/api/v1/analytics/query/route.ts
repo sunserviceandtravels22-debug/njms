@@ -21,7 +21,6 @@ export async function GET(req: NextRequest) {
     // 2. Total Payments In & Out
     const paymentsSummary = await db.payment.groupBy({
       by: ['direction'],
-      where: { reversedOfId: null },
       _sum: { amountPaise: true },
     });
 

@@ -17,6 +17,7 @@
 | 2026-12-29 | Sale cancel, return and exchange now reverse or post money, accounts, udhari, metal and stock (`server/services/saleReversal.ts`); backup status no longer shows fixed replication text. Checked on a temporary local test database. |
 | 2026-12-29 | Custom order advance, cancellation and delivery now post to accounts; delivery balance goes on udhari; delivered orders cannot be cancelled. Quoted prices include GST (owner decision); the tax is taken out of the price on delivery. |
 | 2026-12-29 | Jangad deposits reach cash and accounts and can be returned on settlement; a piece is sold only through a bill on the Sales screen; a defaulted piece becomes money owed. |
+| 2026-12-29 | Day open and close: cash in hand worked out on the server, counted difference posted to cashbook and accounts, closing locks the day, owner can reopen with a reason. Cash totals now include reversal rows (cancelled amounts were still being counted). |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 
 ## Open questions (from PRD §9)

@@ -46,7 +46,16 @@ export default function DailyClosePage() {
   const bookCash = Number(data?.bookCashRupees || 0);
   const variance = countedCash - bookCash;
 
-  const handleCloseDay = async () => {
+  const handleReopen = async () => {
+    const reason = window.prompt('Why are you reopening this day?')?.trim();
+    if (!reason) return;
+    const res = await fetch(`/api/v1/daily-close?reason=${encodeURIComponent(reason)}`, { method: 'DELETE', credentials: 'include' });
+    const json = await res.json();
+    alert(json.ok ? json.message : json.error);
+    loadChecklist();
+  };
+
+  const submitDay = async (action: 'OPEN' | 'CLOSE') => {
     setSubmitting(true);
     try {
       const res = await fetch('/api/v1/daily-close', {
@@ -54,8 +63,8 @@ export default function DailyClosePage() {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action,
           countedCashRupees: countedCash,
-          bookCashRupees: bookCash,
           differenceReason: diffReason,
           metalVerified,
           packetsVerified,
@@ -103,6 +112,13 @@ export default function DailyClosePage() {
           <span>
             <strong>Today ({data.date}) is LOCKED.</strong> Closed by {data.lockedSummary?.closedBy} (Counted: ₹{Number(data.lockedSummary?.countedCashRupees || 0).toLocaleString('en-IN')}).
           </span>
+        </div>
+      )}
+
+      {data?.canReopen && (
+        <div className="p-3 rounded-xl bg-surface border border-border text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-text-muted">Closed up to <strong>{data.closedThroughDate}</strong>. No entries can be added on or before it.</span>
+          <button onClick={handleReopen} className="min-h-[44px] px-4 border border-border rounded-lg font-medium">Reopen last day</button>
         </div>
       )}
 
@@ -219,10 +235,17 @@ export default function DailyClosePage() {
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
         <button
-          onClick={handleCloseDay}
-          disabled={submitting || !metalVerified || !packetsVerified}
+          onClick={() => submitDay('OPEN')}
+          disabled={submitting || data?.isLockedToday || Boolean(data?.openedSummary)}
+          className="px-5 py-2.5 border border-border text-text text-xs font-medium rounded-lg disabled:opacity-50"
+        >
+          {data?.openedSummary ? 'Day opened' : 'Open Day with this count'}
+        </button>
+        <button
+          onClick={() => submitDay('CLOSE')}
+          disabled={submitting || data?.isLockedToday || !metalVerified || !packetsVerified}
           className="px-5 py-2.5 bg-primary text-white text-xs font-medium rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center gap-2"
         >
           <Lock className="w-4 h-4" /> {submitting ? 'Locking...' : 'Confirm & Lock Day Close'}

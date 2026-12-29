@@ -46,7 +46,6 @@ export function calculateBalanceChain({
   // Group payments by date string (YYYY-MM-DD)
   const paymentsByDate = new Map<string, LedgerPaymentItem[]>();
   for (const p of payments) {
-    if (p.reversedOfId) continue; // Skip reversed rows
     const dateStr = typeof p.businessDate === 'string'
       ? p.businessDate.split('T')[0]
       : p.businessDate.toISOString().split('T')[0];

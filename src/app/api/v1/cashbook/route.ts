@@ -27,7 +27,6 @@ export async function GET(req: NextRequest) {
     const priorPayments = await db.payment.findMany({
       where: {
         businessDate: { lt: new Date(startDate) },
-        reversedOfId: null,
       },
       select: {
         direction: true,
