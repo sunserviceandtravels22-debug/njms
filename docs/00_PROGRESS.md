@@ -4,7 +4,7 @@
 
 ## Part 9 build (30 Dec 2026)
 
-Plan: `docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md`. Live database migrated and `main` pushed (3157648) on 30 Dec 2026; the deployed site has not been checked.
+Plan: `docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md`. Live database migrated and `main` pushed (3157648) on 30 Dec 2026; the owner confirmed the new dashboard on the live site.
 Tests: 209 unit, 54 database, typecheck and production build pass; pages measured at 320 to 1440 px on made-up records.
 
 | Stage | Built | Commit |
