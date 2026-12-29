@@ -148,6 +148,16 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'day',
+    title: 'Day and cash',
+    blurb: 'Closing the drawer each day.',
+    fields: [
+      { id: 'differenceLimit', label: 'A cash difference above ₹ needs the owner', type: 'number', key: 'day.differenceLimitRupees', fallback: 500, min: 0, step: 1 },
+      { id: 'lockOnClose', label: 'Refuse new bills and money once today is closed', type: 'bool', key: 'day.lockOnClose', fallback: false, help: 'When off, a late bill is recorded and counted in the next opening cash.' },
+    ],
+    links: [{ href: '/daily-close', label: 'Open or close the day' }],
+  },
+  {
     id: 'security',
     title: 'People and security',
     blurb: 'Logins and signing out.',

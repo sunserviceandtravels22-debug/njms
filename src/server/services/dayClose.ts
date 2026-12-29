@@ -47,6 +47,8 @@ export async function postCashDifference(
       flowKind: FlowKind.CASH_ADJUSTMENT,
       mode: PayMode.CASH,
       amountPaise: amount,
+      purpose: more ? 'CORRECTION_IN' : 'CORRECTION_OUT',
+      note: `Count difference: ${reason}`.slice(0, 255),
       createdById: userId,
     },
   });

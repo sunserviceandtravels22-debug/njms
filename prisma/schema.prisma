@@ -2622,3 +2622,23 @@ model TrayCount {
   @@index([trayId, createdAt])
   @@index([businessDate])
 }
+
+// One row for each day the shop opened or closed its drawer
+model BusinessDay {
+  id                   String    @id @default(cuid())
+  date                 DateTime  @unique @db.Date
+  state                String    @db.VarChar(10) // OPEN | CLOSED
+  openedAt             DateTime?
+  openedById           String?   @db.VarChar(40)
+  openingExpectedPaise BigInt?
+  openingCountedPaise  BigInt?
+  openingReason        String?   @db.VarChar(255)
+  closedAt             DateTime?
+  closedById           String?   @db.VarChar(40)
+  expectedPaise        BigInt?
+  countedPaise         BigInt? // empty when closed without counting
+  differencePaise      BigInt?
+  reason               String?   @db.VarChar(255)
+  details              String?   @db.Text // note counts, checks and reopenings
+  createdAt            DateTime  @default(now())
+}
