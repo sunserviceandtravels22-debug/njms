@@ -328,6 +328,7 @@ export async function POST(req: NextRequest) {
               wastageValuePaise: ci.calc.wastageValuePaise,
               hallmarkingFeePaise: ci.calc.hallmarkingFeePaise,
               discountPaise: ci.calc.discountPaise,
+              piecesSold: Math.max(1, Number((ci.raw as any).piecesSold || 1)),
               huid: ci.raw.huid || null,
               hsn: ci.raw.hsn || (ci.raw.metal === 'SILVER' ? '7114' : '7113'),
               makingType:

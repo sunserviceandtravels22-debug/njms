@@ -33,8 +33,6 @@ export async function GET() {
       lastBackupAt: lastLog?.createdAt ?? null,
       lastChecksum: lastLog?.checksumSha256 ?? null,
       totalTrackedRecords: totalRecords,
-      storageNode: 'Local Encrypted NVMe Vault',
-      continuousReplication: 'ACTIVE (Outbox Event Stream)',
     };
 
     return NextResponse.json({

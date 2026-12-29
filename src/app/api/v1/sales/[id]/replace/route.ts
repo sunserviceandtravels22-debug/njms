@@ -3,6 +3,9 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { writeAuditLog } from '@/server/audit';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
+import { GlPostingService } from '@/server/services/glPosting';
+import { businessToday, isReturned, restock } from '@/server/services/saleReversal';
 import { Direction, FlowKind, PayMode, PayRefType } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
@@ -72,21 +75,23 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     else if (pm === 'BANK') mode = PayMode.BANK;
     else if (pm === 'CREDIT') mode = PayMode.CREDIT;
 
-    const now = new Date();
+    const now = businessToday();
+
+    if (sale.status === 'CANCELLED' || sale.status === 'RETURNED' || isReturned(oldSaleItem)) {
+      return NextResponse.json({ ok: false, error: 'This item is no longer on the bill' }, { status: 400 });
+    }
+    if (diffPaise !== 0n && mode === PayMode.CREDIT) {
+      return NextResponse.json({ ok: false, error: 'Settle the difference in cash, UPI, card or bank' }, { status: 400 });
+    }
 
     const [updatedSale, restockedOld, soldNew, pmt] = await db.$transaction(async (tx) => {
-      // 1. Restock old inventory item if it had one
-      let restocked = null;
-      if (oldSaleItem.inventoryItemId) {
-        restocked = await tx.inventoryItem.update({
-          where: { id: oldSaleItem.inventoryItemId },
-          data: { status: 'IN_STOCK' },
-        });
-      }
+      // 1. Restock the old piece
+      await restock(tx, oldSaleItem);
+      const restocked = Boolean(oldSaleItem.inventoryItemId);
 
-      // 2. Mark new inventory item as SOLD
+      // 2. Mark new inventory item as SOLD, only if it is still in stock
       const soldItem = await tx.inventoryItem.update({
-        where: { id: newItem.id },
+        where: { id: newItem.id, status: 'IN_STOCK' },
         data: { status: 'SOLD' },
       });
 
@@ -145,6 +150,40 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             mode,
             amountPaise: -diffPaise,
             createdById: user.id,
+          },
+        });
+      }
+
+      // Accounts and metal ledger follow the exchange
+      if (diffPaise !== 0n) {
+        const amount = diffPaise > 0n ? diffPaise : -diffPaise;
+        const moneyAccount = glAccountForPayMode(mode);
+        await GlPostingService.postJournalEntry(tx, {
+          journalDate: now,
+          refType: 'SALE_EXCHANGE',
+          refId: sale.invoiceNo,
+          narration: `Exchange on ${sale.invoiceNo}`,
+          createdById: user.id,
+          lines: [
+            { accountCode: diffPaise > 0n ? moneyAccount : '3001', debitPaise: amount, creditPaise: 0n },
+            { accountCode: diffPaise > 0n ? '3001' : moneyAccount, debitPaise: 0n, creditPaise: amount },
+          ],
+        });
+      }
+      const fine = (i: { netWeightMg: number; purityPpt: number }) => Math.round((i.netWeightMg * i.purityPpt) / 1000);
+      for (const [piece, direction] of [[oldSaleItem, 'IN'], [newItem, 'OUT']] as const) {
+        await tx.metalLedgerEntry.create({
+          data: {
+            businessDate: now,
+            metal: piece.metal,
+            purityPpt: piece.purityPpt,
+            ownershipClass: 'OWNED',
+            direction,
+            fineWeightMg: fine(piece),
+            grossWeightMg: piece.grossWeightMg,
+            refType: 'SALE',
+            refId: sale.id,
+            byUserId: user.id,
           },
         });
       }
