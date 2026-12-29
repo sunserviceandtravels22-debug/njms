@@ -41,6 +41,7 @@
 | 2026-12-29 | Built, stage 9 (dashboard): to-do list from udhari, girvi, orders, jangad, memo, financiers, wholesalers, HUID, rate and backup; owed-to-you against you-owe with cash by the books; hide amounts; "later" per device. |
 | 2026-12-29 | Built, stage 10 (slips and day opening): the to-do list and position also open the day-close screen; order booking slip; cash receipt and payment vouchers. **Not built:** Excel import of starting figures, five-step girvi form, automatic off-site backup (needs a destination and sign-in), separate GST rate on making (needs CA advice: it changes tax charged), splitting large screens, branches. |
 | 2026-12-29 | Checked: 170 unit and 20 database tests; production build; every screen opened at 360 px on a throwaway database with made-up records; new screens also at 1280 px; the 3 new migrations applied to a copy of the live structure. Fixed during the check: the Settings screen crashed (a setting added after an early exit). **Not live: nothing pushed, live database not migrated.** |
+| 2026-12-29 | **Live:** database backed up (106 tables, 574 rows, restore test passed), 3 migrations applied, live structure matches the code, books and stock agree; pushed `6ab175d` to main. Deployment itself not checked from here. Not built: "Add to stock" shortcut on the billing screen (part1 §7). |
 | 2026-12-29 | Found, not changed: the files in `prisma/migrations` do not create 47 of the tables (the live database has them), so a fresh install would fail. |
 
 ## Open questions (from PRD §9)
