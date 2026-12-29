@@ -162,7 +162,8 @@ describe.skipIf(!enabled)('money and stock flows', () => {
   it('cash book entries reach the accounts and reverse fully', async () => {
     await clearMoney();
     const { POST } = await import('@/app/api/v1/cash-txns/route');
-    const entry = ok(await call(POST, { direction: 'OUT', mode: 'CASH', flowKind: 'EXPENSE', amountPaise: '50000' }));
+    // The drawer is empty on a new database, so the screen's "save anyway" is sent too
+    const entry = ok(await call(POST, { direction: 'OUT', mode: 'CASH', flowKind: 'EXPENSE', amountPaise: '50000', confirmed: true }));
     expect(await books()).toEqual({ '4006': 50000n, '1001': -50000n });
     const { POST: cancel } = await import('@/app/api/v1/cash-txns/[id]/cancel/route');
     ok(await call(cancel, { reason: 'typed twice' }, { id: entry.data.id }));

@@ -953,7 +953,14 @@ model Payment {
   reversedOfId   String?
   createdById    String
   createdAt      DateTime    @default(now())
+  purpose        String?     @db.VarChar(24) // why a hand-entered line happened
+  party          String?     @db.VarChar(120)
+  note           String?     @db.VarChar(255)
+  chargePaise    BigInt      @default(0) // taken by the gateway from a settled receipt
+  chequeNo       String?     @db.VarChar(40)
+  chequeStatus   String?     @db.VarChar(10) // PENDING | CLEARED | BOUNCED
 
+  @@index([businessDate])
   @@index([fundAccountId, businessDate])
   @@index([flowKind, businessDate])
   @@index([utr])

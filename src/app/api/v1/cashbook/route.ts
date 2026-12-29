@@ -1,233 +1,151 @@
+// Implements: FR-CSH-01 | Screen: S-50 | Doc: docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md §9
+// The cash book: balances of every pot from all entries, and the period's lines a page at a time.
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
-import { calculateBalanceChain, LedgerPaymentItem } from '@/domain/cash/balanceChain';
-import { PayMode, Direction } from '@prisma/client';
-import { todayInIndia } from '@/server/services/dayClose';
+import { todayInIndia } from '@/domain/dates';
+import { AWAITING, BANK, DRAWER, potBalances, potOf } from '@/domain/cash/balances';
+import { EXPENSE_CATEGORIES, purposeByKey } from '@/domain/cash/purposes';
+import { moneyRows } from '@/server/services/cashEntries';
 
 export const dynamic = 'force-dynamic';
+
+const FROM_RECORD: Record<string, { label: string; href: (ref: string) => string }> = {
+  SALE: { label: 'Sale', href: (ref) => `/sales?search=${encodeURIComponent(ref)}` },
+  CREDIT: { label: 'Udhari', href: () => '/credit' },
+  GIRVI: { label: 'Girvi', href: () => '/girvi' },
+  REPLEDGE: { label: 'Vendor girvi', href: () => '/repledge' },
+  SUPPLIER: { label: 'Wholesaler', href: () => '/wholesalers' },
+  OLD_GOLD: { label: 'Old metal', href: () => '/old-gold' },
+  OPENING: { label: 'Opening balance', href: () => '/settings/opening-balances' },
+};
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser();
-    if (!user) {
-      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const { searchParams } = new URL(req.url);
-    const todayStr = todayInIndia();
-    const startDate = searchParams.get('startDate') || todayStr;
-    const endDate = searchParams.get('endDate') || todayStr;
-    const mode = searchParams.get('mode') as PayMode | 'ALL' | null;
-    const search = searchParams.get('search')?.trim();
-    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
-    const limit = Math.min(200, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));
-    const skip = (page - 1) * limit;
+    const q = req.nextUrl.searchParams;
+    const today = todayInIndia();
+    const from = q.get('from') || q.get('startDate') || today;
+    const to = q.get('to') || q.get('endDate') || today;
+    const pot = q.get('pot') || '';
+    const direction = q.get('direction') || '';
+    const search = (q.get('search') || '').trim().toLowerCase();
+    const page = Math.max(1, Number(q.get('page')) || 1);
+    const limit = Math.min(200, Math.max(1, Number(q.get('limit')) || 50));
 
-    // 1. Calculate historical opening balance before startDate
-    const priorPayments = await db.payment.findMany({
-      where: {
-        businessDate: { lt: new Date(startDate) },
-      },
-      select: {
-        direction: true,
-        mode: true,
-        amountPaise: true,
-      },
-    });
-
-    let initialOpeningPaise = BigInt(0);
-    for (const p of priorPayments) {
-      if (mode && mode !== 'ALL' && p.mode !== mode) continue;
-      if (p.direction === Direction.IN) {
-        initialOpeningPaise += p.amountPaise;
-      } else {
-        initialOpeningPaise -= p.amountPaise;
-      }
-    }
-
-    // 2. Fetch payments within date range
-    const startObj = new Date(startDate);
-    const endObj = new Date(endDate);
-    endObj.setHours(23, 59, 59, 999);
-
-    const whereRange: any = {
-      businessDate: {
-        gte: startObj,
-        lte: endObj,
-      },
-    };
-
-    if (mode && mode !== 'ALL') {
-      whereRange.mode = mode;
-    }
-
-    if (search) {
-      whereRange.OR = [
-        { utr: { contains: search } },
-        { categoryId: { contains: search } },
-      ];
-    }
-
-    const [payments, totalCount] = await Promise.all([
+    const [rows, accounts, categories, inRange] = await Promise.all([
+      moneyRows(db, to),
+      db.fundAccount.findMany({ where: { type: 'BANK', active: true }, orderBy: { name: 'asc' } }),
+      db.cashCategory.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
       db.payment.findMany({
-        where: whereRange,
+        where: { businessDate: { gte: new Date(from), lte: new Date(to) }, mode: { not: 'CREDIT' } },
         orderBy: [{ businessDate: 'desc' }, { createdAt: 'desc' }],
-        skip,
-        take: limit,
       }),
-      db.payment.count({ where: whereRange }),
     ]);
 
-    // Fetch cash categories mapping for names
-    const categories = await db.cashCategory.findMany();
-    const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
-
-    // Batch resolve party names for ref types
-    const saleRefs = payments.filter((p) => p.refType === 'SALE').map((p) => p.refId);
-    const girviRefs = payments.filter((p) => p.refType === 'GIRVI').map((p) => p.refId);
-    const repledgeRefs = payments.filter((p) => p.refType === 'REPLEDGE').map((p) => p.refId);
-
-    const [sales, girvis, repledges] = await Promise.all([
-      saleRefs.length > 0
-        ? db.sale.findMany({
-            where: { OR: [{ invoiceNo: { in: saleRefs } }, { id: { in: saleRefs } }] },
-            include: { customer: true },
-          })
-        : [],
-      girviRefs.length > 0
-        ? db.girviLoan.findMany({
-            where: { OR: [{ id: { in: girviRefs } }, { loanNo: { in: girviRefs } }] },
-            include: { customer: true },
-          })
-        : [],
-      repledgeRefs.length > 0
-        ? db.repledgeLoan.findMany({
-            where: { OR: [{ id: { in: repledgeRefs } }, { loanNo: { in: repledgeRefs } }] },
-          })
-        : [],
+    // Names behind the lines that come from other records
+    const refs = (type: string) => inRange.filter((p) => p.refType === type).map((p) => p.refId);
+    const [sales, girvis, credits] = await Promise.all([
+      db.sale.findMany({ where: { invoiceNo: { in: refs('SALE') } }, select: { invoiceNo: true, customer: { select: { name: true } } } }),
+      db.girviLoan.findMany({ where: { OR: [{ id: { in: refs('GIRVI') } }, { loanNo: { in: refs('GIRVI') } }] }, select: { id: true, loanNo: true, customer: { select: { name: true } } } }),
+      db.customerCredit.findMany({ where: { id: { in: refs('CREDIT') } }, select: { id: true, creditNo: true, customer: { select: { name: true } } } }),
     ]);
+    const names = new Map<string, string>();
+    for (const s of sales) names.set(s.invoiceNo, s.customer?.name ?? 'Walk-in');
+    for (const g of girvis) { names.set(g.id, g.customer.name); names.set(g.loanNo, g.customer.name); }
+    for (const c of credits) names.set(c.id, c.customer.name);
+    const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+    const accountName = new Map(accounts.map((a) => [a.id, a.name]));
+    const potLabel = (p: string) => (p === DRAWER ? 'Drawer' : p === AWAITING ? 'UPI and card to arrive' : p === BANK ? 'Bank' : accountName.get(p) ?? 'Bank');
 
-    const partyMap = new Map<string, string>();
-    for (const s of sales) {
-      const name = s.customer?.name || 'Walk-in Client';
-      partyMap.set(s.invoiceNo, name);
-      partyMap.set(s.id, name);
-    }
-    for (const g of girvis) {
-      const name = g.customer?.name || 'Girvi Client';
-      partyMap.set(g.id, name);
-      partyMap.set(g.loanNo, name);
-    }
-    for (const r of repledges) {
-      partyMap.set(r.id, `Financier (${r.loanNo})`);
-      partyMap.set(r.loanNo, `Financier (${r.loanNo})`);
-    }
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const reversed = new Set(rows.filter((r) => r.reversedOfId).map((r) => r.reversedOfId));
 
-    // 3. Transform payments to LedgerPaymentItem format for balance chain engine
-    const ledgerItems: LedgerPaymentItem[] = payments.map((p) => ({
-      id: p.id,
-      businessDate: p.businessDate.toISOString().split('T')[0],
-      direction: p.direction === Direction.IN ? 'IN' : 'OUT',
-      mode: p.mode,
-      amountPaise: p.amountPaise,
-      fundAccountId: p.fundAccountId,
-      reversedOfId: p.reversedOfId,
-    }));
-
-    // 4. Run gap-free balance chain calculator
-    const balanceChain = calculateBalanceChain({
-      startDate,
-      endDate,
-      initialOpeningPaise,
-      payments: ledgerItems,
-    });
-
-    // 5. Calculate range summary totals
-    let rangeInPaise = BigInt(0);
-    let rangeOutPaise = BigInt(0);
-    let rangeCashInPaise = BigInt(0);
-    let rangeCashOutPaise = BigInt(0);
-    let rangeUpiInPaise = BigInt(0);
-    let rangeUpiOutPaise = BigInt(0);
-
-    for (const day of balanceChain) {
-      rangeInPaise += day.inPaise;
-      rangeOutPaise += day.outPaise;
-      rangeCashInPaise += day.cashInPaise;
-      rangeCashOutPaise += day.cashOutPaise;
-      rangeUpiInPaise += day.upiBankInPaise;
-      rangeUpiOutPaise += day.upiBankOutPaise;
-    }
-
-    const openingPaise = balanceChain.length > 0 ? balanceChain[0].openingPaise : initialOpeningPaise;
-    const closingPaise = balanceChain.length > 0 ? balanceChain[balanceChain.length - 1].closingPaise : initialOpeningPaise;
-    const netFlowPaise = rangeInPaise - rangeOutPaise;
-
-    // 6. Format payments list for client response
-    const formattedPayments = payments.map((p) => {
-      const dt = new Date(p.createdAt);
-      const timeString = dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
-      const party = partyMap.get(p.refId) || (p.refType === 'SALE' ? 'Walk-in Client' : p.refType === 'GIRVI' ? 'Girvi Client' : 'Direct Transaction');
-
+    const lines = inRange.map((p) => {
+      const source = FROM_RECORD[p.refType];
+      const own = p.refType === 'CASHBOOK' || p.refType === 'TRANSFER';
+      const purpose = p.purpose ? purposeByKey(p.purpose) : undefined;
+      const title =
+        p.purpose === 'MOVE'
+          ? 'Moved money'
+          : purpose
+            ? purpose.label
+            : source
+              ? `${source.label} ${p.refType === 'SALE' ? p.refId : ''}`.trim()
+              : p.direction === 'IN'
+                ? 'Money in'
+                : 'Money out';
+      const rowPot = byId.get(p.id) ? potOf(byId.get(p.id)!, byId) : DRAWER;
       return {
         id: p.id,
-        businessDate: p.businessDate.toISOString().split('T')[0],
-        timeString,
-        partyName: party,
+        date: p.businessDate.toISOString().slice(0, 10),
+        time: p.createdAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }),
         direction: p.direction,
-        refType: p.refType,
-        refId: p.refId,
-        flowKind: p.flowKind,
-        mode: p.mode,
+        mode: p.chequeNo ? 'CHEQUE' : p.mode,
         amountPaise: p.amountPaise.toString(),
-        categoryId: p.categoryId,
-        categoryName: p.categoryId ? categoryMap.get(p.categoryId) || 'Uncategorized' : 'Uncategorized',
-        fundAccountId: p.fundAccountId,
-        utr: p.utr || null,
-        reversedOfId: p.reversedOfId || null,
-        createdAt: p.createdAt.toISOString(),
+        title,
+        party: p.party || names.get(p.refId) || '',
+        note: p.note || '',
+        category: p.categoryId ? categoryName.get(p.categoryId) ?? '' : '',
+        utr: p.utr || '',
+        chequeNo: p.chequeNo || '',
+        pot: rowPot,
+        potLabel: potLabel(rowPot),
+        isReversal: Boolean(p.reversedOfId),
+        wasReversed: reversed.has(p.id),
+        canReverse: own && !p.reversedOfId && !reversed.has(p.id),
+        link: own || !source ? null : source.href(p.refId),
       };
     });
+
+    const matching = lines.filter(
+      (l) =>
+        (!pot || l.pot === pot) &&
+        (!direction || l.direction === direction) &&
+        (!search ||
+          [l.title, l.party, l.note, l.category, l.utr, l.chequeNo, (Number(l.amountPaise) / 100).toString()]
+            .join(' ')
+            .toLowerCase()
+            .includes(search)),
+    );
+    const total = (d: string) => matching.filter((l) => l.direction === d).reduce((n, l) => n + BigInt(l.amountPaise), 0n);
+
+    const balances = potBalances(rows, from, to);
+    const known = [DRAWER, BANK, ...accounts.map((a) => a.id), AWAITING];
+    const pots = known
+      .map((name) => balances.find((b) => b.pot === name) ?? { pot: name, openingPaise: 0n, inPaise: 0n, outPaise: 0n, closingPaise: 0n })
+      // The unnamed bank pot is shown only when it holds something or no account is named
+      .filter((b) => b.pot !== BANK || accounts.length === 0 || b.closingPaise !== 0n || b.inPaise + b.outPaise > 0n)
+      .map((b) => ({
+        pot: b.pot,
+        label: potLabel(b.pot),
+        openingPaise: b.openingPaise.toString(),
+        inPaise: b.inPaise.toString(),
+        outPaise: b.outPaise.toString(),
+        closingPaise: b.closingPaise.toString(),
+      }));
 
     return NextResponse.json({
       ok: true,
       data: {
-        summary: {
-          startDate,
-          endDate,
-          openingPaise: openingPaise.toString(),
-          closingPaise: closingPaise.toString(),
-          rangeInPaise: rangeInPaise.toString(),
-          rangeOutPaise: rangeOutPaise.toString(),
-          netFlowPaise: netFlowPaise.toString(),
-          cashInPaise: rangeCashInPaise.toString(),
-          cashOutPaise: rangeCashOutPaise.toString(),
-          upiInPaise: rangeUpiInPaise.toString(),
-          upiOutPaise: rangeUpiOutPaise.toString(),
-        },
-        balanceChain: balanceChain.map((b) => ({
-          ...b,
-          openingPaise: b.openingPaise.toString(),
-          inPaise: b.inPaise.toString(),
-          outPaise: b.outPaise.toString(),
-          closingPaise: b.closingPaise.toString(),
-          cashInPaise: b.cashInPaise.toString(),
-          cashOutPaise: b.cashOutPaise.toString(),
-          upiBankInPaise: b.upiBankInPaise.toString(),
-          upiBankOutPaise: b.upiBankOutPaise.toString(),
-        })),
-        payments: formattedPayments,
+        from,
+        to,
+        pots,
+        accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
+        categories: [
+          ...categories.filter((c) => c.direction !== 'IN').map((c) => ({ id: c.id, name: c.name })),
+        ],
+        defaultCategories: EXPENSE_CATEGORIES,
+        lines: matching.slice((page - 1) * limit, page * limit),
+        totals: { inPaise: total('IN').toString(), outPaise: total('OUT').toString(), count: matching.length },
+        role: user.role,
       },
-      pagination: {
-        total: totalCount,
-        page,
-        limit,
-        totalPages: Math.ceil(totalCount / limit),
-      },
+      pagination: { page, limit, total: matching.length, totalPages: Math.max(1, Math.ceil(matching.length / limit)) },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Cashbook GET error:', error);
-    return NextResponse.json({ ok: false, error: 'Failed to fetch cashbook data' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'Could not load the cash book' }, { status: 500 });
   }
 }

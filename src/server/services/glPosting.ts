@@ -41,6 +41,8 @@ export const STANDARD_SARAFA_ACCOUNTS = [
   { code: '1009', name: 'UPI / Card In Transit', type: 'ASSET', normalBalance: 'DEBIT' },
   { code: '1010', name: 'GST Input Tax Credit', type: 'ASSET', normalBalance: 'DEBIT' },
   { code: '1011', name: 'Metal With Refiner / Karigar', type: 'ASSET', normalBalance: 'DEBIT' },
+  { code: '1012', name: 'Advances Given', type: 'ASSET', normalBalance: 'DEBIT' },
+  { code: '2009', name: 'Money Held For Others', type: 'LIABILITY', normalBalance: 'CREDIT' },
   { code: '2001', name: 'Sundry Creditors (Wholesaler Karigar)', type: 'LIABILITY', normalBalance: 'CREDIT' },
   { code: '2002', name: 'Output CGST 1.5% Payable', type: 'LIABILITY', normalBalance: 'CREDIT' },
   { code: '2003', name: 'Output SGST 1.5% Payable', type: 'LIABILITY', normalBalance: 'CREDIT' },

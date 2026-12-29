@@ -8,6 +8,7 @@ import { postEntry, postUdhariReceipt, reverseEntries } from '@/server/services/
 import { writeLog } from '@/server/services/activityLog';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { earlierTerms, livePayments, udhariInterest } from '@/server/services/udhariDue';
+import { unsettle } from '@/server/services/cashEntries';
 
 type Tx = Prisma.TransactionClient;
 
@@ -126,6 +127,7 @@ export async function receivePayment(tx: Tx, input: ReceiveInput) {
         mode,
         amountPaise: split.receivedPaise,
         fundAccountId: input.fundAccountId || null,
+        party: credit.customer.name,
         createdById: input.userId,
       },
     });
@@ -261,6 +263,7 @@ export async function reversePayment(tx: Tx, input: { creditId: string; paymentI
         },
       });
       await reverseEntries(tx, 'UDHARI_RECEIPT', cash.id, input.userId, reason);
+      await unsettle(tx, cash, input.userId);
     }
   }
 

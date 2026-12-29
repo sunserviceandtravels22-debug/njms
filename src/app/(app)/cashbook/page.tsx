@@ -1,727 +1,287 @@
 'use client';
-
+// Implements: FR-CSH-01, FR-CSH-03 | Screen: S-50 | Doc: docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md §9
+// Cash and bank: what is where, what came and went, and why.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { PrintSlip, type Slip } from '@/components/common/PrintSlip';
-import { todayInIndia } from '@/domain/dates';
-import React, { useState, useEffect } from 'react';
-import {
-  Wallet,
-  ArrowDownLeft,
-  ArrowUpRight,
-  Plus,
-  Search,
-  Calendar,
-  Filter,
-  RefreshCw,
-  Edit2,
-  Trash2,
-  AlertTriangle,
-  X,
-  CheckCircle2,
-  FileText,
-} from 'lucide-react';
-import { formatMoney } from '@/domain/money';
+import CashEntryForm, { type CashFormOptions, type Kind } from '@/components/cash/CashEntryForm';
+import Waiting from '@/components/cash/Waiting';
+import { todayInIndia, addDays, monthStart } from '@/domain/dates';
 
-interface CashbookSummary {
-  startDate: string;
-  endDate: string;
-  openingPaise: string;
-  closingPaise: string;
-  rangeInPaise: string;
-  rangeOutPaise: string;
-  netFlowPaise: string;
-  cashInPaise: string;
-  cashOutPaise: string;
-  upiInPaise: string;
-  upiOutPaise: string;
+interface Pot { pot: string; label: string; openingPaise: string; inPaise: string; outPaise: string; closingPaise: string }
+interface Line {
+  id: string; date: string; time: string; direction: 'IN' | 'OUT'; mode: string; amountPaise: string; title: string; party: string; note: string;
+  category: string; utr: string; chequeNo: string; pot: string; potLabel: string; isReversal: boolean; wasReversed: boolean; canReverse: boolean; link: string | null;
+}
+interface Data extends CashFormOptions {
+  pots: Pot[];
+  lines: Line[];
+  totals: { inPaise: string; outPaise: string; count: number };
 }
 
-interface PaymentItem {
-  id: string;
-  businessDate: string;
-  direction: 'IN' | 'OUT';
-  mode: 'CASH' | 'UPI' | 'BANK' | 'CARD' | 'CREDIT';
-  flowKind: string | null;
-  amountPaise: string;
-  categoryId: string | null;
-  categoryName: string;
-  utr: string | null;
-  reversedOfId: string | null;
-  createdAt: string;
-  // Enhanced fields from cashbook API enrichment
-  partyName?: string | null;
-  refType?: string | null;
-  refId?: string | null;
-  timeString?: string | null;
-}
+const money = (p: string | bigint) => `₹${(Number(p) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const chip = (on: boolean) => `shrink-0 min-h-[44px] px-3 rounded-full border text-sm ${on ? 'bg-ink text-canvas border-ink' : 'border-hairline text-ink'}`;
+const button = 'min-h-[44px] px-3 rounded-xl border border-hairline text-sm text-ink';
+const field = 'w-full min-h-[44px] px-3 rounded-xl border border-hairline bg-canvas text-base text-ink';
 
+const dayName = (iso: string) =>
+  iso === todayInIndia()
+    ? 'Today'
+    : new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 export default function CashbookPage() {
-  const [slip, setSlip] = useState<Slip | null>(null);
-  const todayStr = todayInIndia();
-  const [startDate, setStartDate] = useState(todayStr);
-  const [endDate, setEndDate] = useState(todayStr);
-  const [modeFilter, setModeFilter] = useState<'ALL' | 'CASH' | 'UPI' | 'BANK'>('ALL');
+  const today = todayInIndia();
+  const periods = [
+    { label: 'Today', from: today, to: today },
+    { label: 'Yesterday', from: addDays(today, -1), to: addDays(today, -1) },
+    { label: '7 days', from: addDays(today, -6), to: today },
+    { label: 'This month', from: monthStart(today), to: today },
+  ];
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const [pot, setPot] = useState('');
+  const [direction, setDirection] = useState('');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<Data | null>(null);
+  const [pages, setPages] = useState(1);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [form, setForm] = useState<Kind | null>(null);
+  const [version, setVersion] = useState(0);
+  const [reversing, setReversing] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [slip, setSlip] = useState<Slip | null>(null);
+  const [newAccount, setNewAccount] = useState<string | null>(null);
+  const latest = useRef(0);
 
-  const [summary, setSummary] = useState<CashbookSummary | null>(null);
-  const [payments, setPayments] = useState<PaymentItem[]>([]);
-
-  // Add Drawer State
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const [direction, setDirection] = useState<'IN' | 'OUT'>('IN');
-  const [mode, setMode] = useState<'CASH' | 'UPI' | 'BANK'>('CASH');
-  const [amountInput, setAmountInput] = useState('');
-  const [notes, setNotes] = useState('');
-  const [utr, setUtr] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  // Reversal Modal State
-  const [reversalTarget, setReversalTarget] = useState<PaymentItem | null>(null);
-  const [reversalReason, setReversalReason] = useState('');
-  const [reversing, setReversing] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  // UPI/Card Settlement & Cheque Register Drawer (M11 / CSH-03)
-  const [isReconcileOpen, setIsReconcileOpen] = useState(false);
-  const [pendingUpi, setPendingUpi] = useState<any[]>([]);
-  const [cheques, setCheques] = useState<any[]>([]);
-  const [chqNo, setChqNo] = useState('');
-  const [chqParty, setChqParty] = useState('');
-  const [chqBank, setChqBank] = useState('');
-  const [chqAmount, setChqAmount] = useState('');
-
-  const loadReconcileData = async () => {
+  const load = useCallback(async () => {
+    const request = ++latest.current;
+    const q = new URLSearchParams({ from, to, pot, direction, search, page: String(page) });
     try {
-      const res = await fetch('/api/v1/cashbook/reconcile', { credentials: 'include' });
-      const json = await res.json();
-      if (json.ok) {
-        setPendingUpi(json.data.pendingSettlements || []);
-        setCheques(json.data.cheques || []);
-      }
-    } catch {}
-  };
-
-  const fetchCashbook = async () => {
-    setLoading(true);
-    try {
-      const query = new URLSearchParams({
-        startDate,
-        endDate,
-        mode: modeFilter,
-        search,
-      });
-      const res = await fetch(`/api/v1/cashbook?${query.toString()}`);
-      const json = await res.json();
-
-      if (json.ok) {
-        setSummary(json.data.summary);
-        setPayments(json.data.payments);
-      }
-    } catch (err) {
-      console.error('Failed to load cashbook', err);
-    } finally {
-      setLoading(false);
+      const json = await (await fetch(`/api/v1/cashbook?${q}`, { credentials: 'include' })).json();
+      if (request !== latest.current) return;
+      if (!json.ok) return setError(json.error || 'Could not load');
+      setError('');
+      setData(json.data);
+      setPages(json.pagination.totalPages);
+    } catch {
+      if (request === latest.current) setError('No connection. The cash book could not be loaded.');
     }
-  };
-
+  }, [from, to, pot, direction, search, page]);
   useEffect(() => {
-    fetchCashbook();
-  }, [startDate, endDate, modeFilter]);
+    const timer = setTimeout(load, search ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [load, search]);
 
-  const handleAddSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    const amtNumber = parseFloat(amountInput);
-    if (!amtNumber || amtNumber <= 0) {
-      setErrorMsg('Please enter a valid amount');
-      return;
-    }
+  const refresh = () => {
+    setVersion((v) => v + 1);
+    load();
+  };
 
-    setSubmitting(true);
-    try {
-      const amountPaise = BigInt(Math.round(amtNumber * 100)).toString();
-      const res = await fetch('/api/v1/cash-txns', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          direction,
-          mode,
-          amountPaise,
-          businessDate: startDate,
-          notes,
-          utr,
-        }),
-      });
+  const post = async (url: string, body: object) => {
+    const res = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return res.json();
+  };
 
-      const json = await res.json();
-      if (!json.ok) {
-        setErrorMsg(json.error || 'Failed to add entry');
-        setSubmitting(false);
-        return;
-      }
-
-      setIsAddOpen(false);
-      setAmountInput('');
-      setNotes('');
-      setUtr('');
-      fetchCashbook();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Something went wrong');
-    } finally {
-      setSubmitting(false);
+  const reverse = async (id: string) => {
+    const json = await post(`/api/v1/cash-txns/${id}/cancel`, { reason });
+    setMessage(json.ok ? 'Entry reversed.' : json.error);
+    if (json.ok) {
+      setReversing(null);
+      setReason('');
+      refresh();
     }
   };
 
-  const handleReversalSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reversalTarget || !reversalReason.trim()) return;
-
-    setReversing(true);
-    try {
-      const res = await fetch(`/api/v1/cash-txns/${reversalTarget.id}/cancel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: reversalReason.trim() }),
-      });
-
-      const json = await res.json();
-      if (!json.ok) {
-        alert(json.error || 'Reversal failed');
-        setReversing(false);
-        return;
-      }
-
-      setReversalTarget(null);
-      setReversalReason('');
-      fetchCashbook();
-    } catch (err: any) {
-      alert(err.message || 'Reversal error');
-    } finally {
-      setReversing(false);
+  const addAccount = async () => {
+    const json = await post('/api/v1/cash-accounts', { name: newAccount });
+    setMessage(json.ok ? `Added ${json.data.name}.` : json.error);
+    if (json.ok) {
+      setNewAccount(null);
+      refresh();
     }
   };
+
+  const exportCsv = async () => {
+    // Every matching line, not only the page on screen
+    const q = new URLSearchParams({ from, to, pot, direction, search, limit: '200' });
+    const rows: Line[] = [];
+    for (let p = 1; ; p++) {
+      q.set('page', String(p));
+      const json = await (await fetch(`/api/v1/cashbook?${q}`, { credentials: 'include' })).json();
+      if (!json.ok) return setError(json.error);
+      rows.push(...json.data.lines);
+      if (p >= json.pagination.totalPages) break;
+    }
+    const cell = (v: string) => `"${v.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+    const csv = [
+      ['Date', 'Time', 'In', 'Out', 'Paid by', 'Account', 'What', 'Who', 'Note'],
+      ...rows.map((l) => [l.date, l.time, l.direction === 'IN' ? String(Number(l.amountPaise) / 100) : '', l.direction === 'OUT' ? String(Number(l.amountPaise) / 100) : '', l.mode, l.potLabel, l.title, l.party, l.note]),
+    ]
+      .map((r) => r.map(cell).join(','))
+      .join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `cashbook-${from}-to-${to}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const days = data ? [...new Set(data.lines.map((l) => l.date))] : [];
+  const canAddAccount = data?.role === 'OWNER';
+  const canReverse = data?.role === 'OWNER' || data?.role === 'MANAGER';
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface p-4 rounded-2xl border border-border shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-primary/10 text-primary rounded-xl">
-            <Wallet className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-text">Daily Cash Flow</h1>
-            <p className="text-xs text-text-muted">Gap-free balance chain & 1-tap ledger entries</p>
-          </div>
-        </div>
+    <div className="space-y-4 pb-24 max-w-3xl mx-auto">
+      <h1 className="text-2xl font-medium text-ink">Cash and bank</h1>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {message && <p role="status" className="text-sm text-ink">{message}</p>}
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => {
-              setIsReconcileOpen(true);
-              loadReconcileData();
-            }}
-            className="flex items-center justify-center gap-2 px-3.5 py-2.5 bg-surface-2 border border-border text-text font-semibold text-xs rounded-xl hover:bg-border/50"
-          >
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>UPI/Card Settle &amp; Cheques</span>
-          </button>
-          <button
-            onClick={() => setIsAddOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-white font-bold text-sm rounded-xl hover:bg-primary-dark transition-colors shadow-md active:scale-95"
-          >
-            <Plus className="w-5 h-5" />
-            <span>Add Cash Entry</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Date Range & Mode Chips */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-border">
-        <div className="flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-text-muted" />
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="px-2.5 py-1.5 bg-surface-2 border border-border rounded-lg text-xs font-semibold text-text"
-          />
-          <span className="text-xs text-text-muted">to</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="px-2.5 py-1.5 bg-surface-2 border border-border rounded-lg text-xs font-semibold text-text"
-          />
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1 md:pb-0">
-          {(['ALL', 'CASH', 'UPI', 'BANK'] as const).map((m) => (
-            <button
-              key={m}
-              onClick={() => setModeFilter(m)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                modeFilter === m
-                  ? 'bg-primary text-white shadow-2xs'
-                  : 'bg-surface-2 text-text-muted hover:text-text hover:bg-border'
-              }`}
-            >
-              {m === 'ALL' ? 'All Modes' : m}
-            </button>
+      {data && (
+        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {data.pots.map((p) => (
+            <li key={p.pot}>
+              <button
+                type="button"
+                aria-pressed={pot === p.pot}
+                onClick={() => { setPot(pot === p.pot ? '' : p.pot); setPage(1); }}
+                className={`w-full h-full text-left rounded-xl p-3 border ${pot === p.pot ? 'border-ink' : 'border-transparent'} bg-surface-2`}
+              >
+                <span className="block text-xs text-muted">{p.label}</span>
+                <span className="block text-lg font-medium text-ink tabular-nums break-words">{money(p.closingPaise)}</span>
+                <span className="block text-xs text-muted tabular-nums">+{money(p.inPaise)} · −{money(p.outPaise)}</span>
+              </button>
+            </li>
           ))}
-        </div>
-      </div>
-
-      {/* Range Summary Bar Cards */}
-      {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="p-3.5 bg-surface rounded-xl border border-border space-y-1">
-            <div className="text-xs text-text-muted font-medium">Opening Balance</div>
-            <div className="text-lg font-black text-text">
-              {formatMoney(BigInt(summary.openingPaise))}
-            </div>
-          </div>
-
-          <div className="p-3.5 bg-surface rounded-xl border border-border space-y-1">
-            <div className="flex items-center gap-1 text-xs text-emerald-600 font-semibold">
-              <ArrowDownLeft className="w-4 h-4" />
-              <span>Total Cash In</span>
-            </div>
-            <div className="text-lg font-black text-emerald-600">
-              +{formatMoney(BigInt(summary.rangeInPaise))}
-            </div>
-          </div>
-
-          <div className="p-3.5 bg-surface rounded-xl border border-border space-y-1">
-            <div className="flex items-center gap-1 text-xs text-rose-600 font-semibold">
-              <ArrowUpRight className="w-4 h-4" />
-              <span>Total Cash Out</span>
-            </div>
-            <div className="text-lg font-black text-rose-600">
-              -{formatMoney(BigInt(summary.rangeOutPaise))}
-            </div>
-          </div>
-
-          <div className="p-3.5 bg-surface rounded-xl border border-primary/30 bg-primary/5 space-y-1">
-            <div className="text-xs text-primary font-bold">Closing Balance</div>
-            <div className="text-lg font-black text-primary">
-              {formatMoney(BigInt(summary.closingPaise))}
-            </div>
-          </div>
-        </div>
+        </ul>
       )}
 
-      {/* Transactions List */}
-      <div className="bg-surface rounded-xl border border-border overflow-hidden">
-        <div className="p-3 border-b border-border flex items-center justify-between bg-surface-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-text-muted">
-            Ledger Transactions ({payments.length})
-          </h3>
-          <button
-            onClick={fetchCashbook}
-            className="p-1.5 text-text-muted hover:text-text rounded-lg hover:bg-surface"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button type="button" onClick={() => setForm('IN')} className="min-h-[52px] rounded-2xl bg-primary text-on-primary font-medium">+ Money in</button>
+        <button type="button" onClick={() => setForm('OUT')} className="min-h-[52px] rounded-2xl bg-ink text-canvas font-medium">− Money out</button>
+        <button type="button" onClick={() => setForm('MOVE')} className={`${button} min-h-[52px] rounded-2xl`}>Move</button>
+        <Link href="/daily-close" className={`${button} min-h-[52px] rounded-2xl inline-flex items-center justify-center`}>Count drawer</Link>
+      </div>
+
+      <Waiting version={version} onChanged={load} />
+
+      <div className="flex gap-2 overflow-x-auto">
+        {periods.map((p) => (
+          <button key={p.label} type="button" className={chip(from === p.from && to === p.to)} onClick={() => { setFrom(p.from); setTo(p.to); setPage(1); }}>
+            {p.label}
           </button>
-        </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <input type="date" aria-label="From date" value={from} max={to} onChange={(e) => { setFrom(e.target.value); setPage(1); }} className={field} />
+        <input type="date" aria-label="To date" value={to} min={from} onChange={(e) => { setTo(e.target.value); setPage(1); }} className={field} />
+      </div>
+      <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search name, note, amount, cheque or UTR" aria-label="Search entries" className={field} />
+      <div className="flex gap-2 overflow-x-auto">
+        {[['', 'Everything'], ['IN', 'Money in'], ['OUT', 'Money out']].map(([value, label]) => (
+          <button key={label} type="button" className={chip(direction === value)} onClick={() => { setDirection(value); setPage(1); }}>{label}</button>
+        ))}
+        <button type="button" className={chip(false)} onClick={exportCsv}>Download</button>
+      </div>
 
-        {loading ? (
-          <div className="p-8 text-center text-xs text-text-muted">Loading cashbook...</div>
-        ) : payments.length === 0 ? (
-          <div className="p-12 text-center text-xs text-text-muted space-y-2">
-            <FileText className="w-8 h-8 text-text-muted mx-auto opacity-50" />
-            <div>No transactions recorded for this period</div>
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {payments.map((p) => {
-              const isIn = p.direction === 'IN';
-              const isReversed = !!p.reversedOfId;
+      {data && (
+        <p className="text-sm text-ink tabular-nums">
+          {data.totals.count} entries · in {money(data.totals.inPaise)} · out {money(data.totals.outPaise)}
+        </p>
+      )}
 
-              return (
-                <div
-                  key={p.id}
-                  className={`p-3.5 flex items-center justify-between gap-3 transition-colors ${
-                    isReversed ? 'opacity-40 bg-surface-2 line-through' : 'hover:bg-surface-2'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`p-2.5 rounded-xl shrink-0 ${
-                        isIn ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'
-                      }`}
-                    >
-                      {isIn ? <ArrowDownLeft className="w-5 h-5" /> : <ArrowUpRight className="w-5 h-5" />}
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-bold text-text truncate">
-                          {p.partyName || p.categoryName}
+      {!data && !error && <p className="text-sm text-muted">Loading…</p>}
+      {data && data.lines.length === 0 && <p className="py-6 text-center text-sm text-muted">No money moved in this period.</p>}
+      {data &&
+        days.map((d) => (
+          <section key={d}>
+            <h2 className="text-xs font-medium text-muted uppercase tracking-wide py-1">{dayName(d)}</h2>
+            <ul className="divide-y divide-hairline border-y border-hairline">
+              {data.lines.filter((l) => l.date === d).map((l) => (
+                <li key={l.id} className="py-2">
+                  <details>
+                    <summary className="flex items-center justify-between gap-3 min-h-[48px] cursor-pointer list-none">
+                      <span className={`min-w-0 ${l.wasReversed ? 'line-through text-muted' : 'text-ink'}`}>
+                        <span className="block text-sm truncate">
+                          {l.isReversal ? `Reversal: ${l.title}` : l.title}
+                          {l.party ? ` · ${l.party}` : ''}
                         </span>
+                        <span className="block text-xs text-muted truncate">
+                          {l.time} · {l.mode === 'CHEQUE' ? `Cheque ${l.chequeNo}` : l.mode} · {l.potLabel}
+                          {l.note ? ` · ${l.note}` : ''}
+                        </span>
+                      </span>
+                      <span className={`shrink-0 text-sm font-medium tabular-nums ${l.direction === 'IN' ? 'text-success' : 'text-danger'}`}>
+                        {l.direction === 'IN' ? '+' : '−'} {money(l.amountPaise)}
+                      </span>
+                    </summary>
+                    <div className="pt-2 space-y-2 text-xs text-muted">
+                      {(l.category || l.utr || l.note) && <p className="break-words">{[l.category, l.utr && `UTR ${l.utr}`, l.note].filter(Boolean).join(' · ')}</p>}
+                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          className="min-h-[44px] text-xs text-link"
+                          className={button}
                           onClick={() =>
                             setSlip({
-                              title: isIn ? 'Receipt voucher' : 'Payment voucher',
-                              number: (p as any).txnNo || p.id.slice(-8).toUpperCase(),
-                              rows: [
-                                ['Date', String((p as any).businessDate ?? '').slice(0, 10).split('-').reverse().join('/')],
-                                [isIn ? 'Received from' : 'Paid to', p.partyName || ''],
-                                ['For', p.categoryName || ''],
-                                ['Mode', p.mode],
-                                ['Amount', `₹${(Number((p as any).amountPaise ?? 0) / 100 || Number((p as any).amountRupees ?? 0)).toLocaleString('en-IN')}`],
-                                ['Note', (p as any).notes || ''],
-                              ],
+                              title: l.direction === 'IN' ? 'Receipt' : 'Payment voucher',
+                              number: l.id.slice(-8).toUpperCase(),
+                              rows: [['Date', l.date], ['Amount', money(l.amountPaise)], ['For', l.title], ['Who', l.party || '-'], ['Paid by', l.mode], ['Note', l.note || '-']],
                             })
                           }
                         >
-                          Voucher
+                          Print
                         </button>
-                        {p.refType && (
-                          <span className="px-1.5 py-0.5 text-[9px] font-extrabold rounded-md bg-primary/10 text-primary border border-primary/20 uppercase">
-                            {p.refType}
-                          </span>
-                        )}
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-surface-2 border border-border text-text-muted uppercase">
-                          {p.mode}
-                        </span>
-                        {isReversed && (
-                          <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-md bg-rose-500/10 text-rose-600 border border-rose-500/20 uppercase">
-                            Reversed
-                          </span>
+                        {l.link && <Link href={l.link} className={`${button} inline-flex items-center`}>Open the record</Link>}
+                        {l.canReverse && canReverse && reversing !== l.id && (
+                          <button type="button" className={`${button} text-danger`} onClick={() => { setReversing(l.id); setReason(''); }}>Reverse</button>
                         )}
                       </div>
-                      <div className="text-xs text-text-muted flex flex-wrap items-center gap-2 mt-0.5">
-                        <span>{p.timeString ? `${p.timeString} • ` : ''}{p.businessDate}</span>
-                        {p.refId && <span className="font-mono text-[11px] text-text-muted">Ref: {p.refId}</span>}
-                        {p.categoryName && p.categoryName !== 'Uncategorized' && (
-                          <span className="text-[11px] text-text-muted">• {p.categoryName}</span>
-                        )}
-                        {p.utr && <span>• UTR: {p.utr}</span>}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className={`text-base font-extrabold ${isIn ? 'text-emerald-600' : 'text-rose-600'}`}>
-                      {isIn ? '+' : '-'}{formatMoney(BigInt(p.amountPaise))}
-                    </div>
-
-                    {!isReversed && (
-                      <button
-                        onClick={() => setReversalTarget(p)}
-                        title="1-Tap Reversal"
-                        className="p-2 text-rose-600 hover:bg-rose-500/10 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Add Entry Modal Drawer */}
-      {isAddOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface w-full max-w-md rounded-2xl border border-border p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-base font-bold text-text">New Cash Flow Entry</h2>
-              <button onClick={() => setIsAddOpen(false)} className="p-1 rounded-lg text-text-muted hover:text-text">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {errorMsg && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-600 font-medium">
-                {errorMsg}
-              </div>
-            )}
-
-            <form onSubmit={handleAddSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDirection('IN')}
-                  className={`p-3 rounded-xl border text-sm font-bold transition-all ${
-                    direction === 'IN'
-                      ? 'bg-emerald-500/10 border-emerald-500 text-emerald-600 shadow-2xs'
-                      : 'bg-surface-2 border-border text-text-muted'
-                  }`}
-                >
-                  Cash IN (+ Receipt)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDirection('OUT')}
-                  className={`p-3 rounded-xl border text-sm font-bold transition-all ${
-                    direction === 'OUT'
-                      ? 'bg-rose-500/10 border-rose-500 text-rose-600 shadow-2xs'
-                      : 'bg-surface-2 border-border text-text-muted'
-                  }`}
-                >
-                  Cash OUT (- Expense)
-                </button>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-text-muted block mb-1">Amount (₹)</label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="0.00"
-                  required
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-surface-2 border border-border rounded-xl text-base font-bold text-text focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-text-muted block mb-1">Payment Mode</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['CASH', 'UPI', 'BANK'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMode(m)}
-                      className={`py-2 rounded-lg border text-xs font-bold ${
-                        mode === m
-                          ? 'bg-primary text-white border-primary'
-                          : 'bg-surface-2 text-text-muted border-border'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-text-muted block mb-1">UTR / Ref Number (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 40928120391"
-                  value={utr}
-                  onChange={(e) => setUtr(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs text-text focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-text-muted block mb-1">Notes / Reason</label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Office tea expense, Customer advance"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs text-text focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddOpen(false)}
-                  className="flex-1 py-2.5 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 py-2.5 bg-primary text-white font-bold text-xs rounded-xl hover:bg-primary-dark"
-                >
-                  {submitting ? 'Saving...' : 'Post Ledger Entry'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* UPI/Card In-Transit Settlement & Cheque Register Modal (M11 / CSH-03) */}
-      {isReconcileOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setIsReconcileOpen(false)}>
-          <div className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-5 space-y-4 max-h-[88vh] overflow-y-auto text-xs" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-border pb-2">
-              <h3 className="text-sm font-bold text-text">UPI / Card Settlement &amp; Cheque Register (CSH-03)</h3>
-              <button onClick={() => setIsReconcileOpen(false)}><X className="w-4 h-4" /></button>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="font-bold text-text-muted uppercase text-[11px]">Pending UPI / Card / Bank Receipts ({pendingUpi.length})</h4>
-              {pendingUpi.length === 0 ? (
-                <div className="p-3 bg-surface-2 rounded-lg text-text-muted">All digital receipts settled in Bank.</div>
-              ) : (
-                <div className="divide-y divide-border border border-border rounded-lg">
-                  {pendingUpi.map((p) => (
-                    <div key={p.id} className="p-2.5 flex items-center justify-between gap-2">
-                      <div>
-                        <strong>{p.mode}</strong> · {p.refType} #{p.refId} ({p.businessDate})
-                        <span className="ml-2 font-mono font-bold text-text">₹{Number(p.amountRupees).toLocaleString('en-IN')}</span>
-                      </div>
-                      <button
-                        onClick={async () => {
-                          const r = await fetch('/api/v1/cashbook/reconcile', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ action: 'SETTLE_PAYMENT', paymentId: p.id }),
-                          });
-                          const j = await r.json();
-                          if (j.ok) {
-                            loadReconcileData();
-                            fetchCashbook();
-                          } else alert(j.error);
-                        }}
-                        className="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold"
-                      >
-                        Mark Settled
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 pt-2 border-t border-border">
-              <h4 className="font-bold text-text-muted uppercase text-[11px]">Cheque Register (NI Act s.138 Tracked)</h4>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <input type="text" placeholder="Cheque No *" value={chqNo} onChange={(e) => setChqNo(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2 font-mono" />
-                <input type="text" placeholder="Party Name *" value={chqParty} onChange={(e) => setChqParty(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2" />
-                <input type="text" placeholder="Bank" value={chqBank} onChange={(e) => setChqBank(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2" />
-                <input type="number" placeholder="Amount ₹ *" value={chqAmount} onChange={(e) => setChqAmount(e.target.value)} className="px-2 py-1.5 border border-border rounded-lg bg-surface-2 font-mono" />
-                <button
-                  onClick={async () => {
-                    const r = await fetch('/api/v1/cashbook/reconcile', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        action: 'ADD_CHEQUE',
-                        chequeNo: chqNo,
-                        partyName: chqParty,
-                        bankName: chqBank,
-                        amountRupees: chqAmount,
-                      }),
-                    });
-                    const j = await r.json();
-                    if (j.ok) {
-                      setChqNo('');
-                      setChqParty('');
-                      setChqBank('');
-                      setChqAmount('');
-                      loadReconcileData();
-                    } else alert(j.error);
-                  }}
-                  className="px-3 py-1.5 bg-primary text-white rounded-lg font-bold"
-                >
-                  + Add Cheque
-                </button>
-              </div>
-              {cheques.length > 0 && (
-                <div className="divide-y divide-border border border-border rounded-lg">
-                  {cheques.map((c) => (
-                    <div key={c.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <strong>#{c.chequeNo}</strong> ({c.bankName}) · {c.partyName} · ₹{Number(c.amountRupees).toLocaleString('en-IN')}
-                        <span className="ml-2 px-1.5 py-0.5 rounded border border-border text-[10px] font-bold">{c.status}</span>
-                        {c.s138DeadlineUrgent && (
-                          <span className="ml-2 text-rose-700 font-bold">s.138 Notice: {c.s138DaysLeft}d left</span>
-                        )}
-                      </div>
-                      {c.status === 'PENDING' && (
-                        <div className="flex gap-1.5">
-                          <button
-                            onClick={async () => {
-                              await fetch('/api/v1/cashbook/reconcile', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ action: 'UPDATE_CHEQUE', id: c.id, nextStatus: 'CLEARED' }),
-                              });
-                              loadReconcileData();
-                              fetchCashbook();
-                            }}
-                            className="px-2 py-1 bg-emerald-600 text-white rounded font-bold"
-                          >
-                            Clear
-                          </button>
-                          <button
-                            onClick={async () => {
-                              await fetch('/api/v1/cashbook/reconcile', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ action: 'UPDATE_CHEQUE', id: c.id, nextStatus: 'BOUNCED' }),
-                              });
-                              loadReconcileData();
-                            }}
-                            className="px-2 py-1 bg-rose-600 text-white rounded font-bold"
-                          >
-                            Bounce
-                          </button>
+                      {reversing === l.id && (
+                        <div className="flex flex-wrap gap-2">
+                          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is it wrong?" aria-label="Reason for reversing" className={`${field} flex-1 min-w-[180px]`} />
+                          <button type="button" disabled={!reason.trim()} className={`${button} disabled:opacity-50`} onClick={() => reverse(l.id)}>Reverse entry</button>
+                          <button type="button" className={button} onClick={() => setReversing(null)}>Keep it</button>
                         </div>
                       )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+
+      {pages > 1 && (
+        <div className="flex items-center justify-between">
+          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className={`${button} disabled:opacity-40`}>Newer</button>
+          <span className="text-xs text-muted">Page {page} of {pages}</span>
+          <button type="button" disabled={page >= pages} onClick={() => setPage(page + 1)} className={`${button} disabled:opacity-40`}>Older</button>
         </div>
       )}
 
-      {/* Reversal Confirmation Modal */}
-      {reversalTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface w-full max-w-sm rounded-2xl border border-border p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center gap-3 text-rose-600">
-              <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h3 className="text-base font-bold text-text">1-Tap Reversal</h3>
-            </div>
-
-            <p className="text-xs text-text-muted">
-              Per <strong className="text-text">07_EDIT_DELETE_RULES</strong>, core entries cannot be hard deleted. An offsetting reversal row will be added.
-            </p>
-
-            <form onSubmit={handleReversalSubmit} className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-text-muted block mb-1">
-                  Mandatory Reversal Reason
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Incorrect amount entered, Duplicate entry"
-                  value={reversalReason}
-                  onChange={(e) => setReversalReason(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-xs text-text focus:outline-none focus:border-rose-500"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setReversalTarget(null)}
-                  className="flex-1 py-2 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={reversing}
-                  className="flex-1 py-2 bg-rose-600 text-white font-bold text-xs rounded-xl hover:bg-rose-700"
-                >
-                  {reversing ? 'Reversing...' : 'Confirm Reversal'}
-                </button>
-              </div>
-            </form>
+      {canAddAccount &&
+        (newAccount === null ? (
+          <button type="button" className={button} onClick={() => setNewAccount('')}>Add a bank account</button>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <input value={newAccount} onChange={(e) => setNewAccount(e.target.value)} placeholder="Account name, e.g. SBI current" aria-label="Bank account name" className={`${field} flex-1 min-w-[180px]`} />
+            <button type="button" className={button} disabled={!newAccount.trim()} onClick={addAccount}>Add</button>
+            <button type="button" className={button} onClick={() => setNewAccount(null)}>Cancel</button>
           </div>
-        </div>
+        ))}
+
+      {form && data && (
+        <CashEntryForm
+          kind={form}
+          options={data}
+          onClose={() => setForm(null)}
+          onSaved={(text) => {
+            setForm(null);
+            setMessage(text);
+            refresh();
+          }}
+        />
       )}
       {slip && <PrintSlip slip={slip} onClose={() => setSlip(null)} />}
     </div>
