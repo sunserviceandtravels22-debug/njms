@@ -83,25 +83,7 @@ export default function PosSaleTerminalPage() {
   const [customerPanAadhaar, setCustomerPanAadhaar] = useState('');
 
   // Cart Items
-  const [cartItems, setCartItems] = useState<CartItem[]>([
-    {
-      clientItemId: '1',
-      name: '22K Gold Ornament',
-      metal: 'GOLD',
-      purityPpt: 916,
-      grossWeightMg: 10000, // 10.0g
-      tareWeightMg: 0,
-      stoneWeightMg: 0,
-      stoneCarats: 0,
-      ratePaisePerGram: 687000n, // ₹6,870/g
-      wastagePercent: 5.0,
-      makingType: 'PER_GRAM',
-      makingValuePaise: 45000n, // ₹450/g
-      hallmarkingFeePaise: 4500n, // ₹45
-      discountPaise: 0n,
-      hsn: '7113',
-    },
-  ]);
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
   // Inventory Stock Search Drawer
   const [stockSearchQuery, setStockSearchQuery] = useState('');
@@ -622,20 +604,14 @@ export default function PosSaleTerminalPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3 sm:p-6 pb-24 lg:pb-6 max-w-7xl mx-auto space-y-4">
       {/* Top Header & Sarafa Live Rates Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
           <div className="flex items-center gap-2">
             <ShoppingCart className="w-6 h-6 text-primary" />
-            <h1 className="text-xl sm:text-2xl font-black text-text">Jewelry POS Billing Terminal</h1>
-            <span className="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-primary/10 text-primary border border-primary/20">
-              Multi-Tender & Udhar Enabled
-            </span>
+            <h1 className="text-xl sm:text-2xl font-medium text-text whitespace-nowrap">New bill · नया बिल</h1>
           </div>
-          <p className="text-xs text-text-muted mt-1">
-            Real-time Sarafa jewelry cart, wastage allowances, HUID hallmarking, split payments & legal promissory notes.
-          </p>
         </div>
 
         {/* Live Locked Spot Rates Bar */}
@@ -676,117 +652,14 @@ export default function PosSaleTerminalPage() {
         </div>
       </div>
 
-      <form onSubmit={handleCheckoutSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <form
+        onSubmit={handleCheckoutSubmit}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start [&_select]:min-h-[44px] [&_input:not([type=checkbox]):not([type=radio])]:min-h-[44px] [&_select]:text-base [&_input]:text-base lg:[&_select]:text-sm lg:[&_input]:text-sm"
+      >
         {/* LEFT / CENTER PANE: Customer, Cart & Item Breakdown (8 cols) */}
         <div className="lg:col-span-8 space-y-5">
-          {/* Invoice Header Settings Strip */}
-          <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <label className="text-[11px] font-bold text-text-muted block mb-1">Invoice Date</label>
-              <input
-                type="date"
-                value={invoiceDate}
-                onChange={(e) => setInvoiceDate(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold text-text-muted block mb-1">GST Regime Mode</label>
-              <select
-                value={gstMode}
-                disabled={!gstEnabled}
-                onChange={(e: any) => setGstMode(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
-              >
-                <option value="STANDARD_3PCT">Standard Jewelry GST ({gstRateBp / 100}%)</option>
-                <option value="MARGIN_SCHEME_RULE_32_5">Margin Scheme Rule 32(5)</option>
-                <option value="EXEMPT">Exempt (0% GST)</option>
-              </select>
-            </div>
-
-            {gstMode === 'MARGIN_SCHEME_RULE_32_5' && (
-              <div>
-                <label className="text-[11px] font-bold text-amber-600 block mb-1">Old Gold Cost (₹)</label>
-                <input
-                  type="number"
-                  placeholder="Cost price"
-                  value={oldGoldPurchaseCostRupees}
-                  onChange={(e) => setOldGoldPurchaseCostRupees(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-surface-2 border border-amber-500/40 rounded-xl font-bold text-text font-mono"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="text-[11px] font-bold text-text-muted block mb-1">Delivery Destination</label>
-              <select
-                value={isInterState ? 'INTER' : 'INTRA'}
-                onChange={(e) => setIsInterState(e.target.value === 'INTER')}
-                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
-              >
-                <option value="INTRA">Intra-State (CGST 1.5% + SGST 1.5%)</option>
-                <option value="INTER">Inter-State (IGST 3.0%)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold text-text-muted block mb-1 flex items-center justify-between">
-                <span>Buyer PAN / Aadhaar (Optional KYC)</span>
-              </label>
-              <input
-                type="text"
-                placeholder="Optional (KYC)"
-                value={customerPanAadhaar}
-                onChange={(e) => setCustomerPanAadhaar(e.target.value.toUpperCase())}
-                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
-              />
-            </div>
-          </div>
-
-          {/* Customer Selection Card */}
-          <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted">Customer / Buyer Dossier</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <CustomerOmniSelector
-                selectedCustomer={selectedCustomer}
-                onSelectCustomer={(c) => {
-                  setSelectedCustomer(c);
-                  if (c && (c as any).panNo) {
-                    setCustomerPanAadhaar((c as any).panNo);
-                  }
-                }}
-                required={false}
-                title="Search Customer Dossier"
-              />
-
-              {!selectedCustomer && (
-                <div className="p-3 bg-surface-2 border border-border rounded-xl space-y-2">
-                  <span className="text-xs font-bold text-text block">Fast Counter Walk-In:</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Buyer Name"
-                      value={walkInName}
-                      onChange={(e) => setWalkInName(e.target.value)}
-                      className="px-2.5 py-1.5 bg-surface border border-border rounded-lg text-xs font-medium text-text"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Mobile Phone"
-                      value={walkInPhone}
-                      onChange={(e) => setWalkInPhone(e.target.value)}
-                      className="px-2.5 py-1.5 bg-surface border border-border rounded-lg text-xs font-medium text-text font-mono"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
           {/* Quick Barcode / Stock Ingestion Strip */}
-          <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs space-y-3">
+          <div className="sticky top-16 z-20 lg:static bg-surface border border-border rounded-2xl p-3 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 absolute left-3 top-2.5 text-text-muted" />
@@ -860,6 +733,11 @@ export default function PosSaleTerminalPage() {
 
           {/* Cart Items List */}
           <div className="space-y-4">
+            {computedLineItems.length === 0 && (
+              <p className="border border-dashed border-border rounded-2xl p-6 text-center text-sm text-text-muted">
+                No items yet. Scan a tag or type the item name above.
+              </p>
+            )}
             {computedLineItems.map(({ it, calc }, idx) => (
               <div
                 key={it.clientItemId}
@@ -1105,14 +983,130 @@ export default function PosSaleTerminalPage() {
               </div>
             ))}
           </div>
+
+          {/* Customer Selection Card */}
+          <div className="bg-surface border border-border rounded-2xl p-4 shadow-xs space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted">Customer / Buyer Dossier</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <CustomerOmniSelector
+                selectedCustomer={selectedCustomer}
+                onSelectCustomer={(c) => {
+                  setSelectedCustomer(c);
+                  if (c && (c as any).panNo) {
+                    setCustomerPanAadhaar((c as any).panNo);
+                  }
+                }}
+                required={false}
+                title="Search Customer Dossier"
+              />
+
+              {!selectedCustomer && (
+                <div className="p-3 bg-surface-2 border border-border rounded-xl space-y-2">
+                  <span className="text-xs font-bold text-text block">Fast Counter Walk-In:</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Buyer Name"
+                      value={walkInName}
+                      onChange={(e) => setWalkInName(e.target.value)}
+                      className="px-2.5 py-1.5 bg-surface border border-border rounded-lg text-xs font-medium text-text"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Mobile Phone"
+                      value={walkInPhone}
+                      onChange={(e) => setWalkInPhone(e.target.value)}
+                      className="px-2.5 py-1.5 bg-surface border border-border rounded-lg text-xs font-medium text-text font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <details className="bg-surface border border-border rounded-2xl">
+            <summary className="min-h-[48px] px-4 flex items-center cursor-pointer text-sm font-medium text-text">
+              Bill details — {invoiceDate.split('-').reverse().join('/')} ·{' '}
+              {gstMode === 'EXEMPT' ? 'No GST' : gstMode === 'STANDARD_3PCT' ? `GST ${gstRateBp / 100}%` : 'Margin scheme'}
+              {isInterState ? ' · other state' : ''}
+            </summary>
+          {/* Invoice Header Settings Strip */}
+          <div className="p-4 pt-0 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1">Invoice Date</label>
+              <input
+                type="date"
+                value={invoiceDate}
+                onChange={(e) => setInvoiceDate(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1">GST Regime Mode</label>
+              <select
+                value={gstMode}
+                disabled={!gstEnabled}
+                onChange={(e: any) => setGstMode(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
+              >
+                <option value="STANDARD_3PCT">Standard Jewelry GST ({gstRateBp / 100}%)</option>
+                <option value="MARGIN_SCHEME_RULE_32_5">Margin Scheme Rule 32(5)</option>
+                <option value="EXEMPT">Exempt (0% GST)</option>
+              </select>
+            </div>
+
+            {gstMode === 'MARGIN_SCHEME_RULE_32_5' && (
+              <div>
+                <label className="text-[11px] font-bold text-amber-600 block mb-1">Old Gold Cost (₹)</label>
+                <input
+                  type="number"
+                  placeholder="Cost price"
+                  value={oldGoldPurchaseCostRupees}
+                  onChange={(e) => setOldGoldPurchaseCostRupees(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-surface-2 border border-amber-500/40 rounded-xl font-bold text-text font-mono"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1">Delivery Destination</label>
+              <select
+                value={isInterState ? 'INTER' : 'INTRA'}
+                onChange={(e) => setIsInterState(e.target.value === 'INTER')}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
+              >
+                <option value="INTRA">Intra-State (CGST 1.5% + SGST 1.5%)</option>
+                <option value="INTER">Inter-State (IGST 3.0%)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-text-muted block mb-1 flex items-center justify-between">
+                <span>Buyer PAN / Aadhaar (Optional KYC)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="Optional (KYC)"
+                value={customerPanAadhaar}
+                onChange={(e) => setCustomerPanAadhaar(e.target.value.toUpperCase())}
+                className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text"
+              />
+            </div>
+          </div>
+          </details>
         </div>
 
         {/* RIGHT PANE: Invoice Summary & Split Tender Settlement (4 cols) */}
-        <div className="lg:col-span-4 space-y-5">
+        <div
+          id="payment"
+          className="lg:col-span-4 space-y-4 scroll-mt-20 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto custom-scrollbar"
+        >
           {/* Invoice Summary Card */}
           <div className="bg-surface border border-border rounded-2xl p-5 shadow-xs space-y-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center justify-between">
-              <span>Invoice Aggregation</span>
+              <span>Bill total</span>
               <span className="font-mono text-primary font-bold">{cartItems.length} Item(s)</span>
             </h2>
 
@@ -1462,18 +1456,34 @@ export default function PosSaleTerminalPage() {
               {submitting ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  Generating GST Tax Invoice...
+                  Saving bill…
                 </>
               ) : (
                 <>
                   <Receipt className="w-4 h-4" />
-                  Generate Invoice & Bill (₹{invoiceTotalRupees.toLocaleString('en-IN')})
+                  Save bill (₹{invoiceTotalRupees.toLocaleString('en-IN')})
                 </>
               )}
             </button>
           </div>
         </div>
       </form>
+
+      {cartItems.length > 0 && !completedSale && (
+        <div className="lg:hidden fixed left-0 right-0 bottom-16 z-30 bg-canvas border-t border-hairline px-3 py-2 flex items-center justify-between gap-3">
+          <div>
+            <span className="block text-xs text-text-muted">{cartItems.length} item(s)</span>
+            <strong className="text-xl text-ink tabular-nums">₹{invoiceTotalRupees.toLocaleString('en-IN')}</strong>
+          </div>
+          <button
+            type="button"
+            onClick={() => document.getElementById('payment')?.scrollIntoView({ behavior: 'smooth' })}
+            className="min-h-[48px] px-5 rounded-2xl bg-primary text-on-primary text-sm font-medium"
+          >
+            Take payment
+          </button>
+        </div>
+      )}
 
       {/* Complete Invoice Modal with Print Options */}
       {completedSale && (

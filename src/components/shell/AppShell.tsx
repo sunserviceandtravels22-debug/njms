@@ -386,14 +386,16 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 min-h-dvh pb-16 lg:pb-0">
         {/* Top Navigation Bar (64px per DESIGN-airtable.md) */}
-        <header className="bg-canvas border-b border-hairline h-16 px-4 flex items-center justify-between sticky top-0 z-30">
+        <header className="bg-canvas border-b border-hairline h-16 px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-2 sm:gap-3">
             <h2 className="font-medium text-base text-ink lg:hidden tracking-tight">NJMS</h2>
             <BullionRateTickerModal />
-            <SaveIndicator status="saved" />
+            <span className="hidden sm:inline-flex">
+              <SaveIndicator status="saved" />
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <QuickActionMenu />
             <AlertBell />
             <button
