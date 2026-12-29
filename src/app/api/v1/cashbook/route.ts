@@ -17,6 +17,7 @@ const FROM_RECORD: Record<string, { label: string; href: (ref: string) => string
   REPLEDGE: { label: 'Vendor girvi', href: () => '/repledge' },
   SUPPLIER: { label: 'Wholesaler', href: () => '/wholesalers' },
   OLD_GOLD: { label: 'Old metal', href: () => '/old-gold' },
+  EXPENSE: { label: 'Stock', href: () => '/inventory' },
   OPENING: { label: 'Opening balance', href: () => '/settings/opening-balances' },
 };
 

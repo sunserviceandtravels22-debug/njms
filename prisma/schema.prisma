@@ -2588,3 +2588,36 @@ model SupplierLotUse {
   @@index([lotId])
   @@index([entryId])
 }
+
+// A counter tray, weighed as it is against the pieces that live in it
+model Tray {
+  id         String      @id @default(cuid())
+  name       String      @db.VarChar(60)
+  metal      Metal
+  categories String      @db.Text // JSON list of item categories kept here
+  purityPpt  Int?
+  tareMg     Int         @default(0)
+  active     Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  counts     TrayCount[]
+}
+
+model TrayCount {
+  id           String    @id @default(cuid())
+  trayId       String
+  tray         Tray      @relation(fields: [trayId], references: [id])
+  businessDate DateTime  @db.Date
+  scaleMg      Int
+  expectedMg   Int
+  tareMg       Int
+  pieces       Int
+  itemIds      String    @db.LongText // as they were when weighed
+  status       String    @default("COUNTED") @db.VarChar(10) // COUNTED | APPROVED
+  reason       String?   @db.VarChar(255)
+  approvedById String?   @db.VarChar(40)
+  createdById  String    @db.VarChar(40)
+  createdAt    DateTime  @default(now())
+
+  @@index([trayId, createdAt])
+  @@index([businessDate])
+}

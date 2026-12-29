@@ -10,6 +10,8 @@ export interface ShopRules {
   udhariDueDays: number;
   udhariRatePct: number;
   udhariRoundOffRupees: number; // interest staff may waive on one udhari
+  trayGoldToleranceGrams: number; // difference a gold tray may show
+  traySilverToleranceGrams: number;
   lotCategories: string[]; // categories sold by weight from a lot
   saleMakingGoldPerGram: number; // used when the item has no making charge of its own
   saleMakingSilverPerGram: number;
@@ -27,6 +29,8 @@ export const DEFAULT_RULES: ShopRules = {
   udhariDueDays: 30,
   udhariRatePct: 1.5,
   udhariRoundOffRupees: 10,
+  trayGoldToleranceGrams: 0.02,
+  traySilverToleranceGrams: 0.5,
   lotCategories: [],
   saleMakingGoldPerGram: 450,
   saleMakingSilverPerGram: 150,
@@ -55,6 +59,8 @@ export function shopRulesFrom(settings: Record<string, unknown>): ShopRules {
     udhariDueDays: positive(saved.udhariDueDays, DEFAULT_RULES.udhariDueDays),
     udhariRatePct: positive(saved.udhariRatePct, DEFAULT_RULES.udhariRatePct),
     udhariRoundOffRupees: positive(saved.udhariRoundOffRupees, DEFAULT_RULES.udhariRoundOffRupees),
+    trayGoldToleranceGrams: positive(saved.trayGoldToleranceGrams, DEFAULT_RULES.trayGoldToleranceGrams),
+    traySilverToleranceGrams: positive(saved.traySilverToleranceGrams, DEFAULT_RULES.traySilverToleranceGrams),
     lotCategories: Array.isArray(saved.lotCategories) ? saved.lotCategories.map(String) : [],
     saleMakingGoldPerGram: positive(saved.saleMakingGoldPerGram, DEFAULT_RULES.saleMakingGoldPerGram),
     saleMakingSilverPerGram: positive(saved.saleMakingSilverPerGram, DEFAULT_RULES.saleMakingSilverPerGram),

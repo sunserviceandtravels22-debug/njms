@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Check, Sparkles, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 import { JewelleryComboBox } from '@/components/ui/JewelleryComboBox';
+import { SOURCES } from '@/domain/inventory/intake';
 
 export default function InventoryIngestionPage() {
   const [metalType, setMetalType] = useState<'GOLD' | 'SILVER'>('GOLD');
@@ -21,8 +22,8 @@ export default function InventoryIngestionPage() {
   const [notes, setNotes] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(todayInIndia());
 
-  const [goldRate, setGoldRate] = useState(7250); // ₹/g
-  const [silverRate, setSilverRate] = useState(88); // ₹/g
+  const [goldRate, setGoldRate] = useState(0); // ₹/g, 0 until a rate is recorded
+  const [silverRate, setSilverRate] = useState(0); // ₹/g
 
   const [skuSuggestions, setSkuSuggestions] = useState<any[]>([]);
   const [availableSkus, setAvailableSkus] = useState<any[]>([]);
@@ -51,14 +52,10 @@ export default function InventoryIngestionPage() {
       .catch(() => {});
   }, []);
 
-  // Auto calculate acquisition price based on mass and benchmark rates
-  useEffect(() => {
-    const w = parseFloat(weight || '0');
-    if (w > 0) {
-      const basePrice = metalType === 'GOLD' ? w * goldRate : w * silverRate;
-      setPurchasePrice(Math.round(basePrice).toString());
-    }
-  }, [weight, metalType, goldRate, silverRate]);
+  // What the metal in it is worth today, offered but never filled in as the cost
+  const estimate = Math.round((parseFloat(weight) || 0) * ((parseFloat(tunch) || 0) / 100) * (metalType === 'GOLD' ? goldRate : silverRate));
+  const [source, setSource] = useState('');
+  const [payMode, setPayMode] = useState('CASH');
 
   // SKU suggestion filter
   useEffect(() => {
@@ -79,7 +76,8 @@ export default function InventoryIngestionPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sku || !weight) return alert('Fill mandatory fields (SKU Protocol & Mass Weight)');
+    if (!sku || !weight) return alert('Enter the item code and the weight');
+    if (!source) return alert('Choose where this piece came from');
 
     setIsSubmitting(true);
     try {
@@ -101,6 +99,8 @@ export default function InventoryIngestionPage() {
           costRupees: parseFloat(purchasePrice) || 0,
           vendorName: supplierName.trim() || undefined,
           huid: barcode || undefined,
+          source,
+          paymentMode: payMode,
         }),
       });
 
@@ -162,6 +162,35 @@ export default function InventoryIngestionPage() {
 
       {/* Form Container */}
       <form onSubmit={handleSubmit} className="bg-surface border border-border p-6 sm:p-8 rounded-2xl shadow-xs space-y-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border bg-surface p-4">
+          <label className="block text-xs text-text-muted space-y-1">
+            <span>Where did it come from?</span>
+            <select required value={source} onChange={(e) => setSource(e.target.value)} className="w-full min-h-[48px] px-3 rounded-xl border border-border bg-bg text-base">
+              <option value="">Choose</option>
+              {SOURCES.map((s) => (
+                <option key={s.key} value={s.key}>{s.label}</option>
+              ))}
+            </select>
+          </label>
+          {source === 'PAID' && (
+            <label className="block text-xs text-text-muted space-y-1">
+              <span>Paid by</span>
+              <select value={payMode} onChange={(e) => setPayMode(e.target.value)} className="w-full min-h-[48px] px-3 rounded-xl border border-border bg-bg text-base">
+                <option value="CASH">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="BANK">Bank</option>
+              </select>
+            </label>
+          )}
+          {estimate > 0 && (
+            <p className="sm:col-span-2 text-xs text-text-muted">
+              Metal value today about ₹{estimate.toLocaleString('en-IN')}.{' '}
+              <button type="button" onClick={() => setPurchasePrice(String(estimate))} className="min-h-[44px] underline">
+                Use this as the cost
+              </button>
+            </p>
+          )}
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {/* SKU Code */}
           <div className="relative">

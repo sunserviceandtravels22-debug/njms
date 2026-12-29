@@ -33,6 +33,8 @@ export default function ShopRulesForm() {
       udhariDueDays: String(r.udhariDueDays),
       udhariRatePct: String(r.udhariRatePct),
       udhariRoundOffRupees: String(r.udhariRoundOffRupees),
+      trayGoldToleranceGrams: String(r.trayGoldToleranceGrams),
+      traySilverToleranceGrams: String(r.traySilverToleranceGrams),
       saleMakingGoldPerGram: String(r.saleMakingGoldPerGram),
       saleMakingSilverPerGram: String(r.saleMakingSilverPerGram),
       saleWastagePct: String(r.saleWastagePct),
@@ -70,6 +72,8 @@ export default function ShopRulesForm() {
             udhariDueDays: Number(form.udhariDueDays),
             udhariRatePct: Number(form.udhariRatePct),
             udhariRoundOffRupees: Number(form.udhariRoundOffRupees),
+            trayGoldToleranceGrams: Number(form.trayGoldToleranceGrams),
+            traySilverToleranceGrams: Number(form.traySilverToleranceGrams),
             saleMakingGoldPerGram: Number(form.saleMakingGoldPerGram),
             saleMakingSilverPerGram: Number(form.saleMakingSilverPerGram),
             saleWastagePct: Number(form.saleWastagePct),
@@ -114,6 +118,8 @@ export default function ShopRulesForm() {
         {number('Udhari due after (days)', 'udhariDueDays')}
         {number('Udhari interest % per month if late', 'udhariRatePct')}
         {number('Udhari interest ₹ that staff may waive', 'udhariRoundOffRupees')}
+        {number('Gold tray may differ by (grams)', 'trayGoldToleranceGrams')}
+        {number('Silver tray may differ by (grams)', 'traySilverToleranceGrams')}
         {number('Gold making ₹ per gram (if the item has none)', 'saleMakingGoldPerGram')}
         {number('Silver making ₹ per gram (if the item has none)', 'saleMakingSilverPerGram')}
         {number('Wastage % on a new bill line', 'saleWastagePct')}

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import TrayWeighing from '@/components/metal/TrayWeighing';
 
 interface MetalRow {
   metal: 'GOLD' | 'SILVER';
@@ -22,41 +23,21 @@ interface MetalRow {
   heldForOthers: { girviMg: number; memoMg: number };
   vendors: Array<{ id: string; name: string; mg: number }>;
 }
-interface CloseSession {
-  status: string;
-  lines: { metal: string; bookFineWeightMg: number; physicalFineWeightMg: number | null; varianceMg: number | null }[];
-}
-
 const grams = (mg: number) => `${(mg / 1000).toFixed(3)} g`;
 const money = (n: number) => `₹${Math.abs(n).toLocaleString('en-IN')}`;
-const TRAYS = [
-  { key: 'GOLD_999', label: 'Gold 999 bullion' },
-  { key: 'GOLD_916', label: 'Gold 916 jewellery' },
-  { key: 'GOLD_750', label: 'Gold 750 jewellery' },
-  { key: 'SILVER_999', label: 'Silver 999' },
-  { key: 'SILVER_925', label: 'Silver 925 jewellery' },
-];
-
 export default function MetalPositionPage() {
   const [metals, setMetals] = useState<MetalRow[] | null>(null);
   const [history, setHistory] = useState<Array<{ date: string; metal: string; netGrams: number }>>([]);
-  const [session, setSession] = useState<CloseSession | null>(null);
-  const [weighInputs, setWeighInputs] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'position' | 'weigh'>('position');
 
   const load = useCallback(async () => {
     try {
-      const [position, today] = await Promise.all([
-        fetch('/api/v1/metal-position', { credentials: 'include' }).then((r) => r.json()),
-        fetch('/api/v1/metal-close/today', { credentials: 'include' }).then((r) => r.json()),
-      ]);
+      const position = await (await fetch('/api/v1/metal-position', { credentials: 'include' })).json();
       if (position.ok) {
         setMetals(position.data.metals);
         setHistory(position.data.history);
       } else setError(position.error || 'Could not load');
-      if (today.ok) setSession(today.data ?? null);
     } catch {
       setError('No connection');
     }
@@ -64,35 +45,6 @@ export default function MetalPositionPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  const saveWeighment = async () => {
-    setSaving(true);
-    try {
-      const lines = Object.entries(weighInputs)
-        .filter(([, v]) => v !== '')
-        .map(([key, val]) => {
-          const [metal, purityPpt] = key.split('_');
-          return { metal, purityPpt: parseInt(purityPpt, 10), physicalFineWeightMg: Math.round(parseFloat(val) * 1000) };
-        });
-      const res = await fetch('/api/v1/metal-close/weigh', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lines }),
-      });
-
-      const json = await res.json();
-      if (json.ok) {
-        setWeighInputs({});
-        load();
-        alert('Weighment recorded. Variance calculated.');
-      } else {
-        alert(json.error || 'Failed to save weighment');
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
 
   if (error) return <p role="alert" className="p-6 text-sm text-danger">{error}</p>;
   if (!metals) return <p className="p-10 text-center text-sm text-text-muted">Working out the position…</p>;
@@ -184,44 +136,7 @@ export default function MetalPositionPage() {
         </>
       )}
 
-      {tab === 'weigh' && (
-        <section className="rounded-xl border border-hairline p-4 space-y-3">
-          {session && session.lines.length > 0 ? (
-            <ul className="divide-y divide-hairline">
-              {session.lines.map((line, i) => {
-                const variance = line.varianceMg ?? 0;
-                return (
-                  <li key={i} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-                    <span className="text-ink">
-                      {line.metal} · book {grams(line.bookFineWeightMg)}
-                      {line.physicalFineWeightMg != null && ` · weighed ${grams(line.physicalFineWeightMg)}`}
-                    </span>
-                    <span className={Math.abs(variance) <= 20 ? 'text-success' : 'text-danger'}>{variance > 0 ? '+' : ''}{grams(variance)}</span>
-                  </li>
-                );
-              })}
-              <li className="py-2 text-xs text-text-muted">Today: {session.status.toLowerCase().replace(/_/g, ' ')}. A difference within 0.020 g is accepted.</li>
-            </ul>
-          ) : (
-            <>
-              <p className="text-sm text-text-muted">No weighing recorded today. Enter the fine grams on your scale.</p>
-              <div className="grid sm:grid-cols-2 gap-2">
-                {TRAYS.map(({ key, label }) => (
-                  <label key={key} className="block text-xs text-text-muted space-y-1">
-                    <span>{label} (g)</span>
-                    <input type="number" step="0.001" min="0" value={weighInputs[key] ?? ''} onChange={(e) => setWeighInputs({ ...weighInputs, [key]: e.target.value })}
-                      className="w-full min-h-[44px] px-3 rounded-xl border border-hairline bg-canvas text-base text-ink" />
-                  </label>
-                ))}
-              </div>
-              <button type="button" onClick={saveWeighment} disabled={saving || !Object.values(weighInputs).some(Boolean)}
-                className="min-h-[48px] px-5 rounded-2xl bg-primary text-on-primary text-sm font-medium disabled:opacity-50">
-                {saving ? 'Saving…' : 'Record weighing'}
-              </button>
-            </>
-          )}
-        </section>
-      )}
+      {tab === 'weigh' && <TrayWeighing />}
     </div>
   );
 }

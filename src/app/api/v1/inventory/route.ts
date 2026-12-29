@@ -6,12 +6,12 @@ import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { Metal, MakingType, ItemStatus } from '@prisma/client';
-import { gramsToMg, mgToGrams } from '@/domain/weight';
-import { rupeesToPaise, paiseToRupees } from '@/domain/money';
-import { syncStock } from '@/server/services/stockLedger';
+import { mgToGrams } from '@/domain/weight';
+import { paiseToRupees } from '@/domain/money';
 import { guard } from '@/server/guard';
-import { shopRulesFrom, isLotCategory } from '@/domain/settings/shopRules';
 import { canSeeCost } from '@/server/permissions';
+import { checkPiece, sourceByKey } from '@/domain/inventory/intake';
+import { takeIntoStock } from '@/server/services/stockIntake';
 
 export const dynamic = 'force-dynamic';
 
@@ -209,15 +209,25 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Gross weight in Grams (g) is required' }, { status: 400 });
     }
 
-    const grossMg = gramsToMg(grossG);
-    const stoneMg = gramsToMg(parseFloat(stoneWeightGrams) || 0);
-    const netMg = Math.max(0, grossMg - stoneMg);
-
-    const tagNo = `TAG-${Date.now().toString().slice(-8)}`;
-    const generatedSku = sku?.trim() || `${category.toUpperCase().slice(0, 3)}-${Date.now().toString().slice(-4)}`;
-
-    const cRupees = parseFloat(costRupees) || 0;
-    const costPaise = cRupees > 0 ? rupeesToPaise(cRupees) : null;
+    const checked = checkPiece({
+      name,
+      category,
+      metal,
+      purityPpt,
+      grossGrams: grossG,
+      stoneGrams: stoneWeightGrams,
+      quantity,
+      huid,
+      costRupees,
+      makingType,
+      makingRupees: makingValueRupees,
+    });
+    if ('error' in checked) return NextResponse.json({ ok: false, error: checked.error }, { status: 400 });
+    const piece = checked.piece;
+    const netMg = piece.netMg;
+    if (piece.huid && (await db.inventoryItem.findFirst({ where: { huid: piece.huid, status: 'IN_STOCK' } }))) {
+      return NextResponse.json({ ok: false, error: `HUID ${piece.huid} is already in stock` }, { status: 400 });
+    }
 
     const attributesJson: any = {};
     if (purchaseTerms) attributesJson.purchaseTerms = purchaseTerms;
@@ -227,38 +237,30 @@ async function handlePOST(req: NextRequest) {
       attributesJson.settlementStatus = 'UNSETTLED';
       attributesJson.receivedDate = todayInIndia();
     }
+    const source = sourceByKey(String(body.source ?? ''))?.key ?? (purchaseTerms === 'ON_CREDIT_FLOATING_RATE' ? 'CREDIT' : 'OPENING');
 
-    const ruleRow = await db.setting.findUnique({ where: { key: 'shop.rules' } });
-    const rules = shopRulesFrom({ 'shop.rules': ruleRow?.value });
-
-    const newItem = await db.inventoryItem.create({
-      data: {
-        tagNo,
-        sku: generatedSku,
-        name: name.trim(),
-        metal: metal as Metal,
-        purityPpt: parseInt(purityPpt, 10) || 916,
-        category: category.trim(),
-        quantity: Math.max(1, parseInt(quantity, 10) || 1),
-        // Lot categories (Settings) are sold by weight; several pieces are counted; a single piece is its own
-        trackingMode: isLotCategory(rules, category) ? 'BULK_WEIGHT' : Number(quantity) > 1 ? 'COUNT' : 'UNIQUE',
-        wholesaleTouchPpt: wholesaleTouchPpt ? parseInt(wholesaleTouchPpt, 10) : null,
-        grossWeightMg: grossMg,
-        stoneWeightMg: stoneMg,
-        netWeightMg: netMg,
-        makingType: (makingType as MakingType) || MakingType.PER_GRAM,
-        makingValuePaise: rupeesToPaise(parseFloat(makingValueRupees) || 0),
-        costPaise,
-        ownership: ownership === 'MEMO_IN' ? 'MEMO_IN' : 'OWNED',
-        attributesJson: Object.keys(attributesJson).length > 0 ? attributesJson : undefined,
-        huid: huid?.trim() || null,
-        photoUrl: photoUrl || null,
-        createdById: user.id,
-      },
+    const newItem = await db.$transaction(async (tx) => {
+      const [made] = await takeIntoStock(tx, {
+        pieces: [
+          {
+            ...piece,
+            sku: sku?.trim() || undefined,
+            extra: {
+              wholesaleTouchPpt: wholesaleTouchPpt ? parseInt(wholesaleTouchPpt, 10) : null,
+              ownership: ownership === 'MEMO_IN' ? 'MEMO_IN' : 'OWNED',
+              attributesJson: Object.keys(attributesJson).length > 0 ? attributesJson : undefined,
+              photoUrl: photoUrl || null,
+            },
+          },
+        ],
+        source,
+        mode: body.paymentMode,
+        userId: user.id,
+        refType: 'INVENTORY',
+        batchId: `ONE-${Date.now()}`,
+      });
+      return made;
     });
-
-    await syncStock(db, [newItem.id], { type: 'ADDED', userId: user.id, refType: 'INVENTORY', refId: newItem.id });
-
 
     await writeAuditLog({
       userId: user.id,
@@ -276,6 +278,7 @@ async function handlePOST(req: NextRequest) {
       ok: true,
       data: {
         ...newItem,
+        costPaise: canSeeCost(user.role) && newItem.costPaise !== null ? newItem.costPaise.toString() : null,
         makingValuePaise: newItem.makingValuePaise.toString(),
         grossWeightGrams: grossG,
         netWeightGrams: mgToGrams(netMg),

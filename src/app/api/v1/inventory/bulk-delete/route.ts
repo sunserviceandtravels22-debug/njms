@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { writeAuditLog } from '@/server/audit';
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
+import { undoIntake } from '@/server/services/stockIntake';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,9 +29,13 @@ async function handlePOST(req: NextRequest) {
       );
     }
 
-    const result = await db.inventoryItem.deleteMany({
-      where: { id: { in: ids } },
-    });
+    const result = await db.$transaction(
+      async (tx) => {
+        for (const item of await tx.inventoryItem.findMany({ where: { id: { in: ids } } })) await undoIntake(tx, item, user.id);
+        return tx.inventoryItem.deleteMany({ where: { id: { in: ids } } });
+      },
+      { timeout: 60_000 },
+    );
 
     await syncStock(db, ids, { type: 'REMOVED', userId: user.id, reason: 'Bulk delete' });
 

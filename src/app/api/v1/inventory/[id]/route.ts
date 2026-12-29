@@ -9,6 +9,7 @@ import { Metal, MakingType, ItemStatus } from '@prisma/client';
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
 import { canSeeCost } from '@/server/permissions';
+import { restateCost, undoIntake } from '@/server/services/stockIntake';
 
 export const dynamic = 'force-dynamic';
 
@@ -126,6 +127,7 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
     });
 
     await syncStock(db, [params.id], { type: 'ADJUSTMENT', userId: user.id, refType: 'INVENTORY', refId: params.id, reason: body.reason || 'Item edited' });
+    if (updated.costPaise !== existing.costPaise) await db.$transaction((tx) => restateCost(tx, updated, user.id));
 
 
     await writeAuditLog({
@@ -180,8 +182,9 @@ async function handleDELETE(req: NextRequest, { params }: { params: { id: string
     if ((await billedItems([params.id])).length) {
       return NextResponse.json({ ok: false, error: 'This item is on a bill and cannot be deleted. Use a return instead.' }, { status: 409 });
     }
-    await db.inventoryItem.delete({
-      where: { id: params.id },
+    await db.$transaction(async (tx) => {
+      await undoIntake(tx, existing, user.id);
+      await tx.inventoryItem.delete({ where: { id: params.id } });
     });
     await syncStock(db, [params.id], { type: 'REMOVED', userId: user.id, refType: 'INVENTORY', refId: params.id, reason: 'Item deleted' });
 
