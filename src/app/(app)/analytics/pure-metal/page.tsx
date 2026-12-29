@@ -105,25 +105,8 @@ export default function PureMetalAnalyticsPage() {
     fetchBackupStatus();
   }, []);
 
-  const handleTriggerLocalBackup = async () => {
-    setBackupRunning(true);
-    try {
-      const res = await fetch('/api/v1/backup/status', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setActionMsg({ text: data.message });
-        fetchBackupStatus();
-      } else {
-        setActionMsg({ text: data.error || 'Backup failed', error: true });
-      }
-    } catch (e: any) {
-      setActionMsg({ text: e.message || 'Backup failed', error: true });
-    } finally {
-      setBackupRunning(false);
-    }
+  const handleTriggerLocalBackup = () => {
+    window.location.href = '/settings/backup';
   };
 
   return (
@@ -151,7 +134,7 @@ export default function PureMetalAnalyticsPage() {
         {/* Global Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href="/api/v1/backup/eod-archive"
+            href="/settings/backup"
             download
             className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-700 text-white font-extrabold text-xs rounded-xl hover:opacity-95 transition-all shadow-md"
           >

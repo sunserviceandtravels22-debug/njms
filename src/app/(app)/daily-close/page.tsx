@@ -95,7 +95,7 @@ export default function DailyClosePage() {
         </div>
         <div className="flex items-center gap-2">
           <a
-            href="/api/v1/backup/eod-archive"
+            href="/settings/backup"
             className="px-3.5 py-2 bg-surface-2 border border-border rounded-lg text-xs font-medium flex items-center gap-1.5 hover:bg-border/30"
           >
             <Download className="w-3.5 h-3.5" /> Download EOD Backup

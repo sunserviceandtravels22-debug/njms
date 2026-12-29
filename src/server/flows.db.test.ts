@@ -176,6 +176,28 @@ describe.skipIf(!enabled)('money and stock flows', () => {
     expect((await (await GET()).json()).ok).toBe(true);
   });
 
+  it('a backup restores into an empty database with the same totals, and a wrong key fails', async () => {
+    const { collect, seal, open, restore } = await import('@/server/backup/backupFormat');
+    const { PrismaClient } = await import('@prisma/client');
+    const { execSync } = await import('node:child_process');
+    const file = seal(await collect(db), 'test-key-test-key-test');
+    expect(() => open(file, 'another-key-another-key')).toThrow('Wrong backup key');
+
+    const url = process.env.DATABASE_URL!.replace(/\/([^/?]+)(\?.*)?$/, '/njms_restore');
+    execSync('npx prisma db push --skip-generate --accept-data-loss --force-reset', { env: { ...process.env, DATABASE_URL: url }, stdio: 'ignore' });
+    const target = new PrismaClient({ datasources: { db: { url } } });
+    try {
+      const backup = open(file, 'test-key-test-key-test');
+      await restore(target, backup);
+      const again = await collect(target);
+      expect(again.totals).toEqual(backup.totals);
+      expect(again.counts).toEqual(backup.counts);
+      await expect(restore(target, backup)).rejects.toThrow('not empty');
+    } finally {
+      await target.$disconnect();
+    }
+  }, 120_000);
+
   it('every accounts entry balances', async () => {
     const journals = await db.glJournal.findMany({ include: { lines: true } });
     for (const j of journals) {

@@ -23,7 +23,8 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "deploy:hostinger": "npm run build && echo 'Build complete. Upload .next, server.js, package.json, prisma/ to Hostinger.'",
     "postinstall": "prisma generate",
-    "test:db": "node scripts/test-db.mjs"
+    "test:db": "node scripts/test-db.mjs",
+    "backup:restore": "tsx scripts/restore-backup.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
