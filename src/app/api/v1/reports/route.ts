@@ -6,6 +6,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { monthStart, todayInIndia } from '@/domain/dates';
 import { paiseToRupees } from '@/domain/money';
+import { billProfit } from '@/domain/reports/profit';
 import { girviAccounts } from '@/server/services/girviAccount';
 import { isReturned } from '@/server/services/saleReversal';
 
@@ -13,6 +14,11 @@ export const dynamic = 'force-dynamic';
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const grams = (mg: number) => Math.round(mg) / 1000;
+
+function profitOf(s: { taxablePaise: bigint; serviceChargePaise: bigint; items: Array<{ name: string; totalPaise: bigint; costPaise: bigint | null }> }) {
+  const paise = billProfit({ ...s, items: s.items.map((i) => ({ totalPaise: i.totalPaise, costPaise: i.costPaise, returned: isReturned(i as never) })) });
+  return paise === null ? null : paiseToRupees(paise);
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -71,8 +77,8 @@ export async function GET(req: NextRequest) {
         customerName: s.customer?.name || 'Walk-in Customer',
         customerPhone: s.customer?.phone || '',
         sellingPrice: paiseToRupees(s.totalPaise),
-        // Profit needs the cost of each item recorded at sale
-        profit: null as number | null,
+        // Known only when every piece on the bill has its cost recorded
+        profit: profitOf(s),
         weightAtSale: grams(kept.reduce((n, i) => n + i.netWeightMg, 0)),
         paymentMethod: [...(modes.get(s.invoiceNo) ?? [])].join(' + ') || (s.paidPaise > 0n ? '' : 'UDHARI'),
         item: first
