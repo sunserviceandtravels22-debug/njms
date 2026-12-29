@@ -69,7 +69,7 @@ export async function GET() {
       vendorRupees: link ? paiseToRupees(link.allocatedPrincipalPaise) : 0,
       vendorRatePct,
       recall: link?.recallStatus ?? null,
-      daysWithVendor: link ? Math.max(0, Math.floor((Date.now() - (link.sentOn ?? link.loan.date).getTime()) / 86_400_000)) : null,
+      daysWithVendor: link ? Math.max(0, Math.floor((Date.now() - (link.sentOn ?? link.loan.date ?? new Date()).getTime()) / 86_400_000)) : null,
       ratioPct: figures.ratioPct,
       customerLtvPct: figures.customerLtvPct,
       vendorLtvPct: figures.vendorLtvPct,
