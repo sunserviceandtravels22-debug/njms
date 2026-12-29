@@ -53,7 +53,7 @@ export const SECTIONS: Section[] = [
     title: 'Shop',
     blurb: 'Printed on bills, tickets and messages.',
     fields: [
-      { id: 'name', label: 'Shop name', type: 'text', key: 'shop.name', fallback: '', required: true },
+      { id: 'name', label: 'Shop name', type: 'text', key: 'shop.name', fallback: 'Narayan Jewellers', required: true },
       { id: 'address', label: 'Address', type: 'textarea', key: 'shop.address', fallback: '' },
       { id: 'phone', label: 'Phone', type: 'text', key: 'shop.phone', fallback: '', pattern: /^[0-9+ ,/-]{6,40}$/, patternHelp: 'Digits, spaces and + only' },
       {
