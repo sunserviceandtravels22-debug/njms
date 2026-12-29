@@ -282,7 +282,7 @@ export default function SalesHistoryPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
           <Link
             href="/sales/pos"
             className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded-xl transition text-sm font-bold shadow-sm"

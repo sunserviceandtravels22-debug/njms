@@ -22,6 +22,7 @@
 | 2026-12-29 | Look changed to `DESIGN-airtable.md` in shared styles: colour tokens, type, radius, buttons; old pink and purple action colours replaced. Screen-by-screen layout work is still to do. |
 | 2026-12-29 | Billing screen rearranged (items first, bill details folded, payment column stays in view on PC, total and Take payment fixed on phone). The cart no longer starts with a sample 10 g item. Phone top bar no longer overflows. |
 | 2026-12-29 | Girvi list rearranged: cards with status in words and amount due today; calculator and rates closed by default; new loan form is full screen on phone with fixed Save. Not done: 5-step new loan flow, draft per step, photos on cards. |
+| 2026-12-29 | Width check of 40 list and form pages: no sideways spill at 360 px (after fixing Old Gold, Sales History and Reports) or 768 px. Phone form fields are 16 px and 44 px high everywhere. Not measured: pop-ups and detail pages. |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 
 ## Open questions (from PRD §9)

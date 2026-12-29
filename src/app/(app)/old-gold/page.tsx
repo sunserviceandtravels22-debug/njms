@@ -384,7 +384,7 @@ export default function OldGoldPage() {
       {/* Top Header & Navigation Tabs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Coins className="w-6 h-6 text-amber-500" />
             <h1 className="text-xl sm:text-2xl font-black text-text">Old Gold & Silver Valuation (Purana Sona)</h1>
             <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
@@ -569,7 +569,7 @@ export default function OldGoldPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleAddItem('GOLD')}
@@ -600,8 +600,8 @@ export default function OldGoldPage() {
                       : 'bg-slate-500/5 border-slate-500/20'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-border/50">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/50">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
                           it.metal === 'GOLD' ? 'bg-amber-500 text-white' : 'bg-slate-600 text-white'
@@ -619,7 +619,7 @@ export default function OldGoldPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={it.metal}
                         onChange={(e: any) => handleUpdateItem(it.id, 'metal', e.target.value)}

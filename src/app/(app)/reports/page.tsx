@@ -187,7 +187,7 @@ export default function ReportsPage() {
       <div className="bg-surface border border-border p-4 sm:p-6 rounded-2xl shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <BarChart3 className="w-5 h-5 text-primary" />
               <span className="text-[11px] font-bold text-primary uppercase tracking-wider">
                 NJMS Business Intelligence Core
@@ -224,7 +224,7 @@ export default function ReportsPage() {
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="date"
                 value={dateRange.start}
@@ -425,14 +425,14 @@ export default function ReportsPage() {
               </div>
               <div className="space-y-2">
                 <div className="flex justify-between items-center p-2 rounded-xl bg-surface-2 text-xs">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div className="w-2.5 h-2.5 rounded-full bg-amber-600"></div>
                     <span className="font-semibold text-text">Gold Stock</span>
                   </div>
                   <span className="font-bold text-text">{reportData.inventory?.goldMassGrams || 0} g</span>
                 </div>
                 <div className="flex justify-between items-center p-2 rounded-xl bg-surface-2 text-xs">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div className="w-2.5 h-2.5 rounded-full bg-slate-400"></div>
                     <span className="font-semibold text-text">Silver Stock</span>
                   </div>

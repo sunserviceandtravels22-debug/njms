@@ -153,3 +153,18 @@ body {
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: var(--border-strong);
 }
+
+/* Phones: every field is easy to tap and never triggers zoom on focus; grid cells may shrink */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .grid > * {
+    min-width: 0;
+  }
+}
