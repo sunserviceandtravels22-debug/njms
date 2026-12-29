@@ -4,6 +4,7 @@ import { getSessionUser } from '@/server/auth';
 import { MetalMasterService } from '@/server/services/metalMasterService';
 import { Metal } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { writeAuditLog } from '@/server/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +62,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         notes,
       });
 
+      await writeAuditLog({ userId: user.id, action: 'CUSTOMER_METAL_DEPOSIT', entity: 'Customer', entityId: params.id, after: { recorded: true } });
       return NextResponse.json({
         ok: true,
         message: 'Pure metal successfully credited to customer account',
@@ -86,6 +88,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         byUserId: user.id,
       });
 
+      await writeAuditLog({ userId: user.id, action: 'CUSTOMER_METAL_REDEEM', entity: 'Customer', entityId: params.id, after: { recorded: true } });
       return NextResponse.json({
         ok: true,
         message: 'Metal credit balance successfully redeemed',

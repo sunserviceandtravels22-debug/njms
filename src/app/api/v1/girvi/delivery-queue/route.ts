@@ -4,6 +4,7 @@ import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
 import { guard } from '@/server/guard';
+import { writeAuditLog } from '@/server/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -144,6 +145,7 @@ async function handlePOST(req: NextRequest) {
       });
     }
 
+    await writeAuditLog({ userId: user.id, action: 'GIRVI_HANDOVER_STATE', entity: 'GirviLoan', entityId: updated.id, after: { state: updated.handoverState, loanNo: updated.loanNo } });
     return NextResponse.json({ ok: true, data: updated });
   } catch (error: any) {
     console.error('Delivery queue update error:', error);

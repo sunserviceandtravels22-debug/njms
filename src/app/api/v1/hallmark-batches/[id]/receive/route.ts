@@ -4,6 +4,7 @@ import { getSessionUser } from '@/server/auth';
 import { HallmarkService } from '@/server/services/hallmarkService';
 import { safeJsonResponse } from '@/lib/json';
 import { guard } from '@/server/guard';
+import { writeAuditLog } from '@/server/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +27,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       userId: user.id,
     });
 
+    await writeAuditLog({ userId: user.id, action: 'HALLMARK_RECEIVED', entity: 'HallmarkBatch', entityId: params.id, after: { received: true } });
     return safeJsonResponse({ ok: true, data: updatedBatch });
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: error.message || 'Failed to receive hallmark batch' }, { status: 500 });

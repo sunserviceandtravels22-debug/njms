@@ -176,6 +176,7 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
 
           if (!check.isWithinTolerance) {
             await writeAuditLog({
+              tx,
               userId: user.id,
               action: 'SECURITY_WEIGHT_VARIANCE',
               entityId: jangadItem.id,

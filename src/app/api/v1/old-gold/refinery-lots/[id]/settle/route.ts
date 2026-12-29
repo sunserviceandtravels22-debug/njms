@@ -3,6 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
 import { guard } from '@/server/guard';
+import { writeAuditLog } from '@/server/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       return s;
     });
 
+    await writeAuditLog({ userId: user.id, action: 'REFINERY_LOT_SETTLED', entity: 'RefineryLot', entityId: params.id, after: { settled: true } });
     return safeJsonResponse({ ok: true, data: settlement });
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });

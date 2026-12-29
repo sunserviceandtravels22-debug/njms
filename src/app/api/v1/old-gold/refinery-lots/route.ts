@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
 import { PinGate } from '@/server/auth/pinGate';
 import { guard } from '@/server/guard';
+import { writeAuditLog } from '@/server/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,6 +85,7 @@ async function handlePOST(req: NextRequest) {
       },
     });
 
+    await writeAuditLog({ userId: user.id, action: 'REFINERY_LOT_SENT', entity: 'RefineryLot', entityId: String((lot as { id: string }).id), after: { sent: true } });
     return safeJsonResponse({ ok: true, data: lot });
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });

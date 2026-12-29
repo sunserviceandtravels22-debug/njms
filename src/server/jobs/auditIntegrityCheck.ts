@@ -26,7 +26,7 @@ export async function runAuditIntegrityCheck(): Promise<AuditCheckResult> {
     // Check if an open P0 exception already exists for this broken link
     const existing = await (db as any).exceptionRecord?.findFirst({
       where: {
-        kind: 'AUDIT_CHAIN_BROKEN',
+        exceptionType: 'AUDIT_CHAIN_BROKEN',
         entityId: brokenIdStr,
         status: 'OPEN',
       },
@@ -36,18 +36,15 @@ export async function runAuditIntegrityCheck(): Promise<AuditCheckResult> {
       const now = new Date();
       const slaDeadline = new Date(now.getTime() + 2 * 60 * 60 * 1000); // 2 hours SLA for P0
 
-      await (db as any).exceptionRecord.create({
+      await db.exceptionRecord.create({
         data: {
-          exceptionNo: `EXC-AUD-${Date.now().toString().slice(-6)}`,
-          detectedAt: now,
+          exceptionType: 'AUDIT_CHAIN_BROKEN',
           severity: 'P0',
-          kind: 'AUDIT_CHAIN_BROKEN',
           entityType: 'ActivityLog',
           entityId: brokenIdStr,
-          description: `Cryptographic audit hash chain broken at log ID #${brokenIdStr}. Potential database tampering or unauthorized row manipulation detected. Day close is blocked until resolved.`,
+          nextAction: 'Compare this log entry with the last backup',
           slaDeadline,
           status: 'OPEN',
-          impactPaise: BigInt(0),
         },
       });
     }
@@ -56,7 +53,7 @@ export async function runAuditIntegrityCheck(): Promise<AuditCheckResult> {
       valid: false,
       brokenAtId: brokenIdStr,
       scannedCount: count,
-      message: `Audit chain integrity failure: cryptographic signature mismatch at row #${brokenIdStr}`,
+      message: `An entry has been changed outside the app (entry ${brokenIdStr}).`,
     };
   }
 
@@ -64,6 +61,6 @@ export async function runAuditIntegrityCheck(): Promise<AuditCheckResult> {
     valid: true,
     brokenAtId: null,
     scannedCount: count,
-    message: `Audit chain verified successfully across ${count} entries. Zero tampering detected.`,
+    message: `No tampering found in ${count} protected entries.`,
   };
 }
