@@ -375,3 +375,88 @@ New libraries (TanStack Query, Radix/shadcn, react-hook-form) need your yes, per
 **Documents to update before this work:** `02_DESIGN.md` still describes different fonts, navigation and colours from the app; it must be rewritten from sections 21-24. `DESIGN-airtable.md` describes a third style and should be retired or marked old.
 
 **Questions:** which devices does the staff use (screen sizes)? Do you want the module colours as above, or a sample with two or three colour sets first? Is Hindi needed as the default for staff?
+
+## 26. Resources: repos, libraries, tools, components, research
+
+Nothing in this section is installed or newly downloaded. Each library needs your yes before it is added. Phase numbers are those of section 17.
+
+### 26.1 Reference code already on your PC
+`Downloads\files\njms-reference-repos\`: shadcn/ui (components), Serwist (offline app), react-pdf (PDF documents), prisma-examples (database transactions), zxing-js/browser (camera scanning), Noto Devanagari (Hindi font). Reading material only; the app gets libraries from npm.
+
+### 26.2 Libraries to add, by phase
+
+| Library | For | Licence | Phase |
+|---|---|---|---|
+| [ESLint](https://github.com/eslint/eslint), [Playwright](https://github.com/microsoft/playwright) | Lint and screen tests | MIT, Apache-2.0 | 0-1 |
+| [testcontainers-node](https://github.com/testcontainers/testcontainers-node) | Save and cancel tests on a real MariaDB (needs Docker) | MIT | 1 |
+| [rate-limiter-flexible](https://github.com/animir/node-rate-limiter-flexible) | Login lockout and rate limits | ISC | 2 |
+| [pino](https://github.com/pinojs/pino) | Server logs without personal data | MIT | 2 |
+| [Radix](https://github.com/radix-ui/primitives) with shadcn/ui | Dialogs, sheets, tabs, menus with keyboard support | MIT | 2b |
+| [react-hook-form](https://github.com/react-hook-form/react-hook-form) + [resolvers](https://github.com/react-hook-form/resolvers) | Forms checked with zod | MIT | 2b |
+| [TanStack Query](https://github.com/TanStack/query) | Screens refresh after a save | MIT | 2b |
+| [TanStack Table](https://github.com/TanStack/table), [Virtual](https://github.com/TanStack/virtual) | Sorting, columns, long lists | MIT | 2b |
+| [sonner](https://github.com/emilkowalski/sonner), [vaul](https://github.com/emilkowalski/vaul), [cmdk](https://github.com/dip/cmdk) | Messages, phone bottom sheet, search box | MIT | 2b |
+| [next-intl](https://github.com/amannn/next-intl) | Hindi and English | MIT | 2b |
+| [@axe-core/playwright](https://github.com/dequelabs/axe-core-npm) | Accessibility checks | MPL-2.0 | 2b |
+| [react-day-picker](https://github.com/gpbl/react-day-picker) | Date ranges in reports | MIT | 8 |
+| [react-pdf](https://github.com/diegomura/react-pdf) | Invoices and slips as files | MIT | 4 |
+| [zxing-js/browser](https://github.com/zxing-js/browser) | Camera scan | MIT | 4 |
+| [PapaParse](https://github.com/mholt/PapaParse) | CSV import with preview | MIT | 5 |
+| [Serwist](https://github.com/serwist/serwist) | Installable app, offline screen | MIT | 7 |
+
+Not in the project documents yet (need adding to `03_TECH.md`): testcontainers, rate-limiter, pino, TanStack Table and Virtual, sonner, vaul, cmdk, axe, react-day-picker.
+
+### 26.3 Code to study, not to copy
+
+| Project | Learn from it | Licence warning |
+|---|---|---|
+| [Apache Fineract](https://github.com/apache/fineract) | Loan schedules, part payments, allocation order, interest tests | Apache-2.0 |
+| [Formance Ledger](https://github.com/formancehq/ledger) | Add-only money ledger, reversals, duplicate keys | MIT |
+| [ERPNext](https://github.com/frappe/erpnext) | Stock ledger, serial and batch stock, accounting reports | GPL-3.0: ideas only, never copy code |
+| [Beancount](https://github.com/beancount/beancount) | Double-entry rules, balance checks | GPL-2.0: ideas only |
+| [OWASP ASVS](https://github.com/OWASP/ASVS) and [Cheat Sheets](https://github.com/OWASP/CheatSheetSeries) | Security checklist | CC BY-SA |
+
+### 26.4 Tools outside the app
+
+| Tool | Use |
+|---|---|
+| MariaDB client (`mariadb-dump`) | Full database dump and restore |
+| Windows Task Scheduler | Runs the backup pull on the shop PC |
+| [age](https://github.com/FiloSottile/age) | Encrypt backup files |
+| [rclone](https://github.com/rclone/rclone) or [restic](https://github.com/restic/restic) | Copy to the separate cloud account and drives |
+| [gitleaks](https://github.com/gitleaks/gitleaks) | Find passwords or tokens in the code |
+| Docker Desktop | Test copy of the database |
+| [QZ Tray](https://github.com/qzind/tray) (optional) | Print to thermal and label printers without the print window; check its licence and signing cost first |
+| Lighthouse, an uptime monitor, error tracking (optional) | Speed, downtime and crash alerts |
+
+**Hardware:** shop PC, USB barcode scanner, 80 mm receipt printer, label printer (model still to be told), A4 printer, two external drives, UPS for PC and router, one Android phone and one iPhone for testing.
+
+### 26.5 Components to build ourselves
+
+| Kind | Parts |
+|---|---|
+| Layout | PageShell, Tabs, DataList, Sheet/Dialog, FormLayout, StickyActionBar |
+| Inputs | Money, weight, purity, percent, phone, date, customer picker, scan box, photo capture, PIN |
+| Show | StatusChip, MoneyStrip, StatCard, ChartCard, Timeline, LTV/ratio meter, ledger table |
+| Flow | ConfirmSheet with amount, DraftBanner, toast, empty/error/offline states |
+| Domain (pure, tested) | Interest engine, pricing and GST, old metal valuation, LTV, stock totals, rounding |
+| Server | Posting service, reversal service, duplicate key, permission check, snapshot, report engine, backup exporter and restore checker |
+
+Several already exist (PinDialog, DraftBanner, MultiSelectList, PurityCombobox and others): check and reuse before building.
+
+### 26.6 Research: what is known and who must confirm
+
+One web search per topic on 29 December 2026. These are not legal or tax advice, and most sources are private websites.
+
+| Topic | What the search showed | Confirm with |
+|---|---|---|
+| Cash and PAN | Sources agree on a ₹2 lakh cash limit (same person, day, transaction or occasion) and PAN above ₹2 lakh, Form 97 replacing Form 60. Section and rule numbers under the new Act differ between sources ([IIFL](https://www.iifl.com/blogs/gold-loan/gold-cash-purchase-limit-india), [Jwero](https://jwero.ai/blog/cash-limit-pan-jewellery-sale)) | CA |
+| Girvi interest (UP) | The [UP Money-lending Act 1976](https://www.indiacode.nic.in/bitstream/123456789/11718/1/money_lending_(english).pdf) bars interest above government-notified rates. A [commercial guide](https://pawnsoftware.in/pages/gold-loan-interest-rules-india.html) points to a separate UP Pawn Brokers Act 1969 for pledge loans. Current cap, compounding rule and which Act applies to you: **not established** | Lawyer |
+| Hallmarking | BIS revised jeweller guidelines in July 2026 ([BIS](https://www.bis.gov.in/wp-content/uploads/2026/07/Guidelines-for-Jewellers.pdf), not read in full); HUID now covers silver hallmarking too ([AIR News](https://newsonair.gov.in/bis-expands-hallmark-unique-identification-based-silver-hallmarking-ecosystem/)) | Read the BIS document |
+| Hosting | Hostinger advertises daily and on-demand backups. Remote database access, scheduled jobs and how long backups are kept: **not found** | hPanel or support |
+| GST on old gold exchange, goods on approval, memo billing | Not researched successfully | CA |
+| Re-pledge above customer loan (s.179) | Not researched | Lawyer |
+
+**Still to research before the matching phase:** label printer commands (after you give the model); offline billing design; data protection duties for ID photos; multi-branch data separation.
+
+**From your shop:** printed samples of your current bill and girvi slip, one month of paper register (for the 30-day match), current interest and LTV rules, category and purity list, and staff names with roles.
