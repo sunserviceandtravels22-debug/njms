@@ -167,6 +167,40 @@ export async function POST(req: NextRequest) {
           });
         }
 
+        // The cashbook starts from these amounts. Earlier opening rows are cancelled by opposite rows.
+        const earlier = await tx.payment.findMany({ where: { refType: 'OPENING' } });
+        const cancelled = new Set(earlier.map((p) => p.reversedOfId).filter(Boolean));
+        for (const p of earlier.filter((p) => !p.reversedOfId && !cancelled.has(p.id))) {
+          await tx.payment.create({
+            data: {
+              businessDate: p.businessDate,
+              refType: 'OPENING',
+              refId: p.refId,
+              direction: p.direction === 'IN' ? 'OUT' : 'IN',
+              flowKind: 'OPENING_BALANCE',
+              mode: p.mode,
+              amountPaise: p.amountPaise,
+              reversedOfId: p.id,
+              createdById: user.id,
+            },
+          });
+        }
+        for (const [mode, rupees] of [['CASH', calcInput.cashRupees], ['BANK', calcInput.bankRupees]] as const) {
+          if (rupees <= 0) continue;
+          await tx.payment.create({
+            data: {
+              businessDate: opDateObj,
+              refType: 'OPENING',
+              refId: `OPEN-${openingDate.slice(0, 10)}`,
+              direction: 'IN',
+              flowKind: 'OPENING_BALANCE',
+              mode,
+              amountPaise: rupeesToPaise(rupees),
+              createdById: user.id,
+            },
+          });
+        }
+
         // Reverse any prior OPENING GL journal before posting updated opening journal
         const priorOpenings = await (tx as any).glJournal.findMany({
           where: { refType: 'OPENING', status: 'POSTED' },

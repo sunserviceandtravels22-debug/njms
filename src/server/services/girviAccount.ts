@@ -2,6 +2,7 @@
 // Loads a girvi loan's top-ups, receipts and waivers and works out what is due.
 import { FlowKind, PayRefType, type Prisma } from '@prisma/client';
 import { db } from '@/server/db';
+import { PAID_BEFORE_APP } from '@/server/services/openingEntries';
 import {
   calculateGirviAccount,
   type GirviAccount,
@@ -53,7 +54,9 @@ export async function girviAccountInputs(
         flowKind: { in: [FlowKind.GIRVI_LOAN_OUT, FlowKind.GIRVI_PRINCIPAL_IN, FlowKind.GIRVI_INTEREST_IN] },
       },
     }),
-    client.girviInterestLedger.findMany({ where: { girviId: { in: ids }, waivedInterestPaise: { gt: 0 } } }),
+    client.girviInterestLedger.findMany({
+      where: { girviId: { in: ids }, OR: [{ waivedInterestPaise: { gt: 0 } }, { waivedReason: PAID_BEFORE_APP }] },
+    }),
   ]);
 
   const reversed = new Set(payments.map((p) => p.reversedOfId).filter(Boolean));
@@ -84,8 +87,12 @@ export async function girviAccountInputs(
           };
         });
 
+      const beforeApp = waivers.filter((w) => w.girviId === loan.id && w.waivedReason === PAID_BEFORE_APP && w.createdAt.getTime() > after);
+
       // What was first lent: today's principal plus everything repaid, less the top-ups.
-      const repaid = received.filter((p) => p.flowKind === FlowKind.GIRVI_PRINCIPAL_IN).reduce((n, p) => n + p.amountPaise, 0n);
+      const repaid =
+        received.filter((p) => p.flowKind === FlowKind.GIRVI_PRINCIPAL_IN).reduce((n, p) => n + p.amountPaise, 0n) +
+        beforeApp.reduce((n, w) => n + w.openingPrincipalPaise - w.closingPrincipalPaise, 0n);
       const first = renewal ?? own.find((t) => t.kind === 'ORIGINAL');
       const base: GirviAdvance = {
         id: first?.id ?? loan.id,
@@ -108,8 +115,13 @@ export async function girviAccountInputs(
             interestPaise: p.flowKind === FlowKind.GIRVI_INTEREST_IN ? p.amountPaise : 0n,
           })),
           ...waivers
-            .filter((w) => w.girviId === loan.id && w.createdAt.getTime() > after)
+            .filter((w) => w.girviId === loan.id && w.waivedReason !== PAID_BEFORE_APP && w.createdAt.getTime() > after)
             .map((w) => ({ date: w.periodEnd, principalPaise: 0n, interestPaise: w.waivedInterestPaise })),
+          ...beforeApp.map((w) => ({
+            date: w.periodEnd,
+            principalPaise: w.openingPrincipalPaise - w.closingPrincipalPaise,
+            interestPaise: w.paidInterestPaise,
+          })),
         ],
         partialMonthRule: (loan.partialMonthRule as PartialMonthRule) || 'PRORATA_DAYS',
         minMonths: loan.minMonths ?? 1,

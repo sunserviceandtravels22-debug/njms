@@ -16,6 +16,7 @@ import {
   computeOpeningBalanceSummary,
   OpeningStockEntryInput,
 } from '@/domain/accounting/openingBalance';
+import OldEntries from '@/components/accounting/OldEntries';
 
 export default function OpeningBalancesPage() {
   const [loading, setLoading] = useState(true);
@@ -40,6 +41,11 @@ export default function OpeningBalancesPage() {
   const [ownerPin, setOwnerPin] = useState('');
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const refreshEntered = () =>
+    fetch('/api/v1/accounting/opening-balances', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((json) => json.ok && setLiveSummary(json.data.liveModulesSummary));
 
   useEffect(() => {
     fetch('/api/v1/accounting/opening-balances', { credentials: 'include' })
@@ -203,6 +209,16 @@ export default function OpeningBalancesPage() {
           </div>
         </div>
       )}
+
+      <OldEntries locked={isLocked} onSaved={refreshEntered} />
+
+      {liveSummary &&
+        (Math.round(liveSummary.activeGirviPrincipalRupees) !== Math.round(parseFloat(girviPrincipalRupees) || 0) ||
+          Math.round(liveSummary.openUdhariPrincipalRupees) !== Math.round(parseFloat(udhariReceivableRupees) || 0)) && (
+          <p className="text-xs text-danger">
+            Check before locking: the girvi or udhari totals you typed below do not match the entries saved above.
+          </p>
+        )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Assets & Liabilities Inputs */}
