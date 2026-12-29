@@ -3,6 +3,10 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
 import { Direction, PayRefType, FlowKind, PayMode } from '@prisma/client';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
+import { GlPostingService } from '@/server/services/glPosting';
+import { ensureAdvancePosted } from '@/server/services/orderAccounting';
+import { businessToday } from '@/server/services/saleReversal';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,9 +26,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (!order) return NextResponse.json({ ok: false, error: 'Custom order not found' }, { status: 404 });
     if (order.status === 'CANCELLED') return NextResponse.json({ ok: false, error: 'Order is already cancelled' }, { status: 400 });
 
+    if (order.status === 'DELIVERED') {
+      return NextResponse.json({ ok: false, error: 'This order is already delivered. Cancel or return its bill instead.' }, { status: 400 });
+    }
+
     const advancePaidPaise = BigInt(order.advanceDepositPaise || 0);
-    const forfeitPaise = BigInt(forfeitedPaise);
-    const refundPaise = advancePaidPaise > forfeitPaise ? advancePaidPaise - forfeitPaise : 0n;
+    const asked = BigInt(forfeitedPaise);
+    const forfeitPaise = asked < 0n ? 0n : asked > advancePaidPaise ? advancePaidPaise : asked;
+    const refundPaise = advancePaidPaise - forfeitPaise;
 
     const year = new Date().getFullYear();
     const count = (await (db as any).orderCancellationVoucher?.count().catch(() => 0)) || 0;
@@ -48,10 +57,28 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         },
       });
 
-      await tx.customOrder.update({
-        where: { id: order.id },
+      const claimed = await tx.customOrder.updateMany({
+        where: { id: order.id, status: order.status },
         data: { status: 'CANCELLED' },
       });
+      if (claimed.count !== 1) throw new Error('This order was just changed on another screen');
+
+      // The advance leaves "owed to customer": part is paid back, the kept part is income
+      await ensureAdvancePosted(tx, order, user.id, businessToday());
+      if (advancePaidPaise > 0n) {
+        await GlPostingService.postJournalEntry(tx, {
+          journalDate: businessToday(),
+          refType: 'ORDER_CANCEL',
+          refId: order.orderNo,
+          narration: `Order ${order.orderNo} cancelled: ${reason}`,
+          createdById: user.id,
+          lines: [
+            { accountCode: '2007', debitPaise: advancePaidPaise, creditPaise: 0n },
+            { accountCode: glAccountForPayMode(refundPaymentMode), debitPaise: 0n, creditPaise: refundPaise },
+            { accountCode: '3001', debitPaise: 0n, creditPaise: forfeitPaise },
+          ],
+        });
+      }
 
       // Post refund to cashbook if refund > 0
       if (refundPaise > 0n) {

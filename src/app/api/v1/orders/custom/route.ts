@@ -5,6 +5,7 @@ import { db } from '@/server/db';
 import { Metal, MakingType, PayRefType, FlowKind, Direction, PayMode } from '@prisma/client';
 import { gramsToMg, mgToGrams } from '@/domain/weight';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
+import { ensureAdvancePosted } from '@/server/services/orderAccounting';
 
 export const dynamic = 'force-dynamic';
 
@@ -149,7 +150,12 @@ export async function POST(req: NextRequest) {
       advanceDepositRupees = 0,
       customerMetalDepositedGrams = 0,
       customerMetalTouchPpt = 916,
+      paymentMode = 'CASH',
     } = body;
+
+    const advanceMode = (['UPI', 'BANK', 'CARD'].includes(String(paymentMode).toUpperCase())
+      ? String(paymentMode).toUpperCase()
+      : 'CASH') as PayMode;
 
     if (!customerId) {
       return NextResponse.json({ ok: false, error: 'Customer is required for custom order' }, { status: 400 });
@@ -235,12 +241,14 @@ export async function POST(req: NextRequest) {
             refId: created.id,
             direction: Direction.IN,
             flowKind: FlowKind.ORDER_ADVANCE,
-            mode: PayMode.CASH,
+            mode: advanceMode,
             amountPaise: advancePaise,
             createdById: user.id,
           },
         });
       }
+
+      await ensureAdvancePosted(tx, created, user.id, orderDateObj, advanceMode);
 
       return created;
     });

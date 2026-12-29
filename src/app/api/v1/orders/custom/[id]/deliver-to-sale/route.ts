@@ -4,6 +4,10 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { SaleStatus, PayRefType, FlowKind, Direction, PayMode } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
+import { glAccountForPayMode } from '@/server/services/girviCompliance';
+import { GlPostingService } from '@/server/services/glPosting';
+import { ensureAdvancePosted } from '@/server/services/orderAccounting';
+import { businessToday } from '@/server/services/saleReversal';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +40,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       );
     }
 
+    if (order.status === 'CANCELLED') {
+      return NextResponse.json({ ok: false, error: 'This order is cancelled' }, { status: 400 });
+    }
+
     const body = await req.json().catch(() => ({}));
     const {
       finalPriceRupees,
@@ -59,8 +67,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const advancePaise = order.advanceDepositPaise;
     const balancePaidPaise = rupeesToPaise(parseFloat(balancePaidRupees || '0'));
-    const totalPaidPaise = advancePaise + balancePaidPaise;
-    const promissoryPaise = totalPaise > totalPaidPaise ? totalPaise - totalPaidPaise : 0n;
+    const advanceUsedPaise = advancePaise < totalPaise ? advancePaise : totalPaise;
+    if (balancePaidPaise > totalPaise - advanceUsedPaise) {
+      return NextResponse.json({ ok: false, error: 'Amount received is more than the balance on this order' }, { status: 400 });
+    }
+    const totalPaidPaise = advanceUsedPaise + balancePaidPaise;
+    const promissoryPaise = totalPaise - totalPaidPaise;
 
     // Generate unique invoice number
     const now = new Date();
@@ -83,7 +95,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           invoiceNo,
           customerId: order.customerId,
           date: now,
-          gstEnabled: true,
+          // The quoted price is billed as is; no tax is worked out on order delivery yet
+          gstEnabled: false,
+          gstMode: 'EXEMPT',
           subtotalPaise: totalPaise,
           discountPaise: 0n,
           taxablePaise: totalPaise,
@@ -92,7 +106,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           oldGoldAdjPaise: 0n,
           totalPaise: totalPaise,
           paidPaise: totalPaidPaise,
-          advanceAdjustedPaise: advancePaise,
+          advanceAdjustedPaise: advanceUsedPaise,
           promissoryCreditPaise: promissoryPaise,
           status: SaleStatus.COMPLETED,
           idempotencyKey,
@@ -128,7 +142,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           data: {
             businessDate: now,
             refType: PayRefType.SALE,
-            refId: createdSale.id,
+            refId: invoiceNo,
             direction: Direction.IN,
             flowKind: FlowKind.SALE_RECEIPT,
             mode: paymentMode as PayMode,
@@ -138,9 +152,44 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         });
       }
 
+      // Unpaid balance goes on udhari so it shows on the customer's account
+      if (promissoryPaise > 0n) {
+        const credit = await tx.customerCredit.create({
+          data: {
+            creditNo: `CR-${invoiceNo}`,
+            saleId: createdSale.id,
+            customerId: order.customerId,
+            principalPaise: promissoryPaise,
+            outstandingPrincipalPaise: promissoryPaise,
+            agreementDate: now,
+            promiseDate: new Date(now.getTime() + 30 * 86400000),
+            notes: `Balance on order ${order.orderNo}`,
+            createdById: user.id,
+          },
+        });
+        await tx.sale.update({ where: { id: createdSale.id }, data: { creditId: credit.id } });
+      }
+
+      await ensureAdvancePosted(tx, order, user.id, businessToday());
+      if (totalPaise > 0n) {
+        await GlPostingService.postJournalEntry(tx, {
+          journalDate: businessToday(),
+          refType: 'POS_SALE',
+          refId: invoiceNo,
+          narration: `Order ${order.orderNo} delivered on ${invoiceNo}`,
+          createdById: user.id,
+          lines: [
+            { accountCode: '2007', debitPaise: advanceUsedPaise, creditPaise: 0n },
+            { accountCode: glAccountForPayMode(paymentMode), debitPaise: balancePaidPaise, creditPaise: 0n },
+            { accountCode: '1005', debitPaise: promissoryPaise, creditPaise: 0n },
+            { accountCode: '3001', debitPaise: 0n, creditPaise: totalPaise },
+          ],
+        });
+      }
+
       // 4. Update Custom Order status
       await tx.customOrder.update({
-        where: { id: order.id },
+        where: { id: order.id, status: order.status },
         data: {
           status: 'DELIVERED',
           convertedSaleId: createdSale.id,
