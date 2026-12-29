@@ -167,26 +167,34 @@ async function handlePOST(req: NextRequest) {
         ?? allDaily.find((r) => r.metal === 'SILVER')?.ratePaisePerGram;
       const sil925 = allDaily.find((r) => r.metal === 'SILVER' && r.purityPpt === 925)?.ratePaisePerGram;
 
-      if (g24 || sil) {
-        const fallback24 = g24 ?? BigInt(700_000);
-        const fallback22 = g22 ?? BigInt(Math.round(Number(fallback24) * 0.916));
-        const fallback18 = g18 ?? BigInt(Math.round(Number(fallback24) * 0.750));
-        const fallback14 = g14 ?? BigInt(Math.round(Number(fallback24) * 0.585));
-        const fallbackSil = sil ?? BigInt(85_000);
-        const fallbackSil925 = sil925 ?? BigInt(Math.round(Number(fallbackSil) * 0.925));
+      // Purities the person did not type follow the 24K and silver rates they did
+      const typed = (metal: string, purity: number) =>
+        Array.isArray(body.rates) && body.rates.some((r: any) => r.metal === metal && Number(r.purityPpt) === purity);
+      const share = (base: bigint, part: number) => BigInt(Math.round(Number(base) * part));
+      const gold = async (purity: number, part: number, current: bigint | undefined) => {
+        if (!g24) return current;
+        if (typed('GOLD', purity) && current) return current;
+        const rate = share(g24, part);
+        await saveDailyRate(todayObj, 'GOLD', purity, rate, null, user.id);
+        return rate;
+      };
+      const rate18 = await gold(750, 0.75, g18);
+      const rate14 = await gold(585, 0.585, g14);
+      let rate925 = sil925;
+      if (sil && !(typed('SILVER', 925) && sil925)) {
+        rate925 = share(sil, 0.925);
+        await saveDailyRate(todayObj, 'SILVER', 925, rate925, null, user.id);
+      }
 
-        if (!g18) await saveDailyRate(todayObj, 'GOLD', 750, fallback18, null, user.id);
-        if (!g14) await saveDailyRate(todayObj, 'GOLD', 585, fallback14, null, user.id);
-        if (!sil925) await saveDailyRate(todayObj, 'SILVER', 925, fallbackSil925, null, user.id);
-
+      if (g24 && sil) {
         await createSnapshot(
           {
-            gold24Paise: fallback24,
-            gold22Paise: fallback22,
-            gold18Paise: fallback18,
-            gold14Paise: fallback14,
-            silver999Paise: fallbackSil,
-            silver925Paise: fallbackSil925,
+            gold24Paise: g24,
+            gold22Paise: g22 ?? share(g24, 0.916),
+            gold18Paise: rate18!,
+            gold14Paise: rate14!,
+            silver999Paise: sil,
+            silver925Paise: rate925!,
             source: 'MANUAL',
             note: 'Updated via Rates Management',
           },

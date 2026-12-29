@@ -47,8 +47,13 @@ export function BullionRateTickerModal() {
   useEffect(() => {
     fetchRates();
     const handleRateUpdate = () => { fetchRates(); };
+    const open = () => setIsOpen(true);
     window.addEventListener('njms-rates-updated', handleRateUpdate);
-    return () => window.removeEventListener('njms-rates-updated', handleRateUpdate);
+    window.addEventListener('njms-open-rates', open);
+    return () => {
+      window.removeEventListener('njms-rates-updated', handleRateUpdate);
+      window.removeEventListener('njms-open-rates', open);
+    };
   }, []);
 
   const handleGold24Change = (val: string) => {

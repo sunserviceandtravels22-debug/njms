@@ -20,7 +20,8 @@ const ok = (r: { json: any }) => {
   expect(r.json.ok, JSON.stringify(r.json)).not.toBe(false);
   return r.json;
 };
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+// India days, as the app counts them
+const daysAgo = (n: number) => new Date(Date.now() + 5.5 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
 
 describe.skipIf(!enabled)('money and stock flows', () => {
   let db: typeof import('@/server/db').db;

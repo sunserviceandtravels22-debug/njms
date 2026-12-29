@@ -58,7 +58,7 @@ export async function GET() {
     const todo: Todo[] = [];
     const add = (t: Todo) => todo.push(t);
 
-    if (!rate) add({ key: 'rate', urgency: 1, title: 'Today’s metal rate is not set', detail: 'Bills use the last saved rate', href: '/dashboard', action: 'Set rate' });
+    if (!rate) add({ key: 'rate', urgency: 1, title: 'Today’s metal rate is not set', detail: 'Bills use the last saved rate', href: '/dashboard?rate=1', action: 'Set rate' });
 
     let udhariPaise = 0n;
     for (const c of credits) {
