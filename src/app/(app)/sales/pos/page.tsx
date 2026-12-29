@@ -39,6 +39,7 @@ import {
 import Link from 'next/link';
 import { useShopInfo } from '@/lib/useShopInfo';
 import { useShopRules } from '@/lib/useShopRules';
+import { QuickAddStock } from '@/components/pos/QuickAddStock';
 import { rateForPurity, type DayRates } from '@/domain/sales/rateForPurity';
 import { WEIGHT_TOLERANCE_MG } from '@/domain/inventory/stockState';
 
@@ -382,6 +383,7 @@ export default function PosSaleTerminalPage() {
   };
   const [serviceRupees, setServiceRupees] = useState('');
   const [serviceNote, setServiceNote] = useState('');
+  const [addingStock, setAddingStock] = useState(false);
 
   const handleAddStockItemToCart = (stockItem: any) => {
     const isGold = stockItem.metal === 'GOLD';
@@ -688,6 +690,19 @@ export default function PosSaleTerminalPage() {
             </div>
 
             {/* Stock status warning (SOLD / JANGAD / etc.) */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-text-muted">
+                {stockSearchQuery.trim() && !stockSearching && stockResults.length === 0 ? 'Nothing in stock matches.' : 'Only pieces in stock can be billed.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAddingStock(true)}
+                className="min-h-[44px] px-3 rounded-xl border border-hairline text-xs font-bold text-ink flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add to stock
+              </button>
+            </div>
+
             {stockWarning && (
               <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1487,6 +1502,15 @@ export default function PosSaleTerminalPage() {
           </div>
         </div>
       </form>
+
+      <QuickAddStock
+        open={addingStock}
+        startName={stockSearchQuery.trim()}
+        goldRate={gold24Rate}
+        silverRate={silver999Rate}
+        onClose={() => setAddingStock(false)}
+        onAdded={handleAddStockItemToCart}
+      />
 
       {cartItems.length > 0 && !completedSale && (
         <div className="lg:hidden fixed left-0 right-0 bottom-16 z-30 bg-canvas border-t border-hairline px-3 py-2 flex items-center justify-between gap-3">
