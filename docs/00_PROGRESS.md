@@ -27,6 +27,7 @@
 | 2026-12-29 | Shop rules in Settings; all-packets view with ratio meter; Customer 360 page; 21 reports with Excel/print; bills saved as issued and without made-up shop details; dashboard today figures; full encrypted backup and tested restore; staff logins, lockout, idle sign-out. 149 unit tests, 11 database flow tests, 44 pages opened on the built app. **Not done:** franchise/branches (after the 30-day paper check), document template editor, automatic off-site backup copies, splitting the large screens, Excel import of opening balances. |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 | 2026-12-29 | Planned, not built: wholesaler metal account (bhav katna), billing from stock only, metal position, menus. Waiting for owner answers: `docs/plans/2026-12-29-part1-wholesaler-metal-billing-plan.md`. Purchase-lot accounts posting is on a route no screen calls; the Rate Cut Queue posts nothing to accounts. | plan §1, §12 |
+| 2026-12-29 | Planned, not built: customer list and 360 (part2), bills, receipts, Khata 360 and calculations (part3), remaining items and build order (part4), in `docs/plans/2026-12-29-part*.md`. Found: profit and loss default period is empty from 1 Jan to 31 Mar; compound udhari restarts on payment; percent making of 100 reads as 100%. | part4 §3 |
 
 ## Open questions (from PRD §9)
 | # | Question | Answer | Blocks |
