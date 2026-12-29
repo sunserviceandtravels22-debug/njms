@@ -216,6 +216,7 @@ Second sale save path; `/pos` redirect page; two photo uploaders (`components/co
 | 0 | Full database dump now and prove a restore; revoke token; build test copy with dummy data | Restored totals match |
 | 1 | Urgent fixes U1-U11, each with a test; list affected girvi loans | Your test cases pass |
 | 2 | Settings centre, party, roles, approvals, audit | Permission tests pass |
+| 2b | UI foundation: colours, type, buttons, tabs, dialogs, messages, responsive list (sections 20-25) | Checks in section 25 pass on the shared parts |
 | 3 | Posting engine, cash, bank, accounts, cancel | Trial balance matches after every test |
 | 4 | Inventory movements, one sale path, invoices | Sale tests in sales document pass |
 | 5 | Old metal, memo-in, udhari ledger | Ledger tests pass |
@@ -248,3 +249,129 @@ The project rules say documents change before code. These conflict with your req
 7. Girvi day rule and compounding: what do you do at the counter today?
 8. Vendor amount above customer loan: warn with approval, or block (after legal advice)?
 9. Which database backup access does your Hostinger plan give?
+
+## 20. What the screens look like today (read from code, not viewed)
+
+| Finding | Count | Effect |
+|---|---|---|
+| Text set at 9-11 px | 680 places in 61 files | Hard to read; project rule says never below 12 |
+| Fields with text under 16 px | about 250 (rough count) | iPhone zooms in when you tap them |
+| Raw `<button>` vs the shared `Button` | 508 vs 5 uses | Sizes, colours and busy states differ screen to screen |
+| Browser `alert()` pop-ups | 126 in 27 files | Blocks the screen; no undo, no detail |
+| Screen-reader names (`aria-label`) | 4 | Icon buttons are silent |
+| Pop-ups marked as dialogs | 0 (59 full-screen overlays) | Focus escapes behind the pop-up; keyboard users get lost |
+| Keyboard focus ring (`focus-visible`) | none; only the shared button has a ring | Keyboard billing is hard to follow |
+| Tables vs the card/table component | 19 tables, component used once | Phone layout is uneven; each needs checking |
+| Route loading and error screens | 0 | Blank or crashed page on slow net |
+| Colours written directly in screens | 268 hex codes and about 2,500 fixed colour classes | A theme or colour change cannot be done in one place |
+| Dark theme | defined, no switch found | Unused |
+| Fonts | named, none loaded | Looks different per device; Hindi depends on the device |
+
+Contrast on white (4.5 needed for normal text): brand red 3.52, link blue 3.30, gold 3.19, green 3.77, mustard 2.25, soft grey 3.11. All fail for small text.
+
+## 21. Responsiveness: one layout system for every device
+
+| Width | Typical device | Navigation | Lists | Forms | Billing |
+|---|---|---|---|---|---|
+| 360-639 | Phone | Bottom bar (5) + More sheet | Cards | One column, sticky Save | Steps: customer, items, payment |
+| 640-767 | Large phone | Same | Cards, two across | Short fields paired | Steps |
+| 768-1023 | Tablet | Narrow icon rail | List + detail side by side | Two columns | Cart + summary |
+| 1024-1439 | Shop PC | Sidebar | Tables | Two columns | Cart and payment side by side |
+| 1440+ | Large screen | Sidebar | Tables, more columns | Width capped | Same, capped at 1440 |
+
+**Shared building blocks** (screens use only these): `PageShell` (title, actions, filters), `DataList` (table on PC, card on phone from one column definition), `Sheet/Dialog` (bottom sheet on phone, centred on PC), `FormLayout` with sticky action bar, `Tabs`, `StatCard`, `ChartCard`.
+
+**Rules:** no sideways page scroll; touch targets 44 px with 8 px gap; inputs 16 px; use `dvh` and safe areas; action bar stays above the keyboard; zoom never disabled; numbers use the number keypad; long Hindi names wrap.
+
+**Screen by screen on a phone**
+
+| Screen | Phone design |
+|---|---|
+| Billing | Scan box fixed on top; cart cards; total and **Take payment** fixed at bottom; payment as a sheet |
+| Girvi list | Card: photo, name, packet, amount due today, colour-and-word status; swipe is only a shortcut |
+| New girvi | 5 steps (customer, ornaments, weights and photos, terms, confirm), draft saved each step |
+| Vendor girvi | Card with ratio meter; tap for both ledgers |
+| Udhari | Person, total due, days late; Receive button on the card |
+| Customer 360 | Header + money strip that collapses on scroll; scrolling tab row |
+| Stock | Category cards with grams and pieces; filters in a sheet |
+| Reports | Summary and chart first; rows as cards; export through the share sheet |
+| Settings | Group list, then one group per page |
+
+Order of conversion by daily use: billing, girvi list and new girvi, udhari, customer 360, stock, vendor girvi, the rest. Split each large screen as it is converted.
+
+**Accessibility:** text size setting (Normal / Large / Extra large); 200% zoom without loss; every action by keyboard with a visible ring; labels tied to fields; errors read aloud; status always colour + icon + word; reduced-motion respected; Hindi/English everywhere; Noto Sans Devanagari bundled with the app.
+
+## 22. Colour and visual design
+
+Each area of the shop gets one colour, so you know where you are. Strong shade for text, buttons and active tab; pale tint for headers and cards. Every pair below passes 4.5 contrast on white and on its tint (computed).
+
+| Area | Strong | Tint |
+|---|---|---|
+| Brand / main action | `#BE123C` | `#FFF1F2` |
+| Sales | `#047857` | `#ECFDF5` |
+| Girvi (gold) | `#92400E` | `#FFFBEB` |
+| Vendor girvi | `#4338CA` | `#EEF2FF` |
+| Customers | `#0F766E` | `#F0FDFA` |
+| Udhari | `#9D174D` | `#FDF2F8` |
+| Old metal | `#C2410C` | `#FFF7ED` |
+| Stock | `#1D4ED8` | `#EFF6FF` |
+| Memo-in | `#7E22CE` | `#FAF5FF` |
+| Cash and accounts | `#3F6212` | `#F7FEE7` |
+| Reports | `#155E75` | `#ECFEFF` |
+| Settings | `#334155` | `#F8FAFC` |
+
+Status is separate and fixed: paid/safe `#15803D`, due soon `#A16207`, overdue/blocked `#B91C1C`, information `#1D4ED8`, always with icon and word. Money received and money paid show + and - signs, not colour alone. Metal chips: gold and silver.
+
+- **One source:** colours become named tokens; screens may not write hex or fixed colour classes (a lint check enforces it).
+- **Type:** 12 px minimum, body 16, headings 20-28; tabular figures, right-aligned money, `₹1,11,240`.
+- **Surfaces:** white cards on light grey page, one shadow level, 8 px fields, 12 px cards.
+- **Charts:** fixed series order checked for colour blindness; labels on the chart; same colour means the same thing everywhere.
+- **Themes:** light by default; dark switch only after every screen uses tokens (tints and strong shades need dark values).
+- **Preview first:** before converting screens, I make a clickable sample of billing, girvi list and customer 360 in these colours for you to approve.
+
+## 23. Tabs and buttons
+
+**Tabs**
+- One `Tabs` component. The chosen tab is kept in the address, so Back, refresh and shared links return to it.
+- Switching keeps your filters, scroll place and half-typed form.
+- Arrow keys move between tabs; on phones the row scrolls and the active tab stays visible.
+- Counts on tabs (Waiting queue 3). Each tab loads its own data with a placeholder, not a blank page.
+
+**Buttons** (one component, four kinds: main, second, quiet, danger)
+- One main button per screen or sheet, same place each time.
+- Label says the action: "Save bill", "Release girvi", never "OK".
+- On press: immediately busy and locked until the server answers; one press makes one record (U7).
+- Disabled buttons say why.
+- Money or delete actions open a confirm sheet with the amount and the result; PIN where required.
+- Add-only actions that are safe to undo show **Undo**; money entries are reversed with a reason instead.
+
+## 24. Smooth working
+
+| Need | What is built |
+|---|---|
+| Messages | One toast and banner system replaces all `alert()`/`confirm()` |
+| Waiting | Skeleton placeholders; progress bar for PDF, Excel, backup |
+| Errors | Plain words, what to do, **Retry**; typed data is never lost |
+| Empty lists | Say what to do next, with the button |
+| Weak internet | Offline banner; save is disabled or queued openly, never silently |
+| Fresh figures | Data fetching with caching (TanStack Query, already named in the tech document): a payment updates dashboard, ledger and lists without reload |
+| Drafts | Every long form autosaves and offers Resume |
+| Search | One global search (name, mobile, village, packet, bill, tag) from any screen |
+| Keyboard at counter | F2 new bill, F3 search, F4 take payment, F8 save, Esc close, Enter next field |
+| Unsaved changes | Warn before leaving |
+| Speed budget | First screen 3 s on 4G, screen change 1 s, scan to cart 0.3 s (from the PRD) |
+
+New libraries (TanStack Query, Radix/shadcn, react-hook-form) need your yes, per project rules.
+
+## 25. How we know it works
+
+- Screenshots at 360, 390, 768, 1024 and 1440 for every converted screen.
+- Automatic checks: no sideways scroll, targets 44 px, no text under 12 px, contrast and label scan.
+- Keyboard-only run of: bill, new girvi, take payment, release.
+- Real devices: one Android phone, one iPhone, the shop PC, scanner and printer.
+- Staff test: a new person makes a bill and takes a girvi payment without help; note where they stop.
+- Buttons: double-tap and slow-internet tests create one record.
+
+**Documents to update before this work:** `02_DESIGN.md` still describes different fonts, navigation and colours from the app; it must be rewritten from sections 21-24. `DESIGN-airtable.md` describes a third style and should be retired or marked old.
+
+**Questions:** which devices does the staff use (screen sizes)? Do you want the module colours as above, or a sample with two or three colour sets first? Is Hindi needed as the default for staff?
