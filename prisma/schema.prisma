@@ -139,6 +139,7 @@ enum PayRefType {
   TRANSFER
   OPENING
   REPLEDGE
+  SUPPLIER
 }
 
 enum VendorType {
@@ -584,6 +585,7 @@ model RateSnapshot {
 
 // ───────── Inventory (M3) ─────────
 model InventoryItem {
+  supplierBillLineId String? @db.VarChar(40) // the wholesaler bill it came on
   id               String        @id @default(cuid())
   tagNo            String        @unique @db.VarChar(30)  // Barcode tag number
   sku              String        @db.VarChar(60)
@@ -667,6 +669,7 @@ model Sale {
 }
 
 model SaleItem {
+  costPaise BigInt? // cost of the goods, fixed at the time of sale
   id               String        @id @default(cuid())
   saleId           String
   inventoryItemId String?
@@ -2478,4 +2481,93 @@ model DocumentSnapshot {
 
   @@unique([docType, refId])
   @@index([docNo])
+}
+
+// ───────── Wholesaler metal and money account (append-only) ─────────
+model SupplierBill {
+  id           String             @id @default(cuid())
+  billNo       String             @unique @db.VarChar(24)
+  vendorId     String             @db.VarChar(40)
+  vendorBillNo String?            @db.VarChar(40)
+  businessDate DateTime           @db.Date
+  makingPaise  BigInt             @default(0)
+  gstPaise     BigInt             @default(0)
+  rateFixed    Boolean            @default(false)
+  note         String?            @db.VarChar(255)
+  createdById  String             @db.VarChar(40)
+  createdAt    DateTime           @default(now())
+  lines        SupplierBillLine[]
+
+  @@index([vendorId, businessDate])
+}
+
+model SupplierBillLine {
+  id           String       @id @default(cuid())
+  billId       String
+  bill         SupplierBill @relation(fields: [billId], references: [id])
+  itemId       String       @db.VarChar(40)
+  tagNo        String       @db.VarChar(30)
+  name         String       @db.VarChar(120)
+  metal        Metal
+  purityPpt    Int
+  pieces       Int
+  grossMg      Int
+  netMg        Int
+  touchPpt     Int
+  owedFineMg   Int
+  rateDayPaise BigInt
+  makingPaise  BigInt       @default(0)
+  costPaise    BigInt
+
+  @@index([billId])
+  @@index([itemId])
+}
+
+model SupplierEntry {
+  id           String   @id @default(cuid())
+  vendorId     String   @db.VarChar(40)
+  businessDate DateTime @db.Date
+  type         String   @db.VarChar(12) // OPENING, BILL, CUT, PAY_MONEY, PAY_METAL, RETURN, ADJUST, CHARGE, REVERSAL
+  metal        String?  @db.VarChar(10) // set when grams change
+  fineMg       Int      @default(0) // + grams we owe more, − less
+  paise        BigInt   @default(0) // + rupees we owe more, − less
+  ratePaise    BigInt?
+  billId       String?  @db.VarChar(40)
+  paymentId    String?  @db.VarChar(40)
+  source       String?  @db.VarChar(12) // metal payments: OLD_METAL or BULLION
+  givenMg      Int      @default(0) // fine metal handed over to them
+  note         String?  @db.VarChar(255)
+  reversedOfId String?  @unique @db.VarChar(40)
+  createdById  String   @db.VarChar(40)
+  createdAt    DateTime @default(now())
+
+  @@index([vendorId, businessDate])
+}
+
+model SupplierLot {
+  id          String   @id @default(cuid())
+  vendorId    String   @db.VarChar(40)
+  metal       String   @db.VarChar(10)
+  side        String   @db.VarChar(8) // OWE (we owe) or ADVANCE (given ahead)
+  fineMg      Int
+  valuePaise  BigInt
+  billLineId  String?  @db.VarChar(40)
+  entryId     String   @db.VarChar(40)
+  lotDate     DateTime @db.Date
+  createdAt   DateTime @default(now())
+
+  @@index([vendorId, metal, side])
+  @@index([entryId])
+}
+
+model SupplierLotUse {
+  id         String   @id @default(cuid())
+  entryId    String   @db.VarChar(40)
+  lotId      String   @db.VarChar(40)
+  fineMg     Int // negative when a reversal gives grams back
+  valuePaise BigInt
+  createdAt  DateTime @default(now())
+
+  @@index([lotId])
+  @@index([entryId])
 }

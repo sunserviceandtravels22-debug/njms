@@ -50,6 +50,8 @@ export const STANDARD_SARAFA_ACCOUNTS = [
   { code: '2007', name: 'Customer Advances & Metal Credit', type: 'LIABILITY', normalBalance: 'CREDIT' },
   { code: '2008', name: 'Surplus Payable to Borrowers', type: 'LIABILITY', normalBalance: 'CREDIT' },
   { code: '2501', name: "Owner's Capital Account", type: 'EQUITY', normalBalance: 'CREDIT' },
+  { code: '2101', name: 'Wholesaler Metal Payable (rate open)', type: 'LIABILITY', normalBalance: 'CREDIT' },
+  { code: '4008', name: 'Metal Rate Loss', type: 'EXPENSE', normalBalance: 'DEBIT' },
   { code: '3001', name: 'Retail Jewelry Sales', type: 'INCOME', normalBalance: 'CREDIT' },
   { code: '3002', name: 'Making Charges Collected', type: 'INCOME', normalBalance: 'CREDIT' },
   { code: '3003', name: 'Girvi Interest Income', type: 'INCOME', normalBalance: 'CREDIT' },

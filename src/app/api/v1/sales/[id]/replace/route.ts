@@ -1,3 +1,4 @@
+import { postCost } from '@/server/services/costOfGoods';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -53,6 +54,13 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
 
     if (!newItem) {
       return NextResponse.json({ ok: false, error: 'Replacement inventory item not found' }, { status: 404 });
+    }
+
+    if (newItem.trackingMode !== 'UNIQUE' || newItem.quantity > 1) {
+      return NextResponse.json(
+        { ok: false, error: 'A lot cannot be exchanged whole. Return the old piece, then make a new bill for the pieces taken.' },
+        { status: 400 },
+      );
     }
 
     if (newItem.status !== 'IN_STOCK') {
@@ -115,8 +123,12 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
           makingType: newItem.makingType,
           makingValuePaise: newItem.makingValuePaise,
           totalPaise: newPricePaise,
+          costPaise: newItem.costPaise,
         },
       });
+
+      await postCost(tx, { date: now, refType: 'SALE_EXCHANGE', invoiceNo: sale.invoiceNo, userId: user.id, rows: [oldSaleItem], back: true });
+      await postCost(tx, { date: now, refType: 'SALE_EXCHANGE', invoiceNo: sale.invoiceNo, userId: user.id, rows: [newItem] });
 
       // 4. Update old sale item name to reflect replacement
       await tx.saleItem.update({

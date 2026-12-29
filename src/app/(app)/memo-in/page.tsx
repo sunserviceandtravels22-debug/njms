@@ -156,7 +156,7 @@ export default function MemoInListPage() {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <Link
-            href="/settlement-queue"
+            href="/wholesalers"
             className="px-4 py-2 rounded-xl border border-border bg-surface hover:bg-surface-2 text-xs font-bold transition-colors"
           >
             Settlement Queue

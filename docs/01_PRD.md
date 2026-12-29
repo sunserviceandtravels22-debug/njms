@@ -310,10 +310,13 @@ Priority: **P0** = required for go-live · **P1** = soon after · **P2** = later
 | FR-PUR-01 | Purchase lot ingestion: vendor, invoice no, total fine weight, basis (`RUPEE_FIXED` / `RATE_OPEN` / `METAL_ACCOUNT`) | P0 |
 | FR-PUR-02 | Rate-Open status flow: `RATE_OPEN → PARTLY_FIXED → FIXED → PAID` | P0 |
 | FR-PUR-03 | Settlement Queue: list open lots with age, fine grams open, mark-to-market exposure (₹ change per ±₹100/g rate move) | P1 |
-| FR-PUR-04 | Rate-Fixing Wizard: select lot → enter fine grams to fix + actual rate → preview metal value + GST → PIN confirm → append `RateFixEvent` + `ItemCostRevision` records (barcodes and listed prices unchanged) | P0 |
-| FR-PUR-05 | Bulk Rate Edit tool: filter items by vendor/date → preview old vs new cost → PIN confirm → append-only batch revision | P1 |
+| FR-PUR-04 | Rate cut (bhav katna): any grams, at an agreed rate, with PIN; moves the value from metal payable to money payable and records the difference as rate gain or loss. Item cost does not change | P0 |
+| FR-PUR-05 | Withdrawn 2026-12-29: item cost is not re-written after a rate cut (FR-PUR-04) | — |
 | FR-PUR-06 | Auto-tag `RATE_OPEN` / `RATE_PARTLY_FIXED` / `COST_REVISED` on customers whose girvi items belong to open purchase lots | P1 |
 | FR-PUR-07 | Cash Flow rule (invariant): inventory movements **never** auto-post cash rows; money moves only when an explicit vendor payment is recorded | P0 |
+| FR-PUR-08 | Pay a wholesaler in cash, UPI, bank, gold or silver, in part or full; return goods; opening balances, discounts and charges | P0 |
+| FR-PUR-09 | Append-only wholesaler ledger with separate fine-gram (per metal) and rupee balances; negative means paid in advance; mistakes are reversed | P0 |
+| FR-PUR-10 | Every gold or silver line on a bill is a stock item; its cost is recorded at sale | P0 |
 
 ---
 

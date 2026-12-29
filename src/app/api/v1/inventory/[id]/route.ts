@@ -1,3 +1,4 @@
+import { billedItems, editRefusal } from '@/server/services/itemLock';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -86,6 +87,22 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
     const sMg = stoneWeightGrams !== undefined ? gramsToMg(parseFloat(stoneWeightGrams) || 0) : existing.stoneWeightMg;
     const nMg = netWeightGrams !== undefined ? gramsToMg(parseFloat(netWeightGrams) || 0) : Math.max(0, gMg - sMg);
 
+    const refusal = await editRefusal(
+      params.id,
+      existing,
+      {
+        metal: metal !== undefined ? String(metal) : existing.metal,
+        purityPpt: purityPpt !== undefined ? parseInt(purityPpt, 10) : existing.purityPpt,
+        grossWeightMg: gMg,
+        stoneWeightMg: sMg,
+        netWeightMg: nMg,
+        costPaise: costRupees !== undefined && !(Number(costRupees) === 0 && existing.costPaise === null) ? rupeesToPaise(parseFloat(costRupees) || 0) : existing.costPaise,
+        status: status !== undefined ? String(status) : existing.status,
+      },
+      body.reason,
+    );
+    if (refusal) return NextResponse.json({ ok: false, error: refusal }, { status: 409 });
+
     const updated = await db.inventoryItem.update({
       where: { id: params.id },
       data: {
@@ -99,7 +116,7 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
         netWeightMg: nMg,
         makingType: makingType !== undefined ? (makingType as MakingType) : existing.makingType,
         makingValuePaise: makingValueRupees !== undefined ? rupeesToPaise(parseFloat(makingValueRupees) || 0) : existing.makingValuePaise,
-        costPaise: costRupees !== undefined ? rupeesToPaise(parseFloat(costRupees) || 0) : existing.costPaise,
+        costPaise: costRupees !== undefined && !(Number(costRupees) === 0 && existing.costPaise === null) ? rupeesToPaise(parseFloat(costRupees) || 0) : existing.costPaise,
         huid: huid !== undefined ? (huid ? huid.trim() : null) : existing.huid,
         status: status !== undefined ? (status as ItemStatus) : existing.status,
         photoUrl: photoUrl !== undefined ? photoUrl : existing.photoUrl,
@@ -158,6 +175,9 @@ async function handleDELETE(req: NextRequest, { params }: { params: { id: string
       return NextResponse.json({ ok: false, error: 'Inventory item not found' }, { status: 404 });
     }
 
+    if ((await billedItems([params.id])).length) {
+      return NextResponse.json({ ok: false, error: 'This item is on a bill and cannot be deleted. Use a return instead.' }, { status: 409 });
+    }
     await db.inventoryItem.delete({
       where: { id: params.id },
     });

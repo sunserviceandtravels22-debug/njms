@@ -149,7 +149,7 @@ const MAIN_MENU: MainMenuItem[] = [
       { label: 'Wholesaler Memo-In', labelHi: 'मेमो-इन स्टॉक', href: '/memo-in', roles: MANAGER_PLUS },
       { label: 'Predefined Partners', labelHi: 'होलसेलर व वेंडर', href: '/partners', roles: MANAGER_PLUS },
       { label: 'Metal Position (NOP)', labelHi: 'धातु स्थिति', href: '/inventory/metal-command', roles: MANAGER_PLUS },
-      { label: 'Rate Cut Queue', labelHi: 'भाव कटौती', href: '/settlement-queue', roles: MANAGER_PLUS },
+      { label: 'Wholesaler Accounts (Bhav Katna)', labelHi: 'होलसेलर खाता · भाव कटौती', href: '/wholesalers', roles: MANAGER_PLUS },
     ],
   },
   {

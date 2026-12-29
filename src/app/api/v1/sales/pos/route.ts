@@ -34,6 +34,7 @@ import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
 import { savedInvoice } from '@/server/services/invoice';
 import { BillLineError, stockLines } from '@/server/services/billLines';
+import { costOfSold, postCost } from '@/server/services/costOfGoods';
 
 export const dynamic = 'force-dynamic';
 
@@ -370,6 +371,8 @@ async function handlePOST(req: NextRequest) {
       });
 
       // Step B: Deduct Category Pieces & Weight or Mark Fully SOLD + Log Custody Movement
+      const uncosted = [...sale.items];
+      const sold: Array<{ metal: Metal; costPaise: bigint | null }> = [];
       for (const ci of computedItems) {
         if (ci.raw.inventoryItemId) {
           const inv = await tx.inventoryItem.findUnique({ where: { id: ci.raw.inventoryItemId } });
@@ -384,6 +387,14 @@ async function handlePOST(req: NextRequest) {
             if (count !== 1) throw new Error(`"${inv.name}" was just changed on another screen. Please try again.`);
           };
           {
+            // Cost leaves with the goods and is remembered on the bill line
+            const costPaise = costOfSold(inv, ci.calc.netWeightMg);
+            const lineIndex = uncosted.findIndex((l) => l.inventoryItemId === inv.id && l.netWeightMg === ci.calc.netWeightMg);
+            if (lineIndex >= 0) {
+              const [saleLine] = uncosted.splice(lineIndex, 1);
+              await tx.saleItem.update({ where: { id: saleLine.id }, data: { costPaise } });
+            }
+            sold.push({ metal: inv.metal, costPaise });
             const piecesSold = Math.max(1, Number((ci.raw as any).piecesSold || 1));
             const isLot = inv.trackingMode !== 'UNIQUE' || inv.quantity > 1;
 
@@ -396,6 +407,7 @@ async function handlePOST(req: NextRequest) {
                   grossWeightMg: left.grossWeightMg,
                   netWeightMg: left.netWeightMg,
                   status: left.emptied ? ItemStatus.SOLD : ItemStatus.IN_STOCK,
+                  ...(inv.trackingMode !== 'UNIQUE' && costPaise !== null ? { costPaise: inv.costPaise! - costPaise } : {}),
                 },
               }));
             } else {
@@ -426,6 +438,7 @@ async function handlePOST(req: NextRequest) {
         }
       }
 
+      await postCost(tx, { date: saleDate, refType: 'POS_SALE', invoiceNo, userId: user.id, rows: sold });
       await syncStock(tx, computedItems.map((c) => c.raw.inventoryItemId), { type: 'SALE', userId: user.id, refType: 'SALE', refId: sale.id });
 
       // Step C: Link Old Gold Vouchers to Sale

@@ -119,14 +119,6 @@ export default function JangadApprovalPage() {
   // Printable Challan Modal
   const [printingVoucher, setPrintingVoucher] = useState<JangadVoucherData | null>(null);
 
-  // Bhao Katna Modal
-  const [showBhaoModal, setShowBhaoModal] = useState(false);
-  const [bhaoItems, setBhaoItems] = useState<any[]>([]);
-  const [selectedBhaoItemIds, setSelectedBhaoItemIds] = useState<Set<string>>(new Set());
-  const [bhaoRateRupees, setBhaoRateRupees] = useState('');
-  const [bhaoBasis, setBhaoBasis] = useState<'PER_GRAM_FINE' | 'PER_GRAM_NET'>('PER_GRAM_FINE');
-  const [bhaoTouchBenchmark, setBhaoTouchBenchmark] = useState('830');
-  const [isSubmittingBhao, setIsSubmittingBhao] = useState(false);
 
   const fetchVouchers = async () => {
     setLoading(true);
@@ -174,7 +166,7 @@ export default function JangadApprovalPage() {
 
   // Load in-stock inventory items for new voucher
   useEffect(() => {
-    if (!showNewModal && !showBhaoModal) return;
+    if (!showNewModal) return;
     const loadItems = async () => {
       try {
         const res = await fetch(`/api/v1/inventory?status=IN_STOCK&search=${encodeURIComponent(itemSearch)}&limit=50`, {
@@ -184,7 +176,6 @@ export default function JangadApprovalPage() {
         if (data.ok) {
           const list = Array.isArray(data.data?.items) ? data.data.items : Array.isArray(data.data) ? data.data : [];
           setInStockItems(list);
-          if (showBhaoModal) setBhaoItems(list);
         }
       } catch (e) {
         console.error('Load inventory error', e);
@@ -192,7 +183,7 @@ export default function JangadApprovalPage() {
     };
     const t = setTimeout(loadItems, 300);
     return () => clearTimeout(t);
-  }, [itemSearch, showNewModal, showBhaoModal]);
+  }, [itemSearch, showNewModal]);
 
   // Handle open reconcile modal
   const openReconcileModal = (voucher: JangadVoucherData) => {
@@ -314,47 +305,6 @@ export default function JangadApprovalPage() {
     }
   };
 
-  // Submit Bhao Katna
-  const handleBhaoKatnaSubmit = async () => {
-    if (selectedBhaoItemIds.size === 0) {
-      alert('Please select at least one item for Bhao Katna rate fixing.');
-      return;
-    }
-    if (!bhaoRateRupees || parseFloat(bhaoRateRupees) <= 0) {
-      alert('Please enter a valid agreed metal rate per gram (₹/g).');
-      return;
-    }
-
-    setIsSubmittingBhao(true);
-    try {
-      const res = await fetch('/api/v1/inventory/bhao-katna', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          itemIds: Array.from(selectedBhaoItemIds),
-          agreedRateRupeesPerGram: parseFloat(bhaoRateRupees),
-          rateBasis: bhaoBasis,
-          targetBenchmarkTouchPpt: bhaoTouchBenchmark ? parseInt(bhaoTouchBenchmark, 10) : undefined,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.ok) {
-        setShowBhaoModal(false);
-        setSelectedBhaoItemIds(new Set());
-        setBhaoRateRupees('');
-        setActionMsg({ text: data.message });
-      } else {
-        alert(data.error || 'Bhao Katna failed');
-      }
-    } catch (e: any) {
-      alert(e.message || 'Bhao Katna error');
-    } finally {
-      setIsSubmittingBhao(false);
-    }
-  };
-
   // Aggregated totals
   const totalWeightOut = useMemo(() => {
     return vouchers
@@ -391,14 +341,6 @@ export default function JangadApprovalPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setShowBhaoModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-surface-2 hover:bg-border text-text font-bold text-xs rounded-xl border border-border transition-all"
-          >
-            <TrendingUp className="w-4 h-4 text-amber-500" />
-            <span>Bhao Katna (भाव काटना)</span>
-          </button>
-
           <button
             onClick={() => setShowNewModal(true)}
             className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-extrabold text-xs rounded-xl hover:opacity-95 transition-all shadow-md"
@@ -1169,137 +1111,6 @@ export default function JangadApprovalPage() {
                   <div className="text-[10px] text-gray-500">Authorized Counter Signatory</div>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 4: Bhao Katna (Rate Fixing) */}
-      {showBhaoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-surface border border-border rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-amber-500/10 text-amber-600 rounded-xl">
-                  <TrendingUp className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-base text-text">Bhao Katna (भाव काटना) Rate Fixing</h3>
-                  <p className="text-xs text-text-muted">Reconcile rate-open bullion & wholesale inventory costs</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowBhaoModal(false)}
-                className="p-1.5 rounded-lg text-text-muted hover:text-text hover:bg-surface-2"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="text-[11px] font-bold text-text uppercase">Agreed Metal Rate (₹/Gram) *</label>
-                  <input
-                    type="number"
-                    step="1"
-                    value={bhaoRateRupees}
-                    onChange={(e) => setBhaoRateRupees(e.target.value)}
-                    placeholder="e.g. 7500 (₹75,000/10g)"
-                    className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-xs font-mono font-bold text-text focus:outline-none focus:border-amber-500 mt-1"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-text uppercase">Rate Basis</label>
-                  <select
-                    value={bhaoBasis}
-                    onChange={(e) => setBhaoBasis(e.target.value as any)}
-                    className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-xs text-text focus:outline-none focus:border-amber-500 mt-1"
-                  >
-                    <option value="PER_GRAM_FINE">Pure Metal (Fine)</option>
-                    <option value="PER_GRAM_NET">Net Weight</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-text uppercase">Touch Benchmark Formula (Optional)</label>
-                <select
-                  value={bhaoTouchBenchmark}
-                  onChange={(e) => setBhaoTouchBenchmark(e.target.value)}
-                  className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-xs text-text focus:outline-none focus:border-amber-500 mt-1"
-                >
-                  <option value="830">Wholesale 83% Touch (75% → 83% standard conversion)</option>
-                  <option value="916">22K Standard 91.6% Touch</option>
-                  <option value="999">24K Fine 99.9% Touch</option>
-                </select>
-              </div>
-
-              {/* Select Items */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-text uppercase">
-                    Select Items for Cost Fixing ({selectedBhaoItemIds.size} selected)
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedBhaoItemIds.size === bhaoItems.length) setSelectedBhaoItemIds(new Set());
-                      else setSelectedBhaoItemIds(new Set(bhaoItems.map((i) => i.id)));
-                    }}
-                    className="text-xs text-primary font-bold hover:underline"
-                  >
-                    {selectedBhaoItemIds.size === bhaoItems.length ? 'Deselect All' : 'Select All'}
-                  </button>
-                </div>
-
-                <div className="max-h-48 overflow-y-auto border border-border rounded-xl divide-y divide-border bg-surface">
-                  {bhaoItems.map((item) => {
-                    const isSelected = selectedBhaoItemIds.has(item.id);
-                    return (
-                      <div
-                        key={item.id}
-                        onClick={() => {
-                          const next = new Set(selectedBhaoItemIds);
-                          if (isSelected) next.delete(item.id);
-                          else next.add(item.id);
-                          setSelectedBhaoItemIds(next);
-                        }}
-                        className={`p-2.5 text-xs cursor-pointer flex items-center justify-between transition-colors ${
-                          isSelected ? 'bg-amber-500/10' : 'hover:bg-surface-2'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <input type="checkbox" checked={isSelected} readOnly className="rounded text-amber-500" />
-                          <span className="font-mono font-bold text-text">{item.tagNo}</span>
-                          <span className="font-semibold text-text">{item.name}</span>
-                          <span className="text-text-muted">({item.netWeightGrams}g, {item.purityPpt} ppt)</span>
-                        </div>
-                        <span className="font-mono text-text-muted">
-                          Curr: ₹{item.costRupees ? item.costRupees.toLocaleString('en-IN') : '0'}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
-              <button
-                onClick={() => setShowBhaoModal(false)}
-                className="px-4 py-2 text-xs font-bold text-text-muted hover:text-text"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBhaoKatnaSubmit}
-                disabled={isSubmittingBhao}
-                className="px-6 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-extrabold text-xs rounded-xl hover:opacity-95 disabled:opacity-50 shadow-md"
-              >
-                {isSubmittingBhao ? 'Fixing Rates...' : 'Execute Bhao Katna'}
-              </button>
             </div>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { billedItems } from '@/server/services/itemLock';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -17,6 +18,14 @@ async function handlePOST(req: NextRequest) {
 
     if (!Array.isArray(ids) || ids.length === 0) {
       return NextResponse.json({ ok: false, error: 'Array of item ids is required' }, { status: 400 });
+    }
+
+    const locked = await billedItems(ids.map(String));
+    if (locked.length) {
+      return NextResponse.json(
+        { ok: false, error: 'These are on a bill and cannot be deleted: ' + locked.map((l) => l.label).join(', ') },
+        { status: 409 },
+      );
     }
 
     const result = await db.inventoryItem.deleteMany({

@@ -1,6 +1,8 @@
 // Implements: D12-WHS-01..27 | Doc: 13 §51, §52, §54
 // Service layer for receiving wholesaler memo-in lots, creating inventory items, holds, returns, and loss settlements.
 
+import { charge } from '@/server/services/wholesaler';
+import { owedFineMg } from '@/domain/wholesaler/lots';
 import { todayInIndia } from '@/domain/dates';
 import { db } from '@/server/db';
 import { Prisma, Metal, AlterPolicy, RateMode } from '@prisma/client';
@@ -382,15 +384,7 @@ export async function settleMemoLoss(
       data: { status: 'LOST', lossSettlementId: loss.id },
     });
 
-    await postSupplierPurchase(tx, {
-      refType: 'MEMO_LOSS',
-      refId: loss.id,
-      date: new Date(todayInIndia()),
-      userId,
-      paise: payablePaise,
-      account: '4002',
-      narration: 'Memo piece lost: owed to wholesaler',
-    });
+    await charge(tx, { vendorId: line.memoIn.wholesalerVendorId, userId, account: '4002', paise: payablePaise, note: 'Memo piece lost' });
 
     if (line.inventoryItemId) {
       await tx.inventoryItem.update({
@@ -616,15 +610,21 @@ export async function convertMemoToSale(
         { accountCode: '2003', debitPaise: 0n, creditPaise: tax - tax / 2n },
       ],
     });
-    await postSupplierPurchase(tx, {
-      refType: 'MEMO_PURCHASE',
-      refId: purchaseLot.id,
-      date: new Date(todayInIndia()),
-      userId,
-      paise: payablePaise,
-      account: '4003',
-      narration: `Memo piece bought from wholesaler for ${invoiceNo}`,
-    });
+    // Kept goods go on the wholesaler's account: rupees if the rate is fixed, grams if not
+    if (payablePaise !== null && payablePaise > 0n) {
+      await charge(tx, { vendorId: line.memoIn.wholesalerVendorId, userId, account: '4003', paise: payablePaise, note: `Memo piece on ${invoiceNo}` });
+    } else {
+      const rate = input.settlementRatePaisePerGram ?? input.retailRatePaisePerGram;
+      await charge(tx, {
+        vendorId: line.memoIn.wholesalerVendorId,
+        userId,
+        account: '4003',
+        metal: line.metal === 'SILVER' ? 'SILVER' : 'GOLD',
+        fineMg: owedFineMg(line.netMg, line.touchPpt),
+        ratePaise: rate,
+        note: `Memo piece on ${invoiceNo}, rate open`,
+      });
+    }
 
     // 7. Post to 5-Ledger central engine
     await PostingRules.postMemoInConvert(tx, {

@@ -130,6 +130,35 @@ describe.skipIf(!enabled)('money and stock flows', () => {
     expect((await db.repledgeLoan.findUniqueOrThrow({ where: { id: loan.id } })).status).toBe('CLOSED');
   });
 
+  it('records the cost of goods, and shows sold goods the wholesaler has not been paid for', async () => {
+    const w = await import('@/server/services/wholesaler');
+    const id = (await db.tradePartner.create({ data: { name: 'Cost Test', partnerType: 'WHOLESALER' } })).id;
+    const got = await db.$transaction((tx) =>
+      w.receiveGoods(tx, {
+        vendorId: id, userId: who.user.id, rateFixed: false, ratePaise: { GOLD: 1_000_000n },
+        lines: [{ name: 'Cost ring', category: 'Ring', metal: 'GOLD', purityPpt: 916, pieces: 1, grossMg: 10_000, stoneMg: 0, touchPpt: 920, makingPaise: 300_000n }],
+      }),
+    );
+    const item = await db.inventoryItem.findUniqueOrThrow({ where: { id: got.itemIds[0] } });
+    ok(await bill(item, 10));
+    const sale = await db.sale.findFirstOrThrow({ orderBy: { createdAt: 'desc' }, include: { items: true } });
+    expect(sale.items[0].costPaise).toBe(9_500_000n);
+    const cogs = async () => {
+      const s = await db.glLine.aggregate({ where: { account: { code: '4003' }, journal: { refId: sale.invoiceNo } }, _sum: { debitPaise: true, creditPaise: true } });
+      return (s._sum.debitPaise ?? 0n) - (s._sum.creditPaise ?? 0n);
+    };
+    expect(await cogs()).toBe(9_500_000n);
+    expect((await w.billLines(db, id))[0].lines[0].uncoveredMg).toBe(9_200);
+    expect((await w.balances(db, id)).get(id)!.goldMg).toBe(9_200);
+
+    const { POST: cancel } = await import('@/app/api/v1/sales/[id]/void/route');
+    ok(await call(cancel, { reason: 'test' }, { id: sale.id }));
+    expect((await w.billLines(db, id))[0].lines[0].uncoveredMg).toBe(0);
+    expect(await w.healthCheck(db)).toEqual([]);
+    const net = await db.glJournal.findMany({ where: { refId: sale.invoiceNo }, include: { lines: { include: { account: true } } } });
+    expect(net.flatMap((j) => j.lines).filter((l) => l.account.code === '4003').reduce((n, l) => n + l.debitPaise - l.creditPaise, 0n)).toBe(0n);
+  });
+
   it('cash book entries reach the accounts and reverse fully', async () => {
     await clearMoney();
     const { POST } = await import('@/app/api/v1/cash-txns/route');

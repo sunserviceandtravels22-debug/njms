@@ -805,3 +805,12 @@ Structured JSON logs with request id, user id, route, duration; no personal data
 - **Day close** locks entries up to the closed date; the owner can reopen.
 - **Backup:** `server/backup/backupFormat.ts`, AES-256-GCM with `BACKUP_ENCRYPTION_KEY` (required on the server); restore with `npm run backup:restore` into an empty database.
 - **Tests on a database:** `npm run test:db` (throwaway XAMPP database).
+
+## Wholesaler accounts (added 2026-12-29)
+
+- Tables: `SupplierBill`, `SupplierBillLine`, `SupplierEntry` (append-only), `SupplierLot`, `SupplierLotUse`.
+- One writer: `server/services/wholesaler.ts`; calculations in `domain/wholesaler/lots.ts`. Each entry locks the partner row.
+- Accounts: 2101 metal payable (rate open), 2001 money payable, 3004 rate gain, 4008 rate loss, 4003 cost of goods.
+- Routes: `/api/v1/wholesalers` (balances), `/:id/statement`, `/:id/bills`, `/:id/cuts`, `/:id/payments`, `/:id/returns`, `/:id/adjustments`, `/entries/:id/reverse`.
+- Retired: `/settlement-queue`, `/purchase-lots`, `/inventory/bhao-katna`. The old `PurchaseLot` rows stay, unused.
+- Rules and scenarios: `docs/plans/2026-12-29-part1b-wholesaler-scenarios-and-wiring.md`.

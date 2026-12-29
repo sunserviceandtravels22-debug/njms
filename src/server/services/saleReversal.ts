@@ -6,6 +6,7 @@ import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService, type GlLineInput } from '@/server/services/glPosting';
 import { PostingRules } from '@/server/services/postingRules';
 import { syncStock } from '@/server/services/stockLedger';
+import { postCost } from '@/server/services/costOfGoods';
 
 type Tx = Prisma.TransactionClient;
 
@@ -41,6 +42,8 @@ export async function restock(tx: Tx, sold: LoadedItem) {
           quantity: (gone ? 0 : item.quantity) + sold.piecesSold,
           grossWeightMg: (gone ? 0 : item.grossWeightMg) + sold.grossWeightMg,
           netWeightMg: (gone ? 0 : item.netWeightMg) + sold.netWeightMg,
+          // A lot gave up part of its cost at the sale; it gets it back
+          ...(item.trackingMode !== 'UNIQUE' && sold.costPaise !== null ? { costPaise: (item.costPaise ?? 0n) + sold.costPaise } : {}),
         },
   });
 }
@@ -172,6 +175,7 @@ export async function returnSaleItems(tx: Tx, saleId: string, input: ReturnInput
   }
 
   await syncStock(tx, items.map((i) => i.inventoryItemId), { type: 'SALE_RETURN', userId: input.userId, refType: 'SALE', refId: saleId, reason: input.reason });
+  await postCost(tx, { date: today, refType: 'SALE_RETURN', invoiceNo: sale.invoiceNo, userId: input.userId, rows: items, back: true });
 
   if (refund > 0n) {
     await tx.payment.create({

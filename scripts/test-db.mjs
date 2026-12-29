@@ -27,7 +27,7 @@ try {
     }
   }
   run('npx prisma db push --skip-generate');
-  run('npx vitest run src/server/flows.db.test.ts');
+  run('npx vitest run db.test --no-file-parallelism');
 } catch {
   failed = true;
 } finally {

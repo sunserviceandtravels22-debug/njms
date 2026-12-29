@@ -404,3 +404,5 @@ Print CSS: exact `@page` size, no browser headers/footers, black-on-white, minim
 ## Screens added 2026-12-29
 
 Customer page `/customers/[id]`; all reports `/reports/all`; all vendor packets (tab on Vendor Girvi); `/settings/backup`; `/settings/users`; shop rules on Settings; opening entries from paper books on Opening Balances; day open and reopen on Day Close.
+
+Wholesalers (`/wholesalers`, `/wholesalers/[id]`, S-24, S-25): balances in grams and rupees; tabs Statement, Receive goods, Cut rate, Pay, Bills and items, Adjust. The old Rate Cut Queue screen forwards here.
