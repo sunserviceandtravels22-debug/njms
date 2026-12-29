@@ -23,7 +23,7 @@ export async function GET() {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const todayDate = new Date(todayStr);
 
     const [
@@ -162,7 +162,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const todayDate = new Date(todayStr);
 
     await db.$transaction(async (tx) => {

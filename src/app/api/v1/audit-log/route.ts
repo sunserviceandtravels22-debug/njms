@@ -82,24 +82,4 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function DELETE(req: NextRequest) {
-  try {
-    const user = await getSessionUser();
-    if (!user || user.role !== 'OWNER') {
-      return NextResponse.json({ ok: false, error: 'Unauthorized: Only Owner can manage audit logs' }, { status: 401 });
-    }
-
-    const { searchParams } = new URL(req.url);
-    const id = searchParams.get('id');
-
-    if (id) {
-      await db.activityLog.delete({ where: { id: BigInt(id) } });
-    } else {
-      await db.activityLog.deleteMany({});
-    }
-
-    return NextResponse.json({ ok: true, message: 'Audit log trace cleared' });
-  } catch (error: any) {
-    return NextResponse.json({ ok: false, error: error.message || 'Failed to purge audit log' }, { status: 500 });
-  }
-}
+// No DELETE: the audit log is append-only.

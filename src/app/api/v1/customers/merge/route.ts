@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
+import { moveCustomerRecords } from '@/server/services/customerMerge';
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,10 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     await db.$transaction(async (tx: any) => {
-      await tx.sale.updateMany({
-        where: { customerId: duplicateCustomerId },
-        data: { customerId: primaryCustomerId },
-      });
+      await moveCustomerRecords(tx, duplicateCustomerId, primaryCustomerId);
 
       const updatedNotes = [primary.notes, duplicate.notes ? `[Merged from ${duplicate.name} (${duplicate.phone})]: ${duplicate.notes}` : '']
         .filter(Boolean)
