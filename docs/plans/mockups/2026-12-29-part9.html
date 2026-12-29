@@ -28,6 +28,7 @@ input{font:16px inherit;width:100%;min-height:48px;border:1px solid var(--line);
 .bad{color:var(--bad)}.ok{color:var(--ok)}
 .chip{display:inline-block;border-radius:999px;background:var(--cream);color:var(--ink);font-size:12px;padding:3px 10px}
 details{border-bottom:1px solid var(--line)}summary{list-style:none;cursor:pointer;min-height:52px;display:flex;align-items:center;justify-content:space-between;font-weight:500;color:var(--ink)}
+label{display:block;font-size:13px;color:var(--muted);margin-top:8px}summary small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
 details a{display:flex;align-items:center;min-height:44px;padding-left:14px;color:var(--body);text-decoration:none}
 .steps{display:flex;gap:4px;margin:8px 0}.steps i{flex:1;height:6px;border-radius:3px;background:var(--line)}.steps i.on{background:var(--ink)}
 .words{font-size:13px;color:var(--muted);margin-top:4px}
@@ -37,7 +38,7 @@ details a{display:flex;align-items:center;min-height:44px;padding-left:14px;colo
 <body>
 <div class="note">Mockup only. Every name and figure here is made up.</div>
 <nav class="pick">
-  <button data-s="menu" aria-selected="true">Phone menu</button><button data-s="day">Day close</button><button data-s="dash">Dashboard</button><button data-s="set">Settings</button><button data-s="profit">Profit</button>
+  <button data-s="menu" aria-selected="true">Phone menu</button><button data-s="day">Day close</button><button data-s="dash">Dashboard</button><button data-s="set">Settings</button><button data-s="profit">Profit</button><button data-s="add">Add many</button><button data-s="tray">Tray weighing</button><button data-s="cash">Cash &amp; bank</button><button data-s="log">Audit log</button>
 </nav>
 <div class="wrap">
 
@@ -116,6 +117,56 @@ details a{display:flex;align-items:center;min-height:44px;padding-left:14px;colo
   <div class="row"><span><b>Net profit</b></span><b class="ok">₹6,63,200</b></div>
   <p class="bad" style="margin-top:8px">₹1,85,000 of sales have no cost and are not in this figure.</p>
   <button class="solid">Enter the missing costs</button>
+</section>
+
+<section data-screen="add" hidden>
+  <h1>Add stock</h1>
+  <p><span class="chip">Bought and paid · Ring · 22K · ₹450/g making</span></p>
+  <h2>Piece 4</h2>
+  <label>Gross weight (g)<input inputmode="decimal" placeholder="from the scale"></label>
+  <label>Stone weight (g)<input inputmode="decimal" placeholder="0"></label>
+  <label>HUID<input placeholder="scan or type"></label>
+  <label>Cost (₹)<input inputmode="decimal"></label>
+  <button class="solid">Save and next</button>
+  <div class="row"><span>3 pieces so far<small>18.420 g gross · draft saved</small></span><button>Review</button></div>
+</section>
+
+<section data-screen="tray" hidden>
+  <h1>Tray weighing</h1>
+  <p><span class="chip">2 of 5 trays done</span></p>
+  <div class="row"><span>Rings tray<small class="ok">matches · 42 pieces</small></span><b>312.450 g</b></div>
+  <div class="row"><span>Chains tray<small class="bad">1.280 g short · 18 pieces</small></span><button>Find it</button></div>
+  <h2>Bangles tray</h2>
+  <div class="row"><span>Should weigh<small>12 pieces + 210 g tray</small></span><b>486.300 g</b></div>
+  <label>Scale shows (g)<input inputmode="decimal"></label>
+  <button class="solid">Save this tray</button>
+</section>
+
+<section data-screen="cash" hidden>
+  <h1>Cash and bank</h1>
+  <div class="grid">
+    <div class="card"><small>Drawer</small><b>₹2,45,300</b></div>
+    <div class="card"><small>Bank</small><b>₹18,20,000</b></div>
+    <div class="card"><small>UPI and card to arrive</small><b>₹42,000</b></div>
+    <div class="card"><small>Cheques waiting</small><b>2</b></div>
+  </div>
+  <div class="chips" style="display:flex;gap:8px;overflow-x:auto;padding:8px 0"><button>+ Money in</button><button>− Money out</button><button>Move</button><button>Count drawer</button></div>
+  <h2>Money out: what is this for?</h2>
+  <div class="grid"><button>Shop expense</button><button>Owner took out</button><button>Wholesaler</button><button>Cash to bank</button></div>
+  <h2>Today</h2>
+  <div class="row"><span>Tea and snacks<small>Shop expense · cash · drawer ₹2,45,300</small></span><b class="bad">− ₹240</b></div>
+  <div class="row"><span>Bill GST-12<small>Sale · UPI · open the bill</small></span><b class="ok">+ ₹42,000</b></div>
+</section>
+
+<section data-screen="log" hidden>
+  <h1>Audit log</h1>
+  <input placeholder="Search a name, bill, tag or amount" aria-label="Search the log" style="margin:8px 0">
+  <div class="chips" style="display:flex;gap:8px;overflow-x:auto;padding:4px 0"><button>Important</button><button>Money</button><button>Stock</button><button>Settings</button><button>Sign-ins</button></div>
+  <h2>Today</h2>
+  <details><summary><span>Staff reversed receipt RC-31, ₹5,000<small>11:05 · reason: wrong account</small></span></summary><a href="#">Before: paid ₹5,000 → After: reversed</a><a href="#">Open udhari UD-7</a></details>
+  <details><summary><span>Owner changed gold rate<small>10:02</small></span></summary><a href="#">₹14,100 → ₹14,250 a gram</a></details>
+  <details><summary><span>Manager changed ring TAG-123 weight<small>09:40 · weighed again</small></span></summary><a href="#">6.450 g → 6.300 g</a><a href="#">Open the item</a></details>
+  <p class="words">All entries since protection began are checked. Older ones are marked.</p>
 </section>
 </div>
 <script>
