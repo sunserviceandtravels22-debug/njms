@@ -110,7 +110,7 @@ export function BullionRateTickerModal() {
       {/* Top Header Ticker Pill */}
       <button
         onClick={() => setIsOpen(true)}
-        className="flex items-center gap-2 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all text-left group"
+        className="flex items-center gap-2 min-h-[44px] px-2.5 sm:px-3 rounded-xl whitespace-nowrap bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all text-left group"
         title="Click to adjust Today's Bullion Board Rates"
       >
         <span className="relative flex h-2 w-2">

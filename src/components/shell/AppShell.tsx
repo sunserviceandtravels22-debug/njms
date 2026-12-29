@@ -2,53 +2,18 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { GlobalSearchModal } from '../search/GlobalSearchModal';
 import { BullionRateTickerModal } from './BullionRateTickerModal';
 import { QuickActionMenu } from './QuickActionMenu';
-import {
-  Home,
-  Users,
-  ShieldCheck,
-  Building2,
-  ShoppingBag,
-  Sparkles,
-  Package,
-  Wallet,
-  BookOpen,
-  FileText,
-  Settings,
-  MoreHorizontal,
-  Search,
-  LogOut,
-  Globe,
-  ChevronDown,
-} from 'lucide-react';
+import { MoreHorizontal, Search, LogOut, Globe, ChevronDown, ChevronLeft, Home, ShoppingBag, ShieldCheck, Users } from 'lucide-react';
 import { SaveIndicator } from '../ui/SaveIndicator';
 import { AlertBell } from '../AlertBell';
 import SessionWatcher from './SessionWatcher';
-
-type UserRole = 'OWNER' | 'MANAGER' | 'STAFF' | 'ACCOUNTANT';
-
-interface NavSubItem {
-  label: string;
-  labelHi: string;
-  href: string;
-  roles?: UserRole[];
-}
-
-interface MainMenuItem {
-  id: string;
-  label: string;
-  labelHi: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  roles: UserRole[];
-  highlight?: boolean;
-  subItems?: NavSubItem[];
-}
+import PhoneMenu from './PhoneMenu';
+import { menuFor, placeOf, type UserRole } from './menu';
 
 interface AppShellProps {
   userRole?: string;
@@ -56,157 +21,6 @@ interface AppShellProps {
   userLang?: 'en' | 'hi';
   children: React.ReactNode;
 }
-
-const ALL_ROLES: UserRole[] = ['OWNER', 'MANAGER', 'STAFF', 'ACCOUNTANT'];
-const COUNTER_ROLES: UserRole[] = ['OWNER', 'MANAGER', 'STAFF'];
-const MANAGER_PLUS: UserRole[] = ['OWNER', 'MANAGER'];
-const FINANCE_ROLES: UserRole[] = ['OWNER', 'MANAGER', 'ACCOUNTANT'];
-
-// Exact 11-item Main Menu from NJMS UI Map
-const MAIN_MENU: MainMenuItem[] = [
-  {
-    id: 'home',
-    label: 'Home',
-    labelHi: 'मुख्य',
-    href: '/dashboard',
-    icon: Home,
-    roles: ALL_ROLES,
-    subItems: [
-      { label: 'Dashboard', labelHi: 'डैशबोर्ड', href: '/dashboard' },
-      { label: 'Alerts & Exceptions', labelHi: 'अलर्ट व अपवाद', href: '/alerts' },
-      { label: 'Exceptions Console', labelHi: 'अटके कार्य', href: '/exceptions', roles: MANAGER_PLUS },
-      { label: 'Saved Drafts', labelHi: 'ड्राफ्ट्स', href: '/drafts' },
-    ],
-  },
-  {
-    id: 'customers',
-    label: 'Customers',
-    labelHi: 'ग्राहक',
-    href: '/customers',
-    icon: Users,
-    roles: COUNTER_ROLES,
-    subItems: [
-      { label: 'Customer List', labelHi: 'ग्राहक सूची', href: '/customers' },
-      { label: 'Merge Duplicates', labelHi: 'डुप्लिकेट मिलाएं', href: '/customers/merge', roles: MANAGER_PLUS },
-    ],
-  },
-  {
-    id: 'girvi',
-    label: 'Girvi',
-    labelHi: 'गिरवी',
-    href: '/girvi',
-    icon: ShieldCheck,
-    roles: COUNTER_ROLES,
-  },
-  {
-    id: 'vendor-girvi',
-    label: 'Vendor Girvi',
-    labelHi: 'वेंडर गिरवी',
-    href: '/repledge',
-    icon: Building2,
-    roles: MANAGER_PLUS,
-    subItems: [
-      { label: 'Vendor Loans & Queue', labelHi: 'वेंडर खाता व कतार', href: '/repledge' },
-      { label: 'Custody & Lockers', labelHi: 'लॉकर रजिस्टर', href: '/custody' },
-    ],
-  },
-  {
-    id: 'sales-udhari',
-    label: 'Sales & Udhari',
-    labelHi: 'नया बिल · उधारी',
-    href: '/sales/pos',
-    icon: ShoppingBag,
-    roles: COUNTER_ROLES,
-    highlight: true,
-    subItems: [
-      { label: 'New Sale (POS)', labelHi: 'नया बिल', href: '/sales/pos' },
-      { label: 'Sales History', labelHi: 'बिक्री इतिहास', href: '/sales' },
-      { label: 'Udhari Ledger', labelHi: 'उधारी खाता', href: '/credit' },
-      { label: 'Old Gold & Silver', labelHi: 'पुराना सोना-चांदी', href: '/old-gold' },
-    ],
-  },
-  {
-    id: 'orders',
-    label: 'Orders',
-    labelHi: 'ऑर्डर',
-    href: '/orders/custom',
-    icon: Sparkles,
-    roles: COUNTER_ROLES,
-  },
-  {
-    id: 'wholesalers',
-    label: 'Wholesalers',
-    labelHi: 'होलसेलर',
-    href: '/wholesalers',
-    icon: Building2,
-    roles: MANAGER_PLUS,
-    subItems: [
-      { label: 'Balances & Bhav Katna', labelHi: 'खाता व भाव कटौती', href: '/wholesalers' },
-      { label: 'Memo (Approval) Stock', labelHi: 'मेमो-इन स्टॉक', href: '/memo-in' },
-      { label: 'Touch Schedules', labelHi: 'टच दरें', href: '/touch-schedules' },
-      { label: 'Add or Edit', labelHi: 'जोड़ें / बदलें', href: '/partners' },
-    ],
-  },
-  {
-    id: 'stock-metal',
-    label: 'Stock',
-    labelHi: 'स्टॉक',
-    href: '/inventory',
-    icon: Package,
-    roles: ALL_ROLES,
-    subItems: [
-      { label: 'Stock', labelHi: 'स्टॉक सूची', href: '/inventory' },
-      { label: 'Add Stock', labelHi: 'स्टॉक जोड़ें', href: '/inventory/new', roles: MANAGER_PLUS },
-      { label: 'Tag & Barcode', labelHi: 'टैग व बारकोड', href: '/barcode', roles: COUNTER_ROLES },
-      { label: 'Hallmarking & HUID', labelHi: 'हॉलमार्क HUID', href: '/inventory/hallmark', roles: COUNTER_ROLES },
-      { label: 'Jangad (Approval)', labelHi: 'जांगड़', href: '/inventory/jangad', roles: COUNTER_ROLES },
-      { label: 'Metal Position', labelHi: 'धातु स्थिति', href: '/inventory/metal-command', roles: MANAGER_PLUS },
-    ],
-  },
-  {
-    id: 'cash-bank',
-    label: 'Cash & Bank',
-    labelHi: 'गल्ला व बैंक',
-    href: '/cashbook',
-    icon: Wallet,
-    roles: ALL_ROLES,
-  },
-  {
-    id: 'accounts',
-    label: 'Accounts',
-    labelHi: 'खाते',
-    href: '/accounts',
-    icon: BookOpen,
-    roles: FINANCE_ROLES,
-    subItems: [
-      { label: 'Ledgers, Vouchers & Trial Balance', labelHi: 'खाता बही व वाउचर', href: '/accounts' },
-      { label: 'Opening Balances (Day 1)', labelHi: 'प्रारंभिक शेष', href: '/settings/opening-balances', roles: ['OWNER'] },
-      { label: 'Pure Metal Balance', labelHi: 'शुद्ध धातु', href: '/analytics/pure-metal' },
-      { label: 'Analytics', labelHi: 'विश्लेषण', href: '/analytics' },
-    ],
-  },
-  {
-    id: 'reports',
-    label: 'Reports',
-    labelHi: 'रिपोर्ट्स',
-    href: '/reports',
-    icon: FileText,
-    roles: FINANCE_ROLES,
-    subItems: [
-      { label: 'Report Centre', labelHi: 'रिपोर्ट केंद्र', href: '/reports' },
-      { label: 'All Reports', labelHi: 'सभी रिपोर्ट', href: '/reports/all' },
-      { label: 'Audit Log', labelHi: 'ऑडिट लॉग', href: '/audit-log', roles: MANAGER_PLUS },
-    ],
-  },
-  {
-    id: 'settings',
-    label: 'Settings',
-    labelHi: 'सेटिंग्स',
-    href: '/settings',
-    icon: Settings,
-    roles: ['OWNER', 'MANAGER'],
-  },
-];
 
 export const AppShell: React.FC<AppShellProps> = ({
   userRole = 'OWNER',
@@ -223,7 +37,10 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const normalizedRole = (userRole?.toUpperCase() as UserRole) || 'OWNER';
 
-  const visibleMenu = MAIN_MENU.filter((item) => item.roles.includes(normalizedRole));
+  const visibleMenu = menuFor(normalizedRole);
+  const here = placeOf(visibleMenu, pathname);
+  const tabs = here && here.group.subItems.length > 1 ? here.group.subItems : [];
+  const closeMenu = useCallback(() => setIsMoreOpen(false), []);
 
   useEffect(() => {
     try {
@@ -238,15 +55,9 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   // Auto-expand active menu group
   useEffect(() => {
-    const activeGroup = visibleMenu.find(
-      (item) =>
-        pathname === item.href ||
-        item.subItems?.some((s) => pathname === s.href || pathname.startsWith(s.href + '/'))
-    );
-    if (activeGroup?.subItems) {
-      setExpandedGroup(activeGroup.id);
-    }
-  }, [pathname]);
+    const place = placeOf(menuFor(normalizedRole), pathname);
+    if (place?.group.subItems.length) setExpandedGroup(place.group.id);
+  }, [pathname, normalizedRole]);
 
   const handleLogout = async () => {
     try {
@@ -305,14 +116,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         <nav className="flex-1 p-2.5 space-y-0.5 overflow-y-auto custom-scrollbar">
           {visibleMenu.map((item) => {
             const Icon = item.icon;
-            const hasSub = Boolean(item.subItems && item.subItems.length > 0);
-            const visibleSubs = (item.subItems || []).filter(
-              (s) => !s.roles || s.roles.includes(normalizedRole)
-            );
+            const visibleSubs = item.subItems;
+            const hasSub = visibleSubs.length > 0;
             const isDirectActive = pathname === item.href;
-            const isGroupActive =
-              isDirectActive ||
-              visibleSubs.some((s) => pathname === s.href || pathname.startsWith(s.href + '/'));
+            const isGroupActive = here?.group.id === item.id;
             const isOpen = expandedGroup === item.id;
 
             return (
@@ -401,7 +208,13 @@ export const AppShell: React.FC<AppShellProps> = ({
         {/* Top Navigation Bar (64px per DESIGN-airtable.md) */}
         <header className="bg-canvas border-b border-hairline h-16 px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-2 sm:gap-3">
-            <h2 className="font-medium text-base text-ink lg:hidden tracking-tight">NJMS</h2>
+            {pathname === '/dashboard' ? (
+              <h2 className="font-medium text-base text-ink lg:hidden tracking-tight">NJMS</h2>
+            ) : (
+              <button type="button" onClick={() => router.back()} aria-label="Back" className="lg:hidden h-11 w-9 -ml-1 flex items-center justify-center text-ink">
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+            )}
             <SessionWatcher />
             <BullionRateTickerModal />
             <span className="hidden sm:inline-flex">
@@ -415,21 +228,34 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               aria-label="Global Search (Ctrl+K)"
               onClick={() => setSearchOpen(true)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-body hover:bg-surface-soft hover:text-ink border border-hairline bg-canvas text-xs font-medium"
+              className="flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-[10px] text-body hover:bg-surface-soft hover:text-ink border border-hairline bg-canvas text-xs font-medium"
             >
               <Search className="w-3.5 h-3.5" />
               <span className="hidden md:inline">{lang === 'hi' ? 'खोजें' : 'Search'}</span>
               <kbd className="hidden md:inline text-[10px] font-medium px-1.5 py-0.5 bg-surface-soft border border-hairline rounded font-mono">⌘K</kbd>
             </button>
-            <button
-              onClick={toggleLanguage}
-              className="lg:hidden flex items-center gap-1 px-2 py-1 text-xs bg-surface-soft border border-hairline rounded-[6px] font-medium text-ink"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              {lang === 'hi' ? 'हिं' : 'EN'}
-            </button>
           </div>
         </header>
+
+        {tabs.length > 0 && (
+          <nav aria-label={`${here!.group.label} pages`} className="lg:hidden flex gap-1 overflow-x-auto border-b border-hairline px-2 bg-canvas">
+            {tabs.map((tab) => (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                aria-current={here!.href === tab.href ? 'page' : undefined}
+                ref={(el) => {
+                  if (el && here!.href === tab.href) el.parentElement!.scrollLeft = el.offsetLeft - 16;
+                }}
+                className={`shrink-0 min-h-[44px] inline-flex items-center px-3 text-sm border-b-2 ${
+                  here!.href === tab.href ? 'border-ink text-ink font-medium' : 'border-transparent text-muted'
+                }`}
+              >
+                {lang === 'hi' ? tab.labelHi : tab.label}
+              </Link>
+            ))}
+          </nav>
+        )}
 
         {/* Content Area */}
         <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">{children}</main>
@@ -464,55 +290,24 @@ export const AppShell: React.FC<AppShellProps> = ({
           })}
 
           <button
-            onClick={() => setIsMoreOpen(!isMoreOpen)}
+            onClick={() => setIsMoreOpen(true)}
             className="flex flex-col items-center justify-center flex-1 h-full py-1 text-xs font-medium text-muted hover:text-ink"
           >
             <MoreHorizontal className="w-5 h-5" />
-            <span className="mt-0.5 text-[11px]">{lang === 'hi' ? 'अन्य' : 'More'}</span>
+            <span className="mt-0.5 text-[11px]">{lang === 'hi' ? 'मेनू' : 'Menu'}</span>
           </button>
         </nav>
 
-        {/* Mobile "More" Bottom Sheet (11 Main Menu items) */}
         {isMoreOpen && (
-          <div
-            className="lg:hidden fixed inset-0 z-50 bg-black/50 flex flex-col justify-end animate-in fade-in"
-            onClick={() => setIsMoreOpen(false)}
-          >
-            <div
-              className="bg-canvas rounded-t-2xl p-5 space-y-4 border-t border-hairline max-h-[85dvh] overflow-y-auto custom-scrollbar"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="w-12 h-1 bg-hairline rounded-full mx-auto mb-1" />
-              <div className="flex items-center justify-between border-b border-hairline pb-3">
-                <h3 className="text-sm font-medium uppercase tracking-wider text-ink">
-                  {lang === 'hi' ? 'दुकान मेनू' : 'Main Menu'}
-                </h3>
-                <span className="text-xs text-muted">{normalizedRole}</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {visibleMenu.map((item) => {
-                  const Icon = item.icon;
-                  const active = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      onClick={() => setIsMoreOpen(false)}
-                      className={`flex items-center gap-2.5 p-3 rounded-[10px] border text-xs font-medium transition-colors ${
-                        active
-                          ? 'bg-primary text-on-primary border-primary'
-                          : 'bg-surface-soft hover:bg-surface-strong border-hairline text-ink'
-                      }`}
-                    >
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-on-primary' : 'text-ink'}`} />
-                      <span className="truncate">{lang === 'hi' ? item.labelHi : item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <PhoneMenu
+            menu={visibleMenu}
+            path={pathname}
+            lang={lang}
+            userName={userName}
+            onClose={closeMenu}
+            onLanguage={toggleLanguage}
+            onLogout={handleLogout}
+          />
         )}
       </div>
 
