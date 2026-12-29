@@ -70,6 +70,8 @@ interface InvoiceData {
   }>;
   totals: {
     grossAmount: number;
+    serviceCharge?: number;
+    serviceNote?: string;
     discount: number;
     taxableAmount: number;
     cgst: number;
@@ -369,6 +371,12 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
 
                 {/* Right: Calculations */}
                 <div className="space-y-1.5 border border-slate-300 rounded-xl p-4 bg-slate-50/70 font-mono">
+                  {(invoice.totals.serviceCharge ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>{invoice.totals.serviceNote || 'Repair / polish'}:</span>
+                      <span>₹{invoice.totals.serviceCharge!.toLocaleString('en-IN')}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-slate-600">
                     <span>Taxable Value:</span>
                     <span>₹{invoice.totals.taxableAmount.toLocaleString('en-IN')}</span>
@@ -471,6 +479,12 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
               </div>
 
               <div className="border-b border-dashed border-black pb-2 mb-2 space-y-1 text-right text-[10px]">
+                {(invoice.totals.serviceCharge ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span>{invoice.totals.serviceNote || 'Repair / polish'}:</span>
+                    <span>₹{invoice.totals.serviceCharge!.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span>Taxable:</span>
                   <span>₹{invoice.totals.taxableAmount.toLocaleString('en-IN')}</span>

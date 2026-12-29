@@ -55,6 +55,8 @@ export interface SarafaSaleItemComputation {
 export interface SaleTaxSummaryInput {
   items: SarafaSaleItemComputation[];
   invoiceDiscountPaise?: bigint;
+  /** Repair or polish charge: money only, no metal */
+  serviceChargePaise?: bigint;
   gstMode?: GstRegimeMode;
   isInterState?: boolean;
   gstRateBp?: number; // from settings; 300 = 3%
@@ -173,7 +175,7 @@ export function computeSarafaSaleItem(input: SarafaSaleItemInput): SarafaSaleIte
  * Computes invoice totals, dual GST regimes, round-off, and final payable.
  */
 export function computeSaleTaxSummary(input: SaleTaxSummaryInput): SaleTaxSummary {
-  const grossItemsPaise = input.items.reduce((sum, it) => sum + it.itemSubtotalPaise, 0n);
+  const grossItemsPaise = input.items.reduce((sum, it) => sum + it.itemSubtotalPaise, 0n) + (input.serviceChargePaise ?? 0n);
   const lineDiscountPaise = input.items.reduce((sum, it) => sum + it.discountPaise, 0n);
   const invoiceDiscountPaise = input.invoiceDiscountPaise || 0n;
   const totalDiscountPaise = lineDiscountPaise + invoiceDiscountPaise;

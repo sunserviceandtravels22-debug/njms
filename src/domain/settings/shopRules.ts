@@ -10,6 +10,10 @@ export interface ShopRules {
   udhariDueDays: number;
   udhariRatePct: number;
   lotCategories: string[]; // categories sold by weight from a lot
+  saleMakingGoldPerGram: number; // used when the item has no making charge of its own
+  saleMakingSilverPerGram: number;
+  saleWastagePct: number;
+  saleHallmarkRupees: number;
 }
 
 export const DEFAULT_RULES: ShopRules = {
@@ -22,6 +26,10 @@ export const DEFAULT_RULES: ShopRules = {
   udhariDueDays: 30,
   udhariRatePct: 1.5,
   lotCategories: [],
+  saleMakingGoldPerGram: 450,
+  saleMakingSilverPerGram: 150,
+  saleWastagePct: 5,
+  saleHallmarkRupees: 45,
 };
 
 const MODES = ['COMPOUND_YEARLY', 'COMPOUND_HALF_YEARLY', 'COMPOUND_MONTHLY', 'SIMPLE'] as const;
@@ -45,6 +53,10 @@ export function shopRulesFrom(settings: Record<string, unknown>): ShopRules {
     udhariDueDays: positive(saved.udhariDueDays, DEFAULT_RULES.udhariDueDays),
     udhariRatePct: positive(saved.udhariRatePct, DEFAULT_RULES.udhariRatePct),
     lotCategories: Array.isArray(saved.lotCategories) ? saved.lotCategories.map(String) : [],
+    saleMakingGoldPerGram: positive(saved.saleMakingGoldPerGram, DEFAULT_RULES.saleMakingGoldPerGram),
+    saleMakingSilverPerGram: positive(saved.saleMakingSilverPerGram, DEFAULT_RULES.saleMakingSilverPerGram),
+    saleWastagePct: positive(saved.saleWastagePct, DEFAULT_RULES.saleWastagePct),
+    saleHallmarkRupees: positive(saved.saleHallmarkRupees, DEFAULT_RULES.saleHallmarkRupees),
   };
 }
 

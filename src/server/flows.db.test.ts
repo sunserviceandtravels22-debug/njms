@@ -94,6 +94,31 @@ describe.skipIf(!enabled)('money and stock flows', () => {
     expect((await bill(piece, 8)).json.error).toContain('not in stock');
   });
 
+  it('bills only stock pieces, with metal and purity taken from stock', async () => {
+    const { POST } = await import('@/app/api/v1/sales/pos/route');
+    const typed = await call(POST, {
+      customerId,
+      items: [{ name: 'Typed ring', metal: 'GOLD', purityPpt: 916, grossWeightMg: 5000, ratePaisePerGram: '700000' }],
+      cashPaise: '3500000',
+    });
+    expect(typed.json.error).toContain('not a stock item');
+
+    const piece = await addStock('TRUE-RING', 6, 1);
+    ok(await bill(piece, 6, {}));
+    const line = await db.saleItem.findFirstOrThrow({ where: { inventoryItemId: piece.id } });
+    expect([line.metal, line.purityPpt, line.tagNo]).toEqual(['GOLD', 916, piece.tagNo]);
+
+    const light = await addStock('LIGHT-RING', 6, 1);
+    expect((await bill(light, 5)).json.error).toContain('give a reason');
+  });
+
+  it('takes a repair charge with no stock item, and the books balance', async () => {
+    const { POST } = await import('@/app/api/v1/sales/pos/route');
+    ok(await call(POST, { customerId, items: [], serviceChargePaise: '25000', serviceNote: 'Polish', cashPaise: '25750' }));
+    const sale = await db.sale.findFirstOrThrow({ orderBy: { createdAt: 'desc' } });
+    expect([sale.serviceChargePaise, sale.subtotalPaise, sale.serviceNote]).toEqual([25000n, 25000n, 'Polish']);
+  });
+
   it('cash book entries reach the accounts and reverse fully', async () => {
     await clearMoney();
     const { POST } = await import('@/app/api/v1/cash-txns/route');

@@ -33,6 +33,7 @@ import { takeFromLot, WEIGHT_TOLERANCE_MG } from '@/domain/inventory/stockState'
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
 import { savedInvoice } from '@/server/services/invoice';
+import { BillLineError, stockLines } from '@/server/services/billLines';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,7 +67,9 @@ async function handlePOST(req: NextRequest) {
       isInterState = false,
       invoiceDiscountPaise = 0,
       oldGoldPurchaseCostPaise = 0,
-      items = [],
+      items: screenItems = [],
+      serviceChargePaise = 0,
+      serviceNote,
       // Split Tenders
       cashPaise = 0,
       upiPaise = 0,
@@ -93,12 +96,19 @@ async function handlePOST(req: NextRequest) {
       notes,
     } = body;
 
-    if (!Array.isArray(items) || items.length === 0) {
+    const serviceCharge = BigInt(serviceChargePaise || 0);
+    if (serviceCharge < 0n) {
+      return NextResponse.json({ ok: false, error: 'A service charge cannot be less than zero.' }, { status: 400 });
+    }
+    if (!Array.isArray(screenItems) || (screenItems.length === 0 && serviceCharge === 0n)) {
       return NextResponse.json(
         { ok: false, error: 'At least one jewelry item is required in the sale cart' },
         { status: 400 }
       );
     }
+
+    // Metal lines must be stock pieces; metal and purity are taken from stock
+    const items = await stockLines(db, screenItems as SarafaSaleItemInput[]);
 
     // 1. Compute each line item with strict Sarafa mathematical formulas
     const computedItems = items.map((it: SarafaSaleItemInput, idx: number) => {
@@ -132,6 +142,7 @@ async function handlePOST(req: NextRequest) {
     const taxSummary = computeSaleTaxSummary({
       items: computedItems.map((c) => c.calc),
       invoiceDiscountPaise: BigInt(invoiceDiscountPaise || 0),
+      serviceChargePaise: serviceCharge,
       gstMode: billGstMode,
       gstRateBp: gstSetting.jewelleryBp,
       isInterState: Boolean(isInterState),
@@ -300,6 +311,8 @@ async function handlePOST(req: NextRequest) {
           date: saleDate,
           gstEnabled: billGstMode !== 'EXEMPT',
           subtotalPaise: taxSummary.grossItemsPaise,
+          serviceChargePaise: serviceCharge,
+          serviceNote: serviceCharge > 0n ? String(serviceNote || 'Repair / polish').slice(0, 120) : null,
           discountPaise: taxSummary.totalDiscountPaise,
           taxablePaise: taxSummary.taxableValuePaise,
           gstPaise: taxSummary.totalGstPaise,
@@ -608,6 +621,7 @@ async function handlePOST(req: NextRequest) {
       data: result,
     });
   } catch (error: any) {
+    if (error instanceof BillLineError) return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
     console.error('POS sale execution error:', error);
     return NextResponse.json(
       { ok: false, error: error.message || 'Failed to complete POS sale transaction' },

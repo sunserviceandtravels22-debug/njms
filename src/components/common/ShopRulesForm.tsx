@@ -30,6 +30,10 @@ export default function ShopRulesForm() {
       vendorSharePct: String(r.vendorSharePct),
       udhariDueDays: String(r.udhariDueDays),
       udhariRatePct: String(r.udhariRatePct),
+      saleMakingGoldPerGram: String(r.saleMakingGoldPerGram),
+      saleMakingSilverPerGram: String(r.saleMakingSilverPerGram),
+      saleWastagePct: String(r.saleWastagePct),
+      saleHallmarkRupees: String(r.saleHallmarkRupees),
       lotCategories: r.lotCategories.join(', '),
     }),
   );
@@ -57,6 +61,10 @@ export default function ShopRulesForm() {
             vendorSharePct: Number(form.vendorSharePct),
             udhariDueDays: Number(form.udhariDueDays),
             udhariRatePct: Number(form.udhariRatePct),
+            saleMakingGoldPerGram: Number(form.saleMakingGoldPerGram),
+            saleMakingSilverPerGram: Number(form.saleMakingSilverPerGram),
+            saleWastagePct: Number(form.saleWastagePct),
+            saleHallmarkRupees: Number(form.saleHallmarkRupees),
             lotCategories: form.lotCategories.split(',').map((c) => c.trim()).filter(Boolean),
           },
           },
@@ -96,6 +104,10 @@ export default function ShopRulesForm() {
         {number('Suggested vendor amount (% of customer loan)', 'vendorSharePct')}
         {number('Udhari due after (days)', 'udhariDueDays')}
         {number('Udhari interest % per month if late', 'udhariRatePct')}
+        {number('Gold making ₹ per gram (if the item has none)', 'saleMakingGoldPerGram')}
+        {number('Silver making ₹ per gram (if the item has none)', 'saleMakingSilverPerGram')}
+        {number('Wastage % on a new bill line', 'saleWastagePct')}
+        {number('Hallmark fee ₹ per piece', 'saleHallmarkRupees')}
         <label className="block text-xs text-muted space-y-1 sm:col-span-3">
           <span>Categories sold by weight from a lot (comma separated)</span>
           <input value={form.lotCategories} onChange={set('lotCategories')} placeholder="Payal, Bichiya" className={input} />

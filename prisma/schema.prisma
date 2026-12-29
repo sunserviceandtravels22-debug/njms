@@ -633,6 +633,8 @@ model InventoryItem {
 
 // ───────── Sales & POS (M5) ─────────
 model Sale {
+  serviceChargePaise BigInt  @default(0) // repair or polish: money only
+  serviceNote        String? @db.VarChar(120)
   id              String     @id @default(cuid())
   invoiceNo       String     @unique @db.VarChar(24)
   customerId      String?

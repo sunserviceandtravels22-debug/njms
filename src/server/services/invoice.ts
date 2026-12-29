@@ -113,6 +113,8 @@ export async function buildInvoice(saleId: string) {
       items,
       totals: {
         grossAmount: paiseToRupees(sale.subtotalPaise),
+        serviceCharge: paiseToRupees(sale.serviceChargePaise),
+        serviceNote: sale.serviceNote ?? '',
         discount: paiseToRupees(sale.discountPaise),
         taxableAmount: paiseToRupees(sale.taxablePaise),
         cgst: paiseToRupees(sale.cgstPaise),

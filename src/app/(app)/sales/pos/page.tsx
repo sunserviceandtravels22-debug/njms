@@ -37,22 +37,26 @@ import {
 } from '@/domain/sales/sarafaSaleCalc';
 import Link from 'next/link';
 import { useShopInfo } from '@/lib/useShopInfo';
+import { useShopRules } from '@/lib/useShopRules';
+import { rateForPurity, type DayRates } from '@/domain/sales/rateForPurity';
+import { WEIGHT_TOLERANCE_MG } from '@/domain/inventory/stockState';
 
 interface CartItem extends SarafaSaleItemInput {
   clientItemId: string;
   piecesSold?: number;
   availablePieces?: number;
   availableNetWeightMg?: number;
+  weightReason?: string;
 }
 
 export default function PosSaleTerminalPage() {
   // Rates & Cache
-  const [gold24Rate, setGold24Rate] = useState(7500);
-  const [gold22Rate, setGold22Rate] = useState(6870);
-  const [gold18Rate, setGold18Rate] = useState(5625);
-  const [gold14Rate, setGold14Rate] = useState(4388);
-  const [silver999Rate, setSilver999Rate] = useState(90);
-  const [silver925Rate, setSilver925Rate] = useState(83);
+  const [gold24Rate, setGold24Rate] = useState(0);
+  const [gold22Rate, setGold22Rate] = useState(0);
+  const [gold18Rate, setGold18Rate] = useState(0);
+  const [gold14Rate, setGold14Rate] = useState(0);
+  const [silver999Rate, setSilver999Rate] = useState(0);
+  const [silver925Rate, setSilver925Rate] = useState(0);
   const [ratesLoading, setRatesLoading] = useState(false);
 
   // Invoice Header
@@ -297,13 +301,13 @@ export default function PosSaleTerminalPage() {
     try {
       const res = await fetch('/api/v1/rates', { credentials: 'include' });
       const json = await res.json();
-      if (json.ok && json.summary) {
-        setGold24Rate(json.summary.gold24PerGram || 7500);
-        setGold22Rate(json.summary.gold22PerGram || 6870);
-        setGold18Rate(json.summary.gold18PerGram || 5625);
-        setGold14Rate(json.summary.gold14PerGram || 4388);
-        setSilver999Rate(json.summary.silver999PerGram || 90);
-        setSilver925Rate(json.summary.silver925PerGram || 83);
+      if (json.ok && json.summary?.hasDbRates) {
+        setGold24Rate(json.summary.gold24PerGram);
+        setGold22Rate(json.summary.gold22PerGram);
+        setGold18Rate(json.summary.gold18PerGram);
+        setGold14Rate(json.summary.gold14PerGram);
+        setSilver999Rate(json.summary.silver999PerGram);
+        setSilver925Rate(json.summary.silver925PerGram);
       }
     } catch (err) {
       console.error('Failed to load rates', err);
@@ -365,40 +369,31 @@ export default function PosSaleTerminalPage() {
     return () => clearTimeout(timer);
   }, [stockSearchQuery]);
 
-  // Cart operations
-  const handleAddBlankItem = (metal: 'GOLD' | 'SILVER' = 'GOLD') => {
-    const rate = metal === 'GOLD' ? gold22Rate : silver925Rate;
-    setCartItems((prev) => [
-      ...prev,
-      {
-        clientItemId: Date.now().toString(),
-        name: metal === 'GOLD' ? 'Gold Ornament' : 'Silver Article',
-        metal,
-        purityPpt: metal === 'GOLD' ? 916 : 925,
-        grossWeightMg: 5000,
-        tareWeightMg: 0,
-        stoneWeightMg: 0,
-        stoneCarats: 0,
-        ratePaisePerGram: BigInt(rate * 100),
-        wastagePercent: metal === 'GOLD' ? 5.0 : 0,
-        makingType: 'PER_GRAM',
-        makingValuePaise: metal === 'GOLD' ? 45000n : 15000n,
-        hallmarkingFeePaise: 4500n,
-        discountPaise: 0n,
-        hsn: metal === 'GOLD' ? '7113' : '7114',
-      },
-    ]);
+  // Cart operations. Only stock pieces can be billed.
+  const rules = useShopRules();
+  const dayRates: DayRates = {
+    gold24: gold24Rate,
+    gold22: gold22Rate,
+    gold18: gold18Rate,
+    gold14: gold14Rate,
+    silver999: silver999Rate,
+    silver925: silver925Rate,
   };
+  const [serviceRupees, setServiceRupees] = useState('');
+  const [serviceNote, setServiceNote] = useState('');
 
   const handleAddStockItemToCart = (stockItem: any) => {
     const isGold = stockItem.metal === 'GOLD';
-    const rate = isGold
-      ? stockItem.purityPpt === 750
-        ? gold18Rate
-        : stockItem.purityPpt === 585
-        ? gold14Rate
-        : gold22Rate
-      : silver925Rate;
+    const rate = rateForPurity(stockItem.metal, stockItem.purityPpt, dayRates);
+    if (!rate) {
+      setStockWarning('Set today’s metal rate before billing.');
+      return;
+    }
+    // The piece's own making charge; the shop default only when it has none
+    const ownMaking = BigInt(Math.round(Number(stockItem.makingValueRupees || 0) * 100));
+    const makingType = ownMaking > 0n ? stockItem.makingType || 'PER_GRAM' : 'PER_GRAM';
+    const makingValuePaise =
+      ownMaking > 0n ? ownMaking : BigInt(Math.round((isGold ? rules.saleMakingGoldPerGram : rules.saleMakingSilverPerGram) * 100));
 
     const totalPcs = Math.max(1, Number(stockItem.quantity || 1));
     const totalGrossG = Number(stockItem.grossWeightGrams || 0);
@@ -427,11 +422,11 @@ export default function PosSaleTerminalPage() {
         tareWeightMg: defaultTareMg,
         stoneWeightMg: 0,
         stoneCarats: 0,
-        ratePaisePerGram: BigInt(rate * 100),
-        wastagePercent: 5.0,
-        makingType: 'PER_GRAM',
-        makingValuePaise: 45000n,
-        hallmarkingFeePaise: 4500n,
+        ratePaisePerGram: BigInt(Math.round(rate * 100)),
+        wastagePercent: rules.saleWastagePct,
+        makingType,
+        makingValuePaise,
+        hallmarkingFeePaise: BigInt(Math.round(rules.saleHallmarkRupees * 100)),
         discountPaise: 0n,
         huid: stockItem.huid || '',
         hsn: isGold ? '7113' : '7114',
@@ -442,7 +437,6 @@ export default function PosSaleTerminalPage() {
   };
 
   const handleRemoveCartItem = (clientItemId: string) => {
-    if (cartItems.length <= 1) return;
     setCartItems((prev) => prev.filter((it) => it.clientItemId !== clientItemId));
   };
 
@@ -477,6 +471,7 @@ export default function PosSaleTerminalPage() {
   const taxSummary = computeSaleTaxSummary({
     items: computedLineItems.map((c) => c.calc),
     invoiceDiscountPaise,
+    serviceChargePaise: BigInt(Math.round((parseFloat(serviceRupees) || 0) * 100)),
     gstMode,
     gstRateBp,
     isInterState,
@@ -539,6 +534,8 @@ export default function PosSaleTerminalPage() {
         isInterState,
         invoiceDiscountPaise: invoiceDiscountPaise.toString(),
         oldGoldPurchaseCostPaise: oldGoldPurchaseCostPaise.toString(),
+        serviceChargePaise: String(Math.round((parseFloat(serviceRupees) || 0) * 100)),
+        serviceNote: serviceNote.trim() || undefined,
         items: cartItems.map((it) => ({
           ...it,
           piecesSold: it.piecesSold || 1,
@@ -589,6 +586,8 @@ export default function PosSaleTerminalPage() {
       setCompletedSale(json.data);
       // Reset cart
       setCartItems([]);
+      setServiceRupees('');
+      setServiceNote('');
       setCashTenderRupees('');
       setUpiTenderRupees('');
       setCardTenderRupees('');
@@ -624,7 +623,7 @@ export default function PosSaleTerminalPage() {
           <span className="text-border">|</span>
           <span className="text-amber-500 font-bold">22K: ₹{gold22Rate}/g</span>
           <span className="text-border">|</span>
-          <span className="text-amber-700 font-bold">18K: ₹{gold24Rate ? Math.round(gold24Rate * 0.75) : 5625}/g</span>
+          <span className="text-amber-700 font-bold">18K: ₹{gold18Rate}/g</span>
           <span className="text-border">|</span>
           <span className="text-slate-600 font-bold">Silver: ₹{silver999Rate}/g</span>
           <button
@@ -671,30 +670,19 @@ export default function PosSaleTerminalPage() {
                   placeholder="Scan tag barcode or search inventory stock (e.g. RING-001, Bangle)..."
                   value={stockSearchQuery}
                   onChange={(e) => setStockSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    // A barcode scanner types the tag and presses Enter
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const tag = stockSearchQuery.trim().toLowerCase();
+                    const hit = stockResults.find((s) => s.tagNo?.toLowerCase() === tag);
+                    if (hit) handleAddStockItemToCart(hit);
+                  }}
                   className="w-full pl-9 pr-3 py-2 bg-surface-2 border border-border rounded-xl text-xs font-medium text-text"
                 />
                 {stockSearching && (
                   <RefreshCw className="w-4 h-4 absolute right-3 top-2.5 text-primary animate-spin" />
                 )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleAddBlankItem('GOLD')}
-                  className="px-3 py-2 bg-amber-500/10 text-amber-700 border border-amber-500/30 hover:bg-amber-500/20 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  + Custom Gold Item
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAddBlankItem('SILVER')}
-                  className="px-3 py-2 bg-slate-500/10 text-slate-700 border border-slate-500/30 hover:bg-slate-500/20 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  + Silver Article
-                </button>
               </div>
             </div>
 
@@ -793,7 +781,7 @@ export default function PosSaleTerminalPage() {
                     <span className="font-mono text-sm font-black text-primary">
                       ₹{(Number(calc.itemTaxablePaise) / 100).toLocaleString('en-IN')}
                     </span>
-                    {cartItems.length > 1 && (
+                    {cartItems.length > 0 && (
                       <button
                         type="button"
                         onClick={() => handleRemoveCartItem(it.clientItemId)}
@@ -805,6 +793,18 @@ export default function PosSaleTerminalPage() {
                     )}
                   </div>
                 </div>
+
+                {(it.availablePieces ?? 1) <= 1 &&
+                  (it.availableNetWeightMg ?? 0) - calc.netWeightMg > WEIGHT_TOLERANCE_MG && (
+                    <label className="block text-xs text-rose-700">
+                      Lighter than in stock ({((it.availableNetWeightMg ?? 0) / 1000).toFixed(3)} g). Reason:
+                      <input
+                        value={it.weightReason ?? ''}
+                        onChange={(e) => handleUpdateCartItem(it.clientItemId, 'weightReason', e.target.value)}
+                        className="mt-1 w-full px-2 py-1 bg-surface-2 border border-rose-300 rounded-lg text-text"
+                      />
+                    </label>
+                  )}
 
                 {/* Sarafa Item Inputs Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 text-xs">
@@ -851,18 +851,9 @@ export default function PosSaleTerminalPage() {
                   {/* Assayed Purity */}
                   <div>
                     <label className="text-[10px] font-bold text-text-muted block mb-0.5">Purity Touch</label>
-                    <select
-                      value={it.purityPpt}
-                      onChange={(e) => handleUpdateCartItem(it.clientItemId, 'purityPpt', parseInt(e.target.value, 10))}
-                      className="w-full px-2 py-1 bg-surface-2 border border-border rounded-lg font-bold text-text"
-                    >
-                      <option value={999}>24K (999 Fine)</option>
-                      <option value={916}>22K (916 Hallmark)</option>
-                      <option value={750}>18K (750 Hallmark)</option>
-                      <option value={585}>14K (585 Hallmark)</option>
-                      <option value={925}>Silver (925 Sterling)</option>
-                      <option value={800}>Silver (800 Touch)</option>
-                    </select>
+                    <p className="px-2 py-2 bg-surface-2 border border-border rounded-lg font-bold text-text" title="From stock">
+                      {it.metal === 'GOLD' ? 'Gold' : 'Silver'} {it.purityPpt}
+                    </p>
                   </div>
 
                   {/* Locked Metal Rate */}
@@ -893,7 +884,9 @@ export default function PosSaleTerminalPage() {
 
                   {/* Making Type & Charge */}
                   <div>
-                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">Making (₹/g)</label>
+                    <label className="text-[10px] font-bold text-text-muted block mb-0.5">
+                      {it.makingType === 'PERCENT' ? 'Making (%)' : it.makingType === 'FLAT' ? 'Making (₹)' : 'Making (₹/g)'}
+                    </label>
                     <input
                       type="number"
                       value={(Number(it.makingValuePaise || 0n) / 100).toString()}
@@ -1072,6 +1065,28 @@ export default function PosSaleTerminalPage() {
                 />
               </div>
             )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-[11px] font-bold text-text-muted">
+                Repair / polish (₹)
+                <input
+                  type="number"
+                  min="0"
+                  inputMode="decimal"
+                  value={serviceRupees}
+                  onChange={(e) => setServiceRupees(e.target.value)}
+                  className="mt-1 w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-mono text-text"
+                />
+              </label>
+              <label className="text-[11px] font-bold text-text-muted">
+                For what
+                <input
+                  value={serviceNote}
+                  onChange={(e) => setServiceNote(e.target.value)}
+                  className="mt-1 w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl text-text"
+                />
+              </label>
+            </div>
 
             <div>
               <label className="text-[11px] font-bold text-text-muted block mb-1">Delivery Destination</label>
@@ -1453,7 +1468,7 @@ export default function PosSaleTerminalPage() {
             {/* Submit Checkout Button */}
             <button
               type="submit"
-              disabled={submitting || cartItems.length === 0}
+              disabled={submitting || (cartItems.length === 0 && !Number(serviceRupees))}
               className="w-full py-3.5 bg-primary text-white font-black text-sm rounded-xl hover:bg-primary/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2 shadow-lg"
             >
               {submitting ? (
@@ -1817,7 +1832,11 @@ export default function PosSaleTerminalPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const restored = (est.items || []).map((it: any) => ({
+                          const stockOnly = (est.items || []).filter((it: any) => it.inventoryItemId);
+                          if (stockOnly.length < (est.items || []).length) {
+                            alert('Some lines in this estimate are not stock items. Add them to stock, then add them to the bill.');
+                          }
+                          const restored = stockOnly.map((it: any) => ({
                             ...it,
                             ratePaisePerGram: BigInt(it.ratePaisePerGram || 0),
                             makingValuePaise: BigInt(it.makingValuePaise || 0),
