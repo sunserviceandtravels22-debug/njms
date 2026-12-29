@@ -11,6 +11,7 @@ import { findActiveVendorHolds, glAccountForPayMode } from '@/server/services/gi
 import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
 import { guard } from '@/server/guard';
+import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -128,7 +129,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const collateralShort =
       remainingItems.length > 0 && liveRates.gold24PerGram > 0 && newPrincipalPaise > remainingLendableValuePaise;
 
-    const newBatchId = `REL-${loan.loanNo}-${Date.now().toString().slice(-4)}`;
+    const newBatchId = await dayNumber(db, `REL-${loan.loanNo}`, 'release_batch');
     const isFullSettlement = isLastRelease && newPrincipalPaise === 0n;
     const newStatus: GirviStatus = isFullSettlement ? GirviStatus.REDEEMED : GirviStatus.ACTIVE;
     const newHandoverState = isFullSettlement ? 'PAID_AWAITING_RELEASE' : 'ACTIVE';

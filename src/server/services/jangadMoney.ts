@@ -5,6 +5,7 @@ import { Direction, FlowKind, PayMode, PayRefType, type Prisma } from '@prisma/c
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
 import { businessToday } from '@/server/services/saleReversal';
+import { dayNumber } from '@/server/services/numbers';
 
 type Tx = Prisma.TransactionClient;
 interface Voucher {
@@ -74,7 +75,7 @@ export async function chargeLostPieces(tx: Tx, voucherNo: string, customerId: st
   if (owedPaise > 0n) {
     await tx.customerCredit.create({
       data: {
-        creditNo: `CR-${voucherNo}-${Date.now().toString().slice(-4)}`,
+        creditNo: await dayNumber(tx, `CR-${voucherNo}`, 'udhari_no'),
         customerId,
         principalPaise: owedPaise,
         outstandingPrincipalPaise: owedPaise,

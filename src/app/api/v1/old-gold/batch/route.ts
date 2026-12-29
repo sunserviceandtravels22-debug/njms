@@ -10,6 +10,7 @@ import { GlPostingService } from '@/server/services/glPosting';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { writeLog } from '@/server/services/activityLog';
 import { guard } from '@/server/guard';
+import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -167,7 +168,7 @@ async function handlePOST(req: NextRequest) {
 
     const vDate = voucherDate ? new Date(voucherDate) : new Date(todayInIndia());
     const datePrefix = vDate.toISOString().slice(2, 10).replace(/-/g, '');
-    const voucherNo = `OGV-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const voucherNo = await dayNumber(db, 'OGV', 'old_gold_voucher', vDate);
 
     const result = await db.$transaction(async (tx) => {
       // 1. Create OldGoldVoucher

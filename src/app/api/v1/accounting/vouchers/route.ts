@@ -11,6 +11,7 @@ import { PinGate } from '@/server/auth/pinGate';
 import { writeLog } from '@/server/services/activityLog';
 import { safeJsonResponse } from '@/lib/json';
 import { guard } from '@/server/guard';
+import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,7 +121,7 @@ async function handlePOST(req: NextRequest) {
       const created = await GlPostingService.postJournalEntry(tx, {
         journalDate: jDate,
         refType: `MANUAL_${voucherType}`,
-        refId: `VCH-${Date.now().toString().slice(-6)}`,
+        refId: await dayNumber(tx, 'VCH', 'manual_voucher'),
         narration: narration.trim(),
         createdById: user.id,
         lines: parsedLines,

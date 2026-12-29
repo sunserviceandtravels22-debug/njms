@@ -9,6 +9,7 @@ import { writeLog } from '@/server/services/activityLog';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { earlierTerms, livePayments, udhariInterest } from '@/server/services/udhariDue';
 import { unsettle } from '@/server/services/cashEntries';
+import { dayNumber } from '@/server/services/numbers';
 
 type Tx = Prisma.TransactionClient;
 
@@ -159,7 +160,7 @@ export async function receivePayment(tx: Tx, input: ReceiveInput) {
     }
   }
 
-  const receiptNo = `RCT-${date.slice(2).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const receiptNo = await dayNumber(tx, 'RCT', 'udhari_receipt', date);
   const payment = await tx.creditPayment.create({
     data: {
       creditId: credit.id,

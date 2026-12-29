@@ -35,6 +35,7 @@ import { guard } from '@/server/guard';
 import { savedInvoice } from '@/server/services/invoice';
 import { BillLineError, stockLines } from '@/server/services/billLines';
 import { costOfSold, postCost } from '@/server/services/costOfGoods';
+import { dayNumber, nextInvoiceNo } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -270,7 +271,7 @@ async function handlePOST(req: NextRequest) {
 
     // Check HUID enforcement & GST Regime setting
     const policyRows = await db.setting.findMany({
-      where: { key: { in: ['tax.gstRegime', 'sales.enforceHuid', 'sales.requireRate'] } },
+      where: { key: { in: ['sales.enforceHuid', 'sales.requireRate'] } },
     });
     const policyMap = new Map(policyRows.map((r) => [r.key, r.value]));
     // A metal line with no rate would sell the gold itself for nothing
@@ -283,7 +284,6 @@ async function handlePOST(req: NextRequest) {
         );
       }
     }
-    const gstRegime = String(policyMap.get('tax.gstRegime') || 'REGULAR').toUpperCase();
     const enforceHuid = Boolean(policyMap.get('sales.enforceHuid') ?? false);
 
     if (enforceHuid && billGstMode !== 'EXEMPT') {
@@ -303,16 +303,8 @@ async function handlePOST(req: NextRequest) {
 
     // 7. Atomic Database Execution
     const result = await db.$transaction(async (tx) => {
-      // Step A0: Sequential gapless invoice numbering based on tax regime (GST vs Bill of Supply)
-      const isTaxInvoice = billGstMode !== 'EXEMPT' && gstRegime === 'REGULAR';
-      const counterKey = isTaxInvoice ? 'sale_gst_invoice_no' : 'sale_nongst_invoice_no';
-      const counter = await tx.counter.upsert({
-        where: { key: counterKey },
-        update: { nextValue: { increment: 1 } },
-        create: { key: counterKey, nextValue: 2 },
-      });
-      const seqVal = String(counter.nextValue - 1).padStart(5, '0');
-      const invoiceNo = isTaxInvoice ? `GST-${seqVal}` : `BOS-${seqVal}`;
+      // Step A0: the next number in the series this bill belongs to
+      const invoiceNo = await nextInvoiceNo(tx, billGstMode !== 'EXEMPT');
 
       // Step A: Create Sale Invoice
       const sale = await tx.sale.create({
@@ -511,7 +503,7 @@ async function handlePOST(req: NextRequest) {
       // Step E: Promissory Udhar / CustomerCredit Scaffolding
       let customerCreditRecord = null;
       if (tenderSplit.promissoryCreditPaise > 0n && finalCustomerId) {
-        const creditNo = `CR-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const creditNo = await dayNumber(tx, 'CR', 'udhari_no', saleDate);
         const resolvedPromiseDate = promiseDate
           ? new Date(promiseDate)
           : new Date(saleDate.getTime() + 30 * 86400000);
@@ -608,7 +600,7 @@ async function handlePOST(req: NextRequest) {
           journalDate: saleDate,
           refType: 'POS_SALE',
           refId: invoiceNo,
-          narration: `${isTaxInvoice ? 'Tax Invoice' : 'Bill of Supply'} #${invoiceNo} — ${finalCustomerName}`,
+          narration: `${invoiceNo.startsWith('GST') ? 'Tax Invoice' : 'Bill of Supply'} #${invoiceNo} — ${finalCustomerName}`,
           createdById: user.id,
           lines: [...debitLines, ...creditLines],
         });

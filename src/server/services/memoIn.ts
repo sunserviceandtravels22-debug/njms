@@ -15,6 +15,7 @@ import { PostingRules } from './postingRules';
 import { syncStock } from '@/server/services/stockLedger';
 import { postEntry, postSupplierPurchase } from '@/server/services/accounting';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
+import { nextInvoiceNo } from '@/server/services/numbers';
 
 export interface ReceiveMemoInLineInput {
   category: string;
@@ -471,13 +472,8 @@ export async function convertMemoToSale(
       settlementRatePaisePerGram: input.settlementRatePaisePerGram,
     });
 
-    // 2. Generate invoice number
-    const counter = await tx.counter.upsert({
-      where: { key: 'sale_invoice_no' },
-      update: { nextValue: { increment: 1 } },
-      create: { key: 'sale_invoice_no', nextValue: 2 },
-    });
-    const invoiceNo = `INV-${String(counter.nextValue - 1).padStart(6, '0')}`;
+    // 2. The next number in the same series as every other bill
+    const invoiceNo = await nextInvoiceNo(tx, gstRateBp > 0);
 
     // 3. Create Sale & SaleItem
     const sale = await tx.sale.create({

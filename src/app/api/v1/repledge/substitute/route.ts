@@ -20,6 +20,7 @@ import {
 import { guard } from '@/server/guard';
 import { postEntry } from '@/server/services/accounting';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
+import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -173,7 +174,7 @@ async function handlePOST(req: NextRequest) {
 
       // Step C: Create new RepledgeLoan for substituted packet
       const datePrefix = subDate.toISOString().slice(2, 10).replace(/-/g, '');
-      const newLoanNo = `RPL-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const newLoanNo = await dayNumber(tx, 'RPL', 'vendor_loan', subDate);
 
       // Aggregate metal & weights from substituted items
       let totalNetMg = 0;

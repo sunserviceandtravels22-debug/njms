@@ -9,6 +9,7 @@ import { guard } from '@/server/guard';
 import { UdhariError, validDate } from '@/server/services/udhariPayments';
 import { postUdhariGiven, runInTransaction } from '@/server/services/accounting';
 import { Direction, FlowKind, PayMode, PayRefType } from '@prisma/client';
+import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +76,7 @@ async function handlePOST(req: NextRequest) {
     const agrDate = new Date(given);
     const prmDate = new Date(due);
     const datePrefix = agrDate.toISOString().slice(2, 10).replace(/-/g, '');
-    const creditNo = `CR-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const creditNo = await dayNumber(db, 'CR', 'udhari_no', agrDate);
 
     const credit = await runInTransaction(async (tx) => {
       const created = await tx.customerCredit.create({

@@ -8,6 +8,7 @@ import { getLiveDashboardRates } from '@/server/services/dailyRates';
 import { calculateGirviItemValuation, parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
 import { rupeesToPaise } from '@/domain/money';
 import { gramsToMg } from '@/domain/weight';
+import { dayNumber } from '@/server/services/numbers';
 
 /** Marks a ledger row that records what was paid before the loan was entered here. */
 export const PAID_BEFORE_APP = 'Paid before NJMS';
@@ -50,7 +51,7 @@ export async function enterOldGirvi(input: OldGirviInput, userId: string) {
   const mode = input.interestMode || 'COMPOUND_YEARLY';
   const outstanding = lent - repaid;
   const rates = await getLiveDashboardRates();
-  const loanNo = input.loanNo?.trim() || `OLD-${date.getFullYear()}-${Date.now().toString().slice(-6)}`;
+  const loanNo = input.loanNo?.trim() || (await dayNumber(db, 'OLD', 'opening_girvi', date));
 
   return db.$transaction(async (tx) => {
     need(!(await tx.girviLoan.findUnique({ where: { loanNo } })), `Girvi No. ${loanNo} already exists`);
@@ -161,7 +162,7 @@ export async function enterOldUdhari(input: OldUdhariInput, userId: string, tx: 
   const rate = input.ratePerMonthPct || 0;
   return tx.customerCredit.create({
     data: {
-      creditNo: `OB-${Date.now().toString().slice(-8)}`,
+      creditNo: await dayNumber(tx, 'OB', 'opening_udhari'),
       customerId: input.customerId,
       principalPaise: owed,
       outstandingPrincipalPaise: owed,

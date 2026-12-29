@@ -17,6 +17,7 @@ import { GlPostingService } from '@/server/services/glPosting';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { writeLog } from '@/server/services/activityLog';
 import { guard } from '@/server/guard';
+import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,7 +74,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
 
     const [settlement, updatedLoan] = await db.$transaction(async (tx) => {
       // 1. Create settlement entry
-      const voucherNo = `STL-${Date.now().toString().slice(-6)}`;
+      const voucherNo = await dayNumber(tx, 'STL', 'vendor_settlement');
       const st = await tx.repledgeSettlement.create({
         data: {
           voucherNo,

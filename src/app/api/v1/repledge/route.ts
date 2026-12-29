@@ -23,6 +23,7 @@ import { splitPaise } from '@/domain/splitPaise';
 import { paiseToRupees, rupeesToPaise } from '@/domain/money';
 import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
 import { guard } from '@/server/guard';
+import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -310,7 +311,7 @@ async function handlePOST(req: NextRequest) {
       });
     }
 
-    const generatedLoanNo = loanNo?.trim() || `RPL-${Date.now().toString().slice(-6)}`;
+    const generatedLoanNo = loanNo?.trim() || (await dayNumber(db, 'RPL', 'vendor_loan'));
     const pm = (paymentMode || 'BANK').toUpperCase();
     const payModeEnum = pm === 'CASH' ? PayMode.CASH : pm === 'UPI' ? PayMode.UPI : PayMode.BANK;
 

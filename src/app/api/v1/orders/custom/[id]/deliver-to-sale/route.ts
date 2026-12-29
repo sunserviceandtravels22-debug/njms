@@ -10,6 +10,7 @@ import { splitInclusiveGst } from '@/domain/sales/inclusiveGst';
 import { ensureAdvancePosted } from '@/server/services/orderAccounting';
 import { businessToday } from '@/server/services/saleReversal';
 import { guard } from '@/server/guard';
+import { nextInvoiceNo } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,18 +77,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const totalPaidPaise = advanceUsedPaise + balancePaidPaise;
     const promissoryPaise = totalPaise - totalPaidPaise;
 
-    // Generate unique invoice number
     const now = new Date();
-    const currentYear = now.getFullYear();
-    const countThisYear = await db.sale.count({
-      where: {
-        createdAt: {
-          gte: new Date(currentYear, 0, 1),
-          lt: new Date(currentYear + 1, 0, 1),
-        },
-      },
-    });
-    const invoiceNo = `INV-${currentYear}-${(countThisYear + 1).toString().padStart(4, '0')}`;
     const idempotencyKey = `CUSTOM_ORDER_DELIVER_${order.id}_${Date.now()}`;
 
     // The quoted price already includes GST; when GST is on, the tax is taken out of it
@@ -97,6 +87,8 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const tax = splitInclusiveGst(totalPaise, gstOn ? gst.jewelleryBp ?? 300 : 0);
 
     const sale = await db.$transaction(async (tx) => {
+      const invoiceNo = await nextInvoiceNo(tx, gstOn);
+
       // 1. Create Sale
       const createdSale = await tx.sale.create({
         data: {
