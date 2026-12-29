@@ -21,6 +21,7 @@
 | 2026-12-29 | Opening balances: old girvi loans (with repaid principal and paid interest) and old udhari can be entered one by one without moving cash; locking starts the cashbook from the opening cash and bank. Not built: Excel import, old vendor girvi, memo, karigar and wholesaler entries. |
 | 2026-12-29 | Look changed to `DESIGN-airtable.md` in shared styles: colour tokens, type, radius, buttons; old pink and purple action colours replaced. Screen-by-screen layout work is still to do. |
 | 2026-12-29 | Billing screen rearranged (items first, bill details folded, payment column stays in view on PC, total and Take payment fixed on phone). The cart no longer starts with a sample 10 g item. Phone top bar no longer overflows. |
+| 2026-12-29 | Girvi list rearranged: cards with status in words and amount due today; calculator and rates closed by default; new loan form is full screen on phone with fixed Save. Not done: 5-step new loan flow, draft per step, photos on cards. |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 
 ## Open questions (from PRD §9)

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { girviAccounts } from '@/server/services/girviAccount';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
@@ -53,6 +54,8 @@ export async function GET(req: NextRequest) {
       db.girviLoan.count({ where: whereClause }),
       getLiveDashboardRates(),
     ]);
+
+    const accounts = await girviAccounts(loans, new Date());
 
     const formatted = loans.map((l) => {
       let totalGrossWeightMg = 0;
@@ -130,6 +133,8 @@ export async function GET(req: NextRequest) {
         dueDate: l.dueDate ? l.dueDate.toISOString().split('T')[0] : null,
         principalRupees,
         principalPaise: l.principalPaise.toString(),
+        interestDueRupees: paiseToRupees(accounts.get(l.id)!.interestDuePaise),
+        totalDueRupees: paiseToRupees(accounts.get(l.id)!.totalPayablePaise),
         interestRatePerMonthPct: Number(l.interestRatePerMonthPct),
         interestMode: l.interestMode,
         partialMonthRule: l.partialMonthRule,

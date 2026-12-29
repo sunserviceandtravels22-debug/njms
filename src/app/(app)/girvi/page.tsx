@@ -68,6 +68,8 @@ interface GirviLoanData {
   customerRelation?: string;
   date: string;
   dueDate: string | null;
+  interestDueRupees?: number;
+  totalDueRupees?: number;
   principalRupees: number;
   interestRatePerMonthPct: number;
   status: string;
@@ -146,6 +148,16 @@ function newRow(locationId: string, metal: GirviMetal = 'GOLD'): OrnamentRow {
 }
 
 /* ── Component ─────────────────────────────────── */
+/** Status in a symbol and a word, never colour alone. */
+function girviState(status: string, dueDate?: string | null) {
+  if (status === 'REDEEMED') return { label: 'Released', icon: '✓', tone: 'text-success', open: false };
+  if (status === 'FORFEITED') return { label: 'Forfeited', icon: '●', tone: 'text-text-muted', open: false };
+  const days = dueDate ? Math.ceil((new Date(dueDate).getTime() - Date.now()) / 86_400_000) : null;
+  if (status === 'OVERDUE' || (days !== null && days < 0)) return { label: 'Overdue', icon: '⚠', tone: 'text-danger', open: true };
+  if (days !== null && days <= 30) return { label: 'Due soon', icon: '⏱', tone: 'text-warning', open: true };
+  return { label: status === 'PARTIAL' ? 'Part paid' : 'Open', icon: '🔒', tone: 'text-ink', open: true };
+}
+
 export default function GirviPage() {
   const [loans, setLoans] = useState<GirviLoanData[]>([]);
   const [locations, setLocations] = useState<any[]>([]);
@@ -168,7 +180,7 @@ export default function GirviPage() {
     rateDate: null,
     loaded: false,
   });
-  const [showQuickCalc, setShowQuickCalc] = useState(true);
+  const [showQuickCalc, setShowQuickCalc] = useState(false);
 
   // Quick Dashboard Rate Sync Editor inside Girvi
   const [showRateSyncModal, setShowRateSyncModal] = useState(false);
@@ -499,63 +511,43 @@ export default function GirviPage() {
   return (
     <div className="space-y-4 pb-28">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface p-4 rounded-2xl border border-border shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-primary/10 text-primary rounded-xl">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-text">Girvi Pawnbroking Core</h1>
-            <p className="text-xs text-text-muted">
-              Default 35% security · 100% Market Benchmark · 6-Mo / Yearly Compounding · 2-Yr Tenure
-            </p>
-          </div>
-        </div>
-
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 className="text-2xl font-medium text-ink">Girvi · गिरवी</h1>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowQuickCalc(!showQuickCalc)}
-            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-bold transition-all ${
-              showQuickCalc
-                ? 'bg-amber-500/15 text-amber-800 border-amber-500/30'
-                : 'bg-surface-2 hover:bg-border text-text border-border'
-            }`}
+            onClick={() => setIsAddOpen(true)}
+            className="min-h-[48px] flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 rounded-2xl bg-primary text-on-primary text-sm font-medium"
           >
-            <Calculator className="w-4 h-4" />
-            <span>{showQuickCalc ? 'Hide Calculator' : 'Girvi Calculator'}</span>
+            <Plus className="w-4 h-4" /> New girvi loan
           </button>
-
+          <a href="/repledge" className="min-h-[48px] flex items-center gap-1 px-4 rounded-2xl border border-hairline text-sm font-medium text-ink">
+            Vendor girvi <ChevronRight className="w-4 h-4" />
+          </a>
           <button
+            type="button"
+            onClick={() => setShowQuickCalc(!showQuickCalc)}
+            aria-expanded={showQuickCalc}
+            className="min-h-[48px] flex items-center gap-2 px-4 rounded-2xl border border-hairline text-sm font-medium text-ink"
+          >
+            <Calculator className="w-4 h-4" /> {showQuickCalc ? 'Hide calculator' : 'Calculator'}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               fetchRates();
               fetchLoans();
             }}
-            className="p-2.5 rounded-xl bg-surface-2 hover:bg-border text-text border border-border transition-all"
-            title="Refresh Rates & Loans"
+            className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-2xl border border-hairline text-ink"
+            aria-label="Refresh"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
-
-          <button
-            onClick={() => setIsAddOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-primary text-white font-bold text-xs sm:text-sm rounded-xl hover:bg-primary/90 transition-colors shadow-md active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Girvi Loan</span>
-          </button>
-
-          <a
-            href="/repledge"
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-primary text-white font-bold text-xs rounded-xl hover:opacity-90 transition-colors shadow-sm"
-          >
-            <span>Vendor Girvi</span>
-            <ChevronRight className="w-4 h-4" />
-          </a>
         </div>
       </div>
 
       {/* Synced Dashboard Bullion Rates Strip */}
+      {showQuickCalc && (
       <div className="bg-surface p-3.5 rounded-2xl border border-border flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <div className="flex items-center gap-1.5">
@@ -603,6 +595,7 @@ export default function GirviPage() {
           <span>Update Dashboard Rates</span>
         </button>
       </div>
+      )}
 
       {/* Interactive Instant Girvi Calculator */}
       {showQuickCalc && (
@@ -623,11 +616,11 @@ export default function GirviPage() {
           <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by loan #, customer name, mobile..."
+            placeholder="Name, mobile or girvi number"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && fetchLoans()}
-            className="w-full pl-9 pr-4 py-2 bg-surface-2 border border-border rounded-xl text-xs text-text placeholder-text-muted focus:outline-hidden focus:border-primary"
+            className="w-full min-h-[44px] pl-9 pr-4 bg-canvas border border-hairline rounded-md text-base text-text placeholder-text-muted focus:border-primary"
           />
         </div>
 
@@ -636,105 +629,67 @@ export default function GirviPage() {
             <button
               key={s}
               onClick={() => setStatusFilter(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              type="button"
+              aria-pressed={statusFilter === s}
+              className={`min-h-[44px] px-4 rounded-md text-sm font-medium whitespace-nowrap ${
                 statusFilter === s ? 'bg-primary text-white shadow-xs' : 'bg-surface-2 text-text-muted hover:text-text hover:bg-border'
               }`}
             >
-              {s}
+              {s[0] + s.slice(1).toLowerCase()}
             </button>
           ))}
         </div>
       </div>
 
       {/* Loans List */}
-      <div className="bg-surface rounded-2xl border border-border overflow-hidden shadow-2xs">
-        {loading && loans.length === 0 ? (
-          <div className="p-12 text-center text-xs text-text-muted">Loading girvi contracts...</div>
-        ) : loans.length === 0 ? (
-          <div className="p-12 text-center text-xs text-text-muted space-y-2">
-            <FileText className="w-8 h-8 text-text-muted mx-auto opacity-50" />
-            <div>No Girvi contracts found. Click "+ New Girvi Loan" to create one.</div>
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {loans.map((l) => {
-              const liveVal = l.totalLiveValuationRupees ?? l.totalValuationRupees;
-              const ltv = l.ltvPct ?? (liveVal > 0 ? Math.round((l.principalRupees / liveVal) * 1000) / 10 : 0);
-              return (
-                <div
-                  key={l.id}
+      {loading && loans.length === 0 ? (
+        <p className="p-10 text-center text-sm text-text-muted">Loading girvi loans…</p>
+      ) : loans.length === 0 ? (
+        <p className="border border-dashed border-hairline rounded-xl p-10 text-center text-sm text-text-muted">
+          No girvi loans here. Press “New girvi loan” to add one.
+        </p>
+      ) : (
+        <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {loans.map((l) => {
+            const state = girviState(l.status, l.dueDate);
+            const ornaments = l.items.map((i) => i.ornamentType).join(', ');
+            return (
+              <li key={l.id}>
+                <button
+                  type="button"
                   onClick={() => setSelectedGirviId(l.id)}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-2/70 transition-colors cursor-pointer group"
+                  className="w-full h-full text-left bg-canvas border border-hairline rounded-xl p-4 space-y-2"
                 >
-                  <div className="space-y-1.5 flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-extrabold text-text text-sm group-hover:text-primary transition-colors">
-                        {l.loanNo}
-                      </span>
-                      <span className="text-sm font-bold text-text truncate">• {l.customerName}</span>
-                      <span className={`px-2 py-0.5 text-[10px] font-bold rounded border ${
-                        l.status === 'ACTIVE' ? 'bg-amber-500/10 text-amber-800 border-amber-500/20' :
-                        l.status === 'REDEEMED' ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' :
-                        l.status === 'PARTIAL' ? 'bg-blue-500/10 text-blue-700 border-blue-500/20' :
-                        'bg-surface-2 text-text-muted border-border'
-                      }`}>
-                        {l.status}
-                      </span>
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-500/10 text-amber-800 border border-amber-500/20">
-                        {l.interestRatePerMonthPct}% / mo
-                      </span>
-                      {liveVal > 0 && (
-                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded border ${
-                          ltv <= 50
-                            ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20'
-                            : ltv <= 75
-                            ? 'bg-amber-500/10 text-amber-800 border-amber-500/20'
-                            : 'bg-rose-500/10 text-rose-700 border-rose-500/20'
-                        }`}>
-                          LTV {ltv}%
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="text-base font-medium text-ink break-words min-w-0">{l.customerName}</span>
+                    <span className={`shrink-0 rounded-full border border-current px-2.5 py-0.5 text-xs font-medium ${state.tone}`}>
+                      {state.icon} {state.label}
+                    </span>
+                  </span>
+                  <span className="block text-sm text-text-muted break-words">
+                    {l.loanNo} · {ornaments} · {l.totalNetWeightGrams.toFixed(3)} g
+                  </span>
+                  <span className="flex items-end justify-between gap-3">
+                    <span className="text-xs text-text-muted">
+                      Lent ₹{l.principalRupees.toLocaleString('en-IN')} · {l.interestRatePerMonthPct}% / month
+                      <br />
+                      Since {l.date.split('-').reverse().join('/')}
+                    </span>
+                    {state.open && (
+                      <span className="text-right shrink-0">
+                        <span className="block text-xs text-text-muted">Due today</span>
+                        <span className="block text-xl font-medium text-ink tabular-nums">
+                          ₹{(l.totalDueRupees ?? l.principalRupees).toLocaleString('en-IN')}
                         </span>
-                      )}
-                    </div>
-
-                    <div className="text-xs text-text-muted flex flex-wrap items-center gap-3">
-                      <span>📞 {l.customerPhone}</span>
-                      {l.customerRelation && <span>• {l.customerRelation}</span>}
-                      <span>• Date: {l.date}</span>
-                      <span className="font-bold text-text">• {l.totalNetWeightGrams.toFixed(3)}g net</span>
-                      {(l.totalPureGoldGrams || 0) > 0 && (
-                        <span className="font-bold text-amber-700">
-                          • Pure Au: {l.totalPureGoldGrams!.toFixed(3)}g
-                        </span>
-                      )}
-                      {(l.totalPureSilverGrams || 0) > 0 && (
-                        <span className="font-bold text-slate-600">
-                          • Pure Ag: {l.totalPureSilverGrams!.toFixed(3)}g
-                        </span>
-                      )}
-                      <span>• {l.items.length} Ornament{l.items.length !== 1 ? 's' : ''}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4 self-end sm:self-center shrink-0">
-                    <div className="text-right">
-                      <div className="text-lg font-black text-primary">₹{l.principalRupees.toLocaleString('en-IN')}</div>
-                      <div className="text-xs text-text-muted font-medium">
-                        Live Metal: ₹{liveVal.toLocaleString('en-IN')}
-                      </div>
-                      {l.loanAt25SecurityRupees !== undefined && l.loanAt25SecurityRupees > 0 && (
-                        <div className="text-[10px] text-text-muted">
-                          −25% Sec: ₹{l.loanAt25SecurityRupees.toLocaleString('en-IN')} · −50%: ₹{(l.loanAt50SecurityRupees || 0).toLocaleString('en-IN')}
-                        </div>
-                      )}
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-text-muted group-hover:text-primary transition-colors" />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {/* Girvi 360 Modal */}
       {selectedGirviId && (
@@ -862,17 +817,19 @@ export default function GirviPage() {
       {/* ─── New Girvi Wizard Drawer ─────────────────────────────── */}
       {isAddOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in"
-          onClick={() => setIsAddOpen(false)}
+          className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center sm:p-4"
         >
           <div
-            className="bg-surface w-full max-w-3xl rounded-2xl border border-border p-5 space-y-4 shadow-2xl animate-in zoom-in-95 max-h-[94dvh] overflow-y-auto custom-scrollbar"
+            role="dialog"
+            aria-modal="true"
+            aria-label="New girvi loan"
+            className="bg-surface w-full max-w-3xl sm:rounded-2xl border border-border p-4 sm:p-5 space-y-4 h-dvh sm:h-auto sm:max-h-[94dvh] overflow-y-auto custom-scrollbar"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h2 className="text-base font-extrabold text-text">New Girvi Loan Wizard</h2>
+                <h2 className="text-base font-extrabold text-text">New girvi loan</h2>
                 <p className="text-xs text-text-muted">
                   Pure metal calculation • Dashboard rate sync • 25% / 50% security valuation
                 </p>
@@ -882,7 +839,10 @@ export default function GirviPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateSubmit} className="space-y-4">
+            <form
+              onSubmit={handleCreateSubmit}
+              className="space-y-4 [&_select]:min-h-[44px] [&_input:not([type=checkbox]):not([type=radio])]:min-h-[44px] [&_select]:text-base [&_input]:text-base sm:[&_select]:text-sm sm:[&_input]:text-sm"
+            >
               {/* ── Section 1: Customer Omni-Selector ── */}
               <div className="p-3 bg-surface-2/60 rounded-xl border border-border space-y-2">
                 <span className="text-xs font-bold text-text uppercase tracking-wider block">Customer Identity & KYC</span>
@@ -1390,20 +1350,20 @@ export default function GirviPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
+              <div className="sticky -bottom-4 sm:-bottom-5 bg-surface border-t border-hairline flex items-center gap-2 py-3">
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(false)}
-                  className="flex-1 py-2.5 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text hover:bg-border transition-colors"
+                  className="flex-1 min-h-[48px] bg-surface-2 border border-border rounded-xl text-xs font-bold text-text hover:bg-border transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting || !selectedCustomer}
-                  className="flex-1 py-2.5 bg-primary text-white font-bold text-xs rounded-xl hover:bg-primary/90 transition-colors shadow-md disabled:opacity-60"
+                  className="flex-1 min-h-[48px] bg-primary text-white font-medium text-sm rounded-2xl hover:bg-primary/90 transition-colors shadow-md disabled:opacity-60"
                 >
-                  {submitting ? 'Creating...' : 'Disburse Loan & Store'}
+                  {submitting ? 'Saving…' : 'Give loan and save'}
                 </button>
               </div>
             </form>
