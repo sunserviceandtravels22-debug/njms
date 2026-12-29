@@ -263,7 +263,7 @@ The project rules say documents change before code. These conflict with your req
 | Keyboard focus ring (`focus-visible`) | none; only the shared button has a ring | Keyboard billing is hard to follow |
 | Tables vs the card/table component | 19 tables, component used once | Phone layout is uneven; each needs checking |
 | Route loading and error screens | 0 | Blank or crashed page on slow net |
-| Colours written directly in screens | 268 hex codes and about 2,500 fixed colour classes | A theme or colour change cannot be done in one place |
+| Colours written directly in screens | 268 hex codes and about 2,300 fixed colour classes | A theme or colour change cannot be done in one place |
 | Dark theme | defined, no switch found | Unused |
 | Fonts | named, none loaded | Looks different per device; Hindi depends on the device |
 
