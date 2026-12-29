@@ -75,3 +75,15 @@ export function roundToNearestRupee(paise: bigint): bigint {
   const roundedRupees = Math.round(val / 100);
   return BigInt(roundedRupees * 100);
 }
+
+const sign = (paise: number) => (paise < 0 ? '−' : '');
+
+/** The whole figure with Indian commas: ₹9,86,54,97,000 */
+export const fullRupees = (paise: string | number | bigint) =>
+  `${sign(Number(paise))}₹${Math.abs(Number(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/** "₹986.55 Cr" from a crore upwards; nothing below that, where the full figure fits. */
+export const shortRupees = (paise: string | number | bigint) => {
+  const crore = Math.abs(Number(paise)) / 1_00_00_000_00;
+  return crore >= 1 ? `${sign(Number(paise))}₹${crore.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Cr` : null;
+};

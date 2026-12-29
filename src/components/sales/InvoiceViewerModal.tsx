@@ -309,7 +309,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
 
               {/* Itemized Ornaments Table */}
               <div className="overflow-x-auto mb-5">
-                <table className="w-full text-left text-xs border border-slate-300">
+                <table data-nostack className="w-full text-left text-xs border border-slate-300">
                   <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-300">
                     <tr>
                       <th className="p-2 border-r border-slate-300">#</th>

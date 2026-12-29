@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-REP-01 | Screen: S-80 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §10
+import { totalWeight } from '@/domain/weight';
 import { todayInIndia } from '@/domain/dates';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -13,7 +14,7 @@ const input = 'min-h-[44px] px-3 bg-canvas border border-hairline rounded-md tex
 const show = (value: unknown, type: Column['type']) => {
   if (value === null || value === undefined || value === '') return '';
   if (type === 'money') return `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-  if (type === 'grams') return `${Number(value).toFixed(3)} g`;
+  if (type === 'grams') return totalWeight(Number(value));
   if (type === 'percent') return `${value}%`;
   if (type === 'date') return String(value).split('-').reverse().join('/');
   return String(value);
@@ -27,6 +28,7 @@ export default function AllReportsPage() {
   const [to, setTo] = useState(today());
   const [data, setData] = useState<{ title: string; columns: Column[]; rows: Row[]; totals: Record<string, number>; chart?: { x: string; y: string }; note?: string } | null>(null);
   const [message, setMessage] = useState('');
+  const [cards, setCards] = useState(100); // phone cards drawn so far
 
   useEffect(() => {
     fetch('/api/v1/reports/run', { credentials: 'include' })
@@ -44,6 +46,7 @@ export default function AllReportsPage() {
     if (!id) return;
     window.history.replaceState(null, '', `#${id}`);
     setData(null);
+    setCards(100);
     setMessage('');
     fetch(`/api/v1/reports/run?report=${id}&from=${from}&to=${to}`, { credentials: 'include' })
       .then((r) => r.json())
@@ -123,7 +126,7 @@ export default function AllReportsPage() {
             <>
               {/* Cards on a phone */}
               <ul className="space-y-2 lg:hidden print:hidden">
-                {data.rows.slice(0, 500).map((row, i) => {
+                {data.rows.slice(0, cards).map((row, i) => {
                   const body = (
                     <dl className="border border-hairline rounded-xl p-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
                       {data.columns.map((c) => (
@@ -160,7 +163,11 @@ export default function AllReportsPage() {
                   </tbody>
                 </table>
               </div>
-              {data.rows.length > 500 && <p className="lg:hidden text-xs text-text-muted">Showing 500 of {data.rows.length}. Download for all.</p>}
+              {data.rows.length > cards && (
+                <button type="button" onClick={() => setCards(cards + 100)} className="lg:hidden w-full min-h-[44px] rounded-2xl border border-hairline text-sm text-ink">
+                  Show more ({data.rows.length - cards} left)
+                </button>
+              )}
             </>
           )}
         </>

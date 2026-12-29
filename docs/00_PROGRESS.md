@@ -2,6 +2,37 @@
 **Legend:** ☐ not started · ◐ in progress · ✔ done and tested · ⚠ blocked/drift
 **Rule:** update this file in the same change as the code. Never mark ✔ without tests and a commit reference.
 
+## Part 9 build (30 Dec 2026)
+
+Plan: `docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md`. Built on a branch; **not yet live**.
+Tests: 209 unit, 54 database, typecheck and production build pass; pages measured at 320 to 1440 px on made-up records.
+
+| Stage | Built | Commit |
+|---|---|---|
+| Access, settings save, no made-up rates | yes | 20f5083 |
+| Phone menu and page tabs | yes (no pinned pages) | 33c022e |
+| Cash and bank | yes | b940147 |
+| Stock: add many, stock accounts, tray weighing | yes, core cases | 26987f9 |
+| Settings centre | yes, not every field in the plan | e6a4a57, df584b7 |
+| Profit and costs | yes | 15e5bd3 |
+| Day open and close | yes | 24d5a26 |
+| Activity log | yes | 52124fa |
+| Dashboard | yes | f1d02f5 |
+| Numbering, card tables, large figures | yes | 252bf5d and later |
+
+Differs from the plan:
+- A bill made after today is closed keeps today's date; its cash is expected in the next opening count. (Choice 1 said it moves to the next business day.) A setting refuses it instead.
+
+Not built yet:
+- Day: "day ends at" time, sending the day summary.
+- Settings: logo, signature, UPI QR, yearly numbering restart, paper size, discount limit by role, credit limit, month lock, search, reset to default.
+- Stock: splitting and joining lots, stock take by scanning, photos while adding many, return to supplier and melt from the item.
+- Cash: monthly repeat entries, bill photo, bank statement tick-off, one entry split over two ways of paying.
+- Part 8: new udhari screens, instalments, follow-up list.
+
+Before going live: back up, then `npx prisma migrate deploy` (cash_entries, trays, cost_estimate, business_day), then push `main`.
+01_PRD, 02_DESIGN and 03_TECH are not updated for Part 9.
+
 ## Decisions log
 | Date | Decision | Docs updated |
 |---|---|---|

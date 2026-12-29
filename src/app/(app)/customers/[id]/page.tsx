@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-CUS-08 | Screen: S-21 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §29
+import { HistoryLink } from '@/components/common/HistoryLink';
 import { printDocument } from '@/lib/print';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -76,6 +77,7 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
         )}
         <div className="min-w-0">
           <h1 className="text-2xl font-medium text-ink break-words">{customer.name}</h1>
+          <HistoryLink recordId={params.id} />
           <p className="text-sm text-text-muted break-words">
             {[customer.relation, customer.city, customer.phone].filter(Boolean).join(' · ')}
           </p>

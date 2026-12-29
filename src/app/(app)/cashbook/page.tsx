@@ -7,6 +7,8 @@ import { PrintSlip, type Slip } from '@/components/common/PrintSlip';
 import CashEntryForm, { type CashFormOptions, type Kind } from '@/components/cash/CashEntryForm';
 import Waiting from '@/components/cash/Waiting';
 import { todayInIndia, addDays, monthStart } from '@/domain/dates';
+import { Amount } from '@/components/ui/Amount';
+import { shortRupees } from '@/domain/money';
 
 interface Pot { pot: string; label: string; openingPaise: string; inPaise: string; outPaise: string; closingPaise: string }
 interface Line {
@@ -149,8 +151,10 @@ export default function CashbookPage() {
                 className={`w-full h-full text-left rounded-xl p-3 border ${pot === p.pot ? 'border-ink' : 'border-transparent'} bg-surface-2`}
               >
                 <span className="block text-xs text-muted">{p.label}</span>
-                <span className="block text-lg font-medium text-ink tabular-nums break-words">{money(p.closingPaise)}</span>
-                <span className="block text-xs text-muted tabular-nums">+{money(p.inPaise)} · −{money(p.outPaise)}</span>
+                <span className="block text-lg font-medium text-ink tabular-nums"><Amount paise={p.closingPaise} /></span>
+                <span className="block text-xs text-muted tabular-nums">
+                  <span className="whitespace-nowrap">+{shortRupees(p.inPaise) ?? money(p.inPaise)}</span> · <span className="whitespace-nowrap">−{shortRupees(p.outPaise) ?? money(p.outPaise)}</span>
+                </span>
               </button>
             </li>
           ))}

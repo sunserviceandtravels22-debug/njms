@@ -136,7 +136,7 @@ export default function PureMetalAnalyticsPage() {
           <a
             href="/settings/backup"
             download
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-700 text-white font-extrabold text-xs rounded-xl hover:opacity-95 transition-all shadow-md"
+            className="flex min-h-[44px] items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-700 text-white font-extrabold text-xs rounded-xl hover:opacity-95 transition-all shadow-md"
           >
             <Download className="w-4 h-4" />
             <span>Download Master EOD ZIP</span>
@@ -173,7 +173,7 @@ export default function PureMetalAnalyticsPage() {
 
       {/* Benchmark Rate Setting Strip */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-surface p-4 rounded-xl border border-border text-xs">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <TrendingUp className="w-4 h-4 text-amber-500" />
           <span className="font-bold text-text">Valuation Benchmark Rates:</span>
           <div className="flex items-center gap-2">

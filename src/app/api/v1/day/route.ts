@@ -13,10 +13,14 @@ export const dynamic = 'force-dynamic';
 
 const text = (v: bigint | null | undefined) => (v === null || v === undefined ? null : v.toString());
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   const today = todayInIndia();
+  // The header only needs to know whether today is open
+  if (req.nextUrl.searchParams.get('brief') === '1') {
+    return NextResponse.json({ ok: true, data: { state: (await dayRow(today))?.state ?? 'NOT_OPENED' } });
+  }
   const date = new Date(today);
 
   const [row, previous, expected, rules, unclosed, payments, cheques, handovers, recalls, trays, counted, history] = await Promise.all([

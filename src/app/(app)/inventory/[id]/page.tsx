@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-INV-13 | Screen: S-21 | Doc: docs/plans/2026-12-29-part5-inventory.md §2.3
+import { HistoryLink } from '@/components/common/HistoryLink';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -88,6 +89,7 @@ export default function ItemPage({ params }: { params: { id: string } }) {
         )}
         <div className="min-w-0">
           <h1 className="text-2xl font-medium text-ink break-words">{item?.name ?? last?.reason ?? 'Removed item'}</h1>
+          <HistoryLink recordId={params.id} />
           {item && (
             <p className="text-sm text-text-muted">
               {item.tagNo} · {words(item.metal)} {item.purityPpt} · {words(item.status)}

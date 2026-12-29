@@ -241,7 +241,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
                 </div>
               )}
 
-              <table className="w-full border-collapse text-[11px]">
+              <table data-nostack className="w-full border-collapse text-[11px]">
                 <thead>
                   <tr className="bg-slate-100 border-y border-slate-300 text-left">
                     <th className="py-1.5 px-2">आभूषण / Ornament</th>

@@ -1,11 +1,13 @@
 'use client';
 // Implements: FR-HOM-02 | Screen: S-02 | Doc: docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md §4
 // Today, Money and Business. Each figure appears once and links to where it comes from.
+import { totalWeight } from '@/domain/weight';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { DeliveryQueueWidget } from '@/components/dashboard/DeliveryQueueWidget';
 import { Position, TodoList, useTodo } from '@/components/dashboard/TodayPanels';
+import { Amount } from '@/components/ui/Amount';
 
 type Tab = 'today' | 'money' | 'business';
 
@@ -16,11 +18,11 @@ const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
 const box = 'rounded-xl border border-hairline p-3 min-w-0';
 const button = 'min-h-[44px] inline-flex items-center px-4 rounded-xl border border-hairline text-sm text-ink';
 
-function Tile({ label, value, note, href }: { label: string; value: string; note?: string; href: string }) {
+function Tile({ label, paise, note, href }: { label: string; paise: string | number; note?: string; href: string }) {
   return (
     <Link href={href} className="block h-full bg-surface-2 rounded-xl p-3 min-w-0">
       <span className="block text-xs text-muted">{label}</span>
-      <span className="block text-lg font-medium text-ink tabular-nums break-words">{value}</span>
+      <span className="block text-lg font-medium text-ink tabular-nums"><Amount paise={paise} /></span>
       {note && <span className="block text-xs text-muted">{note}</span>}
     </Link>
   );
@@ -108,12 +110,12 @@ function Today({ data, error, load }: ReturnType<typeof useTab>) {
       </button>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        <Tile label="Money received today" value={money(Number(data.cashPaise) + Number(data.digitalPaise))} note={`Cash ${money(data.cashPaise)} · other ${money(data.digitalPaise)}`} href="/cashbook" />
-        <Tile label="Sold today" value={money(data.salesPaise)} note={`${data.bills} bill(s)`} href="/sales" />
+        <Tile label="Money received today" paise={Number(data.cashPaise) + Number(data.digitalPaise)} note={`Cash ${money(data.cashPaise)} · other ${money(data.digitalPaise)}`} href="/cashbook" />
+        <Tile label="Sold today" paise={data.salesPaise} note={`${data.bills} bill(s)`} href="/sales" />
         {data.profit && (
-          <Tile label="Profit on sales today" value={money(data.profit.paise)} note={data.profit.unknownBills ? `${data.profit.unknownBills} bill(s) without cost` : undefined} href="/reports/profit" />
+          <Tile label="Profit on sales today" paise={data.profit.paise} note={data.profit.unknownBills ? `${data.profit.unknownBills} bill(s) without cost` : undefined} href="/reports/profit" />
         )}
-        <Tile label="Udhari to collect" value={money(data.toCollectPaise)} note={`${data.toCollectCount} due or late`} href="/credit" />
+        <Tile label="Udhari to collect" paise={data.toCollectPaise} note={`${data.toCollectCount} due or late`} href="/credit" />
       </div>
 
       <TodoList todo={todo} />
@@ -169,7 +171,7 @@ function Business() {
       )}
       <section className={box}>
         <h2 className="text-base font-medium text-ink">This month and last</h2>
-        <table className="w-full text-sm">
+        <table data-nostack className="w-full text-sm">
           <thead>
             <tr className="text-xs text-muted">
               <th className="text-left font-normal py-1" />
@@ -207,7 +209,7 @@ function Business() {
         {data.categories.length === 0 && <p className="py-3 text-sm text-muted">No sales yet this month.</p>}
         <ul className="divide-y divide-hairline">
           {data.categories.map((c: any) => (
-            <Row key={c.name} label={`${c.name} · ${(c.mg / 1000).toFixed(3)} g`} value={money(c.paise)} />
+            <Row key={c.name} label={`${c.name} · ${totalWeight(c.mg / 1000)}`} value={money(c.paise)} />
           ))}
         </ul>
       </section>

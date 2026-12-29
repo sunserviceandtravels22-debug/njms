@@ -1,6 +1,6 @@
 # Part 9 plan: phone menu, day open/close, settings, dashboard, profit, large figures, stock, tray weighing, cash and bank, audit log
 
-Date: 29 Dec 2026. **Plan only, no app code changed.** "Tried" means reproduced on a throwaway copy with made-up records. "Read" means seen in the code. Live data was only read.
+Date: 29 Dec 2026. **Built 30 Dec 2026; see docs/00_PROGRESS.md for what differs and what is left.** As first written: plan only. "Tried" means reproduced on a throwaway copy with made-up records. "Read" means seen in the code. Live data was only read.
 
 Mockup: `mockups/2026-12-29-part9.html`.
 

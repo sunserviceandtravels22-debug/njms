@@ -61,6 +61,6 @@ describe.skipIf(!enabled)('dashboard', () => {
     expect((await save(2000, 200)).json.ok).toBe(true);
     const rows = await db.dailyRate.findMany();
     const of = (metal: string, purity: number) => Number(rows.find((r) => r.metal === metal && r.purityPpt === purity)?.ratePaisePerGram);
-    expect([of('GOLD', 750), of('GOLD', 585), of('SILVER', 925)]).toEqual([150000, 117000, 18500]);
+    expect([of('GOLD', 916), of('GOLD', 750), of('GOLD', 585), of('SILVER', 925)]).toEqual([183200, 150000, 117000, 18500]);
   });
 });

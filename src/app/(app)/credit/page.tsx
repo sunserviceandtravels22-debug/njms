@@ -592,7 +592,7 @@ export default function CustomerKhata360Page() {
         {/* Hero Header */}
         <div className="mb-6 flex flex-col gap-4 rounded-2xl bg-gradient-to-r from-[#2c0b24] via-[#4a1236] to-[#12263f] p-6 text-white shadow-lg sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="mb-1 flex items-center gap-2">
+            <div className="mb-1 flex flex-wrap items-center gap-2">
               <a href="/credit/interest-check" className="inline-flex min-h-[44px] items-center text-xs text-link">Interest rule check</a>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-0.5 text-xs font-semibold uppercase tracking-wider text-rose-200">
                 <BookOpen className="h-3.5 w-3.5" /> Customer Khata 360°

@@ -120,7 +120,7 @@ njms/
 ## 4. Complete Feature & Route Inventory
 
 ### A. Frontend Pages (`src/app/(app)/**`)
-- **Core & Dashboard:** `/dashboard`, `/daily-close` (`HOM-04`), `/search`, `/alerts`, `/exceptions`, `/drafts`, `/settings`, `/settings/opening-balances` (`SET-03`), `/settings/templates` (`SET-04`)
+- **Core & Dashboard:** `/dashboard`, `/daily-close` (open/close the day, `BusinessDay`), `/search`, `/alerts`, `/exceptions`, `/drafts`, `/settings`, `/settings/opening-balances` (`SET-03`), `/settings/templates` (`SET-04`)
 - **POS & Sales:** `/sales/pos` (canonical `SAL-01` + `SAL-04` Estimates), `/pos` (redirects to `/sales/pos`), `/pos/history`, `/sales`, `/old-gold`, `/orders/custom`, `/credit`
 - **Customers:** `/customers`, `/customers/merge`
 - **Girvi, Custody & Re-pledge:** `/girvi`, `/girvi/[id]/liquidate`, `/custody`, `/repledge` (Vendor Girvi + `VND-04` Waiting Queue + `VND-06` Return Verification + `VND-07` Margin Report)
@@ -129,7 +129,7 @@ njms/
 
 ### B. API Surface (`src/app/api/**`)
 - **Health & Cron:** `/api/health`, `/api/health/db`, `/api/cron/{alerts,audit-integrity-check,compliance-close,data-health,exception-scan,invariant-check,verify-log-chain}`
-- **Auth & Core:** `/api/v1/auth/{login,logout,me,pin/verify}`, `/api/v1/{dashboard,daily-close,settings,search,selections,files/upload,files/[filename]}`
+- **Auth & Core:** `/api/v1/auth/{login,logout,me,pin/verify}`, `/api/v1/{dashboard,day,settings,search,selections,files/upload,files/[filename]}`
 - **Rates:** `/api/v1/rates` (GET/POST daily rates + summary), `/api/v1/rates/benchmark` (POST 24K/22K/18K derivation + RateSnapshot), `/api/v1/rates/net-position`, `/api/v1/rate-snapshots`, `/api/v1/rate-snapshots/[id]`
 - **Girvi:** `/api/v1/girvi`, `/api/v1/girvi/delivery-queue`, `/api/v1/girvi/[id]`, `/api/v1/girvi/[id]/{calculate-interest,part-payment,part-release,redeem,handover,tranche,special-claim,print-log,waive-interest,notices,liquidate}`
 - **Vendor Girvi (Re-pledge) & Custody:** `/api/v1/repledge`, `/api/v1/repledge/{form-search,substitute,waiting-queue,verify-return,[id]/settle}`, `/api/v1/locations`, `/api/v1/locations/[id]`, `/api/v1/custody/move`
@@ -184,6 +184,16 @@ njms/
 - Upgraded `evaluateThresholds()` (`src/server/services/alertService.ts`) and `runExceptionScan()` (`src/server/jobs/exceptionScanner.ts`) across `/alerts` and `/exceptions` to evaluate live **`GIRVI_DANGER_LEVERAGE`** (Total Principal + Interest vs Live Metal Market Value), Girvi/Khata/Vendor/Memo-In/Custom-Order dues, Cashbook (`CASHBOOK_VARIANCE`) & Metal Close (`METAL_CLOSE_VARIANCE`) variances, and Negative Stock (`STOCK_NEGATIVE`).
 
 ---
+
+### Part 9 (30 Dec 2026)
+- Day: `server/services/days.ts`, `/api/v1/day`, one `BusinessDay` row per day.
+- Cash: purposes in `domain/cash/purposes.ts`, balances in `domain/cash/balances.ts`, entries in `server/services/cashEntries.ts`.
+- Settings: one list in `domain/settings/registry.ts` drives the screen, the checks and the save route.
+- Profit: one definition in `domain/reports/profit.ts`, read by `server/services/profit.ts`.
+- Stock in: `server/services/stockIntake.ts`; tray weighing: `server/services/trays.ts`.
+- Activity log: every entry chained by `server/services/activityLog.ts`; wording in `domain/audit/describe.ts`.
+- Running numbers and the one bill series: `server/services/numbers.ts`.
+- Phones: `components/shell/menu.ts` is the only menu list; `StackTables` turns data tables into cards.
 
 ## 6. Completed Foundation (Steps 1–10) & Remaining Tech Debt / Operational Actions
 

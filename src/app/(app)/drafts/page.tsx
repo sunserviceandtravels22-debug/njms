@@ -36,7 +36,7 @@ export default function DraftsPage() {
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-text flex items-center gap-2">
             <FileText className="w-6 h-6 text-primary" />
@@ -66,12 +66,12 @@ export default function DraftsPage() {
               key={d.id}
               className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between gap-4 shadow-2xs"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 bg-primary/10 text-primary rounded">
                     {d.formType}
                   </span>
-                  <span className="text-sm font-semibold text-text">{d.formKey}</span>
+                  <span className="text-sm font-semibold text-text break-all">{d.formKey}</span>
                 </div>
                 <div className="text-xs text-text-muted">
                   Saved at {new Date(d.updatedAt).toLocaleString()}

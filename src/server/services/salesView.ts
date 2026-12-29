@@ -11,6 +11,7 @@ export interface SalesFilters {
   to?: string;
   search?: string;
   status?: string;
+  returns?: string; // 1: only bills with something returned
   paid?: string; // paid | unpaid
   gst?: string; // gst | nongst
   metal?: string;
@@ -23,6 +24,7 @@ export async function readBills(filters: SalesFilters, role: Role) {
     where.date = { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) };
   }
   if (filters.status) where.status = filters.status as Prisma.SaleWhereInput['status'];
+  else if (filters.returns === '1') where.status = { in: ['RETURNED', 'PARTIAL_RETURN'] };
   if (filters.gst === 'gst') where.gstPaise = { gt: 0 };
   if (filters.gst === 'nongst') where.gstPaise = 0;
   if (filters.metal) where.items = { some: { metal: filters.metal as 'GOLD' | 'SILVER' } };

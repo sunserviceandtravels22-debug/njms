@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { GlobalSearchModal } from '../search/GlobalSearchModal';
 import { BullionRateTickerModal } from './BullionRateTickerModal';
+import { StackTables } from './StackTables';
+import { DayChip } from './DayChip';
 import { QuickActionMenu } from './QuickActionMenu';
 import { MoreHorizontal, Search, LogOut, Globe, ChevronDown, ChevronLeft, Home, ShoppingBag, ShieldCheck, Users } from 'lucide-react';
 import { SaveIndicator } from '../ui/SaveIndicator';
@@ -206,7 +208,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 min-h-dvh pb-16 lg:pb-0">
         {/* Top Navigation Bar (64px per DESIGN-airtable.md) */}
-        <header className="bg-canvas border-b border-hairline h-16 px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30">
+        <header className="bg-canvas border-b border-hairline h-16 px-2 min-[360px]:px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-2 sm:gap-3">
             {pathname === '/dashboard' ? (
               <h2 className="font-medium text-base text-ink lg:hidden tracking-tight">NJMS</h2>
@@ -222,7 +224,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-1 min-[360px]:gap-1.5 sm:gap-3">
+            <DayChip />
             <QuickActionMenu />
             <AlertBell />
             <button
@@ -259,6 +262,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         {/* Content Area */}
         <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">{children}</main>
+        <StackTables />
 
         {/* Mobile Bottom Navigation Bar */}
         <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-canvas border-t border-hairline flex items-center justify-around h-16 px-1 safe-area-inset-bottom">

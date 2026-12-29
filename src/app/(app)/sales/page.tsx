@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-SAL-09 | Screen: S-33 | Doc: docs/plans/2026-12-29-part7-sales-history.md §2
+import { totalWeight } from '@/domain/weight';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -52,6 +53,7 @@ export default function SalesPage() {
     if (dates[1]) q.set('to', dates[1]);
     for (const [k, v] of Object.entries(filters)) if (v) q.set(k, v);
     if (tab === 'unpaid') q.set('paid', 'unpaid');
+    if (tab === 'returns') q.set('returns', '1');
     if (tab === 'summary') q.set('summary', '1');
     try {
       const res = await fetch(`/api/v1/sales?${q}`, { credentials: 'include' });
@@ -81,7 +83,7 @@ export default function SalesPage() {
   );
 
   const totals = data?.totals;
-  const bills: any[] = (data?.data ?? []).filter((b: any) => tab !== 'returns' || b.status === 'RETURNED' || b.status === 'PARTIAL_RETURN');
+  const bills: any[] = (data?.data ?? []);
   const badge = (b: any) =>
     b.status !== 'COMPLETED' ? words(b.status) : b.dueRupees > 0 ? `due ${money(b.dueRupees)}` : 'paid';
 
@@ -165,7 +167,7 @@ export default function SalesPage() {
             ['Sales value', money(totals.valueRupees), `${totals.bills} bills · average ${money(totals.averageRupees)}`],
             ['Received', money(totals.receivedRupees), totals.oldGoldRupees > 0 ? `old metal ${money(totals.oldGoldRupees)}` : ''],
             ['Still unpaid', money(totals.dueRupees), ''],
-            ['Sold', `${totals.goldGrams.toFixed(3)} g gold`, `${totals.silverGrams.toFixed(3)} g silver`],
+            ['Sold', `${totalWeight(totals.goldGrams)} gold`, `${totalWeight(totals.silverGrams)} silver`],
             ...(totals.profitRupees === null ? [] : [['Profit', money(totals.profitRupees), totals.profitUnknownBills > 0 ? `${totals.profitUnknownBills} bill(s): cost not known` : 'all bills costed']]),
           ].map(([label, value, note]) => (
             <div key={label} className="bg-surface-2 rounded-xl p-3 min-w-0">

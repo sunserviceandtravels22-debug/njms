@@ -34,7 +34,7 @@ export function VendorSlip({ loan, onClose }: { loan: any; onClose: () => void }
             Packet <strong>{loan.loanNo}</strong> · Date {date(loan.repledgeDate)}
           </p>
           {branding.vendorFinancierName && <p>To: <strong>{loan.vendorName ?? loan.vendorId}</strong></p>}
-          <table className="w-full text-xs border-collapse">
+          <table data-nostack className="w-full text-xs border-collapse">
             <thead>
               <tr className="border-b border-black text-left">
                 <th className="py-1">#</th>

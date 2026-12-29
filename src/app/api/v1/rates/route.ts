@@ -178,6 +178,7 @@ async function handlePOST(req: NextRequest) {
         await saveDailyRate(todayObj, 'GOLD', purity, rate, null, user.id);
         return rate;
       };
+      const rate22 = await gold(916, 0.916, g22);
       const rate18 = await gold(750, 0.75, g18);
       const rate14 = await gold(585, 0.585, g14);
       let rate925 = sil925;
@@ -190,7 +191,7 @@ async function handlePOST(req: NextRequest) {
         await createSnapshot(
           {
             gold24Paise: g24,
-            gold22Paise: g22 ?? share(g24, 0.916),
+            gold22Paise: rate22!,
             gold18Paise: rate18!,
             gold14Paise: rate14!,
             silver999Paise: sil,

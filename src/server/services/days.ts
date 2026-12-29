@@ -104,6 +104,7 @@ export async function closeDay(
 
   const rules = await dayRules(tx);
   const expected = await cashInHandPaise(tx, input.date);
+  if (!skip && expected < 0n) throw new DayError(`The books show ${rs(expected)} less than nothing in the drawer. Find the missing entry in the cash book first.`);
   const counted = skip ? null : input.countedPaise!;
   const difference = counted === null ? 0n : counted - expected;
   if (difference !== 0n) {

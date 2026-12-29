@@ -32,3 +32,7 @@ export function formatWeight(mg: number): string {
 
 export const formatWeightMg = formatWeight;
 
+/** For totals on screen: a kilogram or more reads as "100.000 kg". */
+export function totalWeight(grams: number): string {
+  return Math.abs(grams) >= 1000 ? `${(grams / 1000).toFixed(3)} kg` : `${grams.toFixed(3)} g`;
+}
