@@ -711,7 +711,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                         </div>
                         <div className="w-full h-1.5 bg-teal-50 rounded-full overflow-hidden">
                           <div
-                            className={`h-full ${data.dualLtvMeters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#ff385c]'}`}
+                            className={`h-full ${data.dualLtvMeters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#181d26]'}`}
                             style={{ width: `${Math.min(100, data.dualLtvMeters.lendableUsedPct)}%` }}
                           />
                         </div>
@@ -908,7 +908,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                 data.isRepledged ? (
                   <Link
                     href="/repledge?tab=waiting-queue"
-                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors shadow-md flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-hover transition-colors shadow-md flex items-center gap-1.5"
                   >
                     <AlertTriangle className="w-4 h-4" /> Recall in Waiting Queue (With Vendor)
                   </Link>
@@ -997,7 +997,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                         ['COMPOUND_YEARLY', 'Yearly (Default)', 'bg-amber-600 text-white'],
                         ['COMPOUND_HALF_YEARLY', '6-Month', 'bg-[#0f766e] text-white'],
                         ['SIMPLE', 'Simple', 'bg-primary text-white'],
-                        ['COMPOUND_MONTHLY', 'Monthly', 'bg-purple-600 text-white'],
+                        ['COMPOUND_MONTHLY', 'Monthly', 'bg-primary text-white'],
                       ] as const).map(([mKey, mLabel, activeCls]) => (
                         <button
                           key={mKey}
@@ -1454,7 +1454,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                 <button
                   onClick={handleWaiveSubmit}
                   disabled={submitting || !waiverAmount}
-                  className="flex-1 py-2 bg-purple-600 text-white text-xs font-bold rounded-xl hover:bg-purple-700 disabled:opacity-50"
+                  className="flex-1 py-2 bg-primary text-white text-xs font-bold rounded-xl hover:bg-primary-hover disabled:opacity-50"
                 >
                   {submitting ? 'Approving...' : 'Authorize Waiver'}
                 </button>

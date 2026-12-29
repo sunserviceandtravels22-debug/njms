@@ -377,7 +377,7 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
             <div className="w-full h-1.5 bg-teal-50 rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  dualMeters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#ff385c]'
+                  dualMeters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#181d26]'
                 }`}
                 style={{ width: `${Math.min(100, dualMeters.lendableUsedPct)}%` }}
               />

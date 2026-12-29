@@ -128,6 +128,8 @@ Items are hidden if the role lacks permission (never shown then errored).
 
 Direction: warm, trustworthy, jewellery-shop feel (deep maroon and antique gold on warm neutrals), with very high legibility for numbers. Verify all text/background pairs with a contrast checker (target WCAG AA 4.5:1 for text, 3:1 for large text and UI).
 
+**Current look (owner decision, 2026-12-29):** follow `DESIGN-airtable.md` in the project root. White canvas, ink `#181d26` for text and main buttons, hairline `#dddddd`, radius 6 (inputs), 10 (cards), 12 (buttons), no heavy type. The tables below describe the earlier direction where they differ. Tokens live in `src/app/globals.css`.
+
 ### 4.1 Colour tokens (CSS variables; light theme first, dark theme defined)
 | Token | Light | Use |
 |---|---|---|

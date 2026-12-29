@@ -19,13 +19,13 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyle =
-    'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center font-medium rounded-2xl transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed';
 
   const variantStyles = {
-    primary: 'bg-primary hover:bg-primary-hover text-white shadow-xs',
-    secondary: 'bg-surface-2 border border-border hover:bg-border text-text',
+    primary: 'bg-primary hover:bg-primary-hover text-on-primary',
+    secondary: 'bg-canvas border border-hairline hover:bg-surface-soft text-ink',
     ghost: 'hover:bg-surface-2 text-text-muted hover:text-text',
-    danger: 'bg-danger hover:bg-rose-700 text-white shadow-xs',
+    danger: 'bg-canvas border border-danger text-danger hover:bg-surface-soft',
   }[variant];
 
   const sizeStyles = {

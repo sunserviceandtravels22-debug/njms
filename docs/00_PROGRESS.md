@@ -19,6 +19,7 @@
 | 2026-12-29 | Jangad deposits reach cash and accounts and can be returned on settlement; a piece is sold only through a bill on the Sales screen; a defaulted piece becomes money owed. |
 | 2026-12-29 | Day open and close: cash in hand worked out on the server, counted difference posted to cashbook and accounts, closing locks the day, owner can reopen with a reason. Cash totals now include reversal rows (cancelled amounts were still being counted). |
 | 2026-12-29 | Opening balances: old girvi loans (with repaid principal and paid interest) and old udhari can be entered one by one without moving cash; locking starts the cashbook from the opening cash and bank. Not built: Excel import, old vendor girvi, memo, karigar and wholesaler entries. |
+| 2026-12-29 | Look changed to `DESIGN-airtable.md` in shared styles: colour tokens, type, radius, buttons; old pink and purple action colours replaced. Screen-by-screen layout work is still to do. |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 
 ## Open questions (from PRD §9)

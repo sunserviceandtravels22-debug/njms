@@ -59,9 +59,12 @@ const config: Config = {
         info: 'var(--info)',
       },
       fontFamily: {
-        sans: ['Airbnb Cereal VF', 'Circular', '-apple-system', 'system-ui', 'Roboto', 'Helvetica Neue', 'sans-serif'],
-        mono: ['Airbnb Cereal VF', 'Circular', '-apple-system', 'system-ui', 'Roboto', 'Helvetica Neue', 'sans-serif'],
+        sans: ['var(--font-airbnb)'],
+        mono: ['var(--font-airbnb)'],
       },
+      // DESIGN-airtable.md: radius 6 inputs, 10 cards, 12 buttons; no heavy type
+      borderRadius: { md: '6px', lg: '10px', xl: '10px', '2xl': '12px', '3xl': '12px' },
+      fontWeight: { bold: '600', extrabold: '600', black: '600' },
       fontSize: {
         'rating-display': ['64px', { lineHeight: '1.1', letterSpacing: '-1px', fontWeight: '700' }],
         'display-xl': ['28px', { lineHeight: '1.43', letterSpacing: '0px', fontWeight: '700' }],

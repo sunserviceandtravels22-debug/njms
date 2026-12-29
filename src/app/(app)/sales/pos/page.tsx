@@ -1325,8 +1325,8 @@ export default function PosSaleTerminalPage() {
             {tenderSplit.promissoryCreditPaise > 0n && (
               <div className="p-4 bg-rose-50/70 border border-rose-200 rounded-xl space-y-3 text-xs text-rose-950">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold flex items-center gap-1.5 uppercase text-[11px] tracking-wider text-[#ff385c]">
-                    <FileCheck className="w-4 h-4 text-[#ff385c]" />
+                  <h3 className="font-bold flex items-center gap-1.5 uppercase text-[11px] tracking-wider text-[#181d26]">
+                    <FileCheck className="w-4 h-4 text-[#181d26]" />
                     Khata / Udhar Terms
                   </h3>
                   <label className="flex items-center gap-1.5 font-bold cursor-pointer bg-white px-2.5 py-1 rounded-full border border-rose-200">
@@ -1334,7 +1334,7 @@ export default function PosSaleTerminalPage() {
                       type="checkbox"
                       checked={chargeInterestIfOverdue}
                       onChange={(e) => setChargeInterestIfOverdue(e.target.checked)}
-                      className="rounded text-[#ff385c]"
+                      className="rounded text-[#181d26]"
                     />
                     <span>{chargeInterestIfOverdue ? 'Interest: ON' : 'Interest: OFF (0%)'}</span>
                   </label>

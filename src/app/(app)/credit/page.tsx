@@ -540,7 +540,7 @@ export default function CustomerKhata360Page() {
             </button>
             <button
               onClick={() => setNewModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#ff385c] px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#e02448]"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#181d26] px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#0d1218]"
             >
               <Plus className="h-4 w-4" />
               New Khata / Udhari
@@ -606,7 +606,7 @@ export default function CustomerKhata360Page() {
                 onClick={() => setActiveMainTab('DIRECTORY')}
                 className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
                   activeMainTab === 'DIRECTORY'
-                    ? 'bg-indigo-600 text-white shadow-sm'
+                    ? 'bg-primary text-white shadow-sm'
                     : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
                 }`}
               >
@@ -652,7 +652,7 @@ export default function CustomerKhata360Page() {
                         ? 'bg-emerald-600 text-white'
                         : mode === 'OFF'
                         ? 'bg-slate-800 text-white'
-                        : 'bg-indigo-600 text-white'
+                        : 'bg-primary text-white'
                       : 'text-slate-600 hover:bg-white'
                   }`}
                 >
@@ -839,7 +839,7 @@ export default function CustomerKhata360Page() {
                             setCustomerIdFilter(cust.id);
                             setActiveMainTab('LEDGER');
                           }}
-                          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
                         >
                           Filter Bills
                         </button>
@@ -1070,7 +1070,7 @@ export default function CustomerKhata360Page() {
                 onClick={() => setModalTab('CALCULATOR')}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
                   modalTab === 'CALCULATOR'
-                    ? 'bg-indigo-600 text-white shadow-sm'
+                    ? 'bg-primary text-white shadow-sm'
                     : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
                 }`}
               >
@@ -1227,7 +1227,7 @@ export default function CustomerKhata360Page() {
                       type="button"
                       onClick={handleSaveTerms}
                       disabled={savingTerms}
-                      className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                      className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white shadow-sm hover:bg-primary-hover disabled:opacity-50"
                     >
                       {savingTerms ? 'Saving Terms...' : 'Save Khata Terms'}
                     </button>

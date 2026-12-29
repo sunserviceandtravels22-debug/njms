@@ -547,7 +547,7 @@ export default function GirviPage() {
 
           <a
             href="/repledge"
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-[#4f46e5] text-white font-bold text-xs rounded-xl hover:opacity-90 transition-colors shadow-sm"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-primary text-white font-bold text-xs rounded-xl hover:opacity-90 transition-colors shadow-sm"
           >
             <span>Vendor Girvi</span>
             <ChevronRight className="w-4 h-4" />

@@ -217,7 +217,7 @@ export function GirviQuickCalculator({
                   <button
                     type="button"
                     onClick={() => setCustomRate('')}
-                    className="text-[11px] font-bold text-[#ff385c] hover:underline"
+                    className="text-[11px] font-bold text-[#181d26] hover:underline"
                   >
                     Reset
                   </button>
@@ -565,7 +565,7 @@ export function GirviQuickCalculator({
                 <div className="w-full h-2 bg-white rounded-full overflow-hidden border border-teal-200">
                   <div
                     className={`h-full transition-all ${
-                      meters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#ff385c]'
+                      meters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#181d26]'
                     }`}
                     style={{ width: `${Math.min(100, meters.lendableUsedPct)}%` }}
                   />

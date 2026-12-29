@@ -215,7 +215,7 @@ export default function AlertsPage() {
           <button
             onClick={syncAlerts}
             disabled={syncing}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#ff385c] px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#e02448]"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#181d26] px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#0d1218]"
           >
             <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'Scanning Shop…' : 'Run Live Shop Sync'}
@@ -260,7 +260,7 @@ export default function AlertsPage() {
           <p className="mt-1 text-sm text-indigo-900 font-semibold">View Day-Close P0 Blockers</p>
           <Link
             href="/exceptions"
-            className="mt-2 inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+            className="mt-2 inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:bg-primary-hover"
           >
             Open Exceptions <ExternalLink className="h-3.5 w-3.5" />
           </Link>
@@ -297,7 +297,7 @@ export default function AlertsPage() {
                       ? 'bg-rose-600 text-white'
                       : sev === 'WARN'
                       ? 'bg-amber-600 text-white'
-                      : 'bg-indigo-600 text-white'
+                      : 'bg-primary text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >

@@ -149,7 +149,7 @@ export default function PartnersMasterPage() {
           </button>
           <button
             onClick={() => openEditor()}
-            className="px-4 py-2.5 rounded-xl bg-[#4f46e5] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+            className="px-4 py-2.5 rounded-xl bg-primary text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
           >
             <Plus className="w-4 h-4" /> Add {activeTab === 'WHOLESALER' ? 'Wholesaler' : 'Girvi Vendor'}
           </button>
@@ -172,7 +172,7 @@ export default function PartnersMasterPage() {
           onClick={() => setActiveTab('GIRVI_VENDOR')}
           className={`px-4 py-2 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
             activeTab === 'GIRVI_VENDOR'
-              ? 'bg-[#4f46e5] text-white border-[#4f46e5] shadow-sm'
+              ? 'bg-primary text-white border-[#4f46e5] shadow-sm'
               : 'bg-indigo-50 text-indigo-900 border-indigo-200'
           }`}
         >
@@ -357,7 +357,7 @@ export default function PartnersMasterPage() {
 
             <div className="flex gap-2">
               <button type="button" onClick={() => setModalOpen(false)} className="flex-1 py-2 rounded-xl border border-border bg-surface-2 font-bold text-xs">Cancel</button>
-              <button type="submit" disabled={saving} className="flex-1 py-2 rounded-xl bg-[#4f46e5] text-white font-bold text-xs flex items-center justify-center gap-1.5">
+              <button type="submit" disabled={saving} className="flex-1 py-2 rounded-xl bg-primary text-white font-bold text-xs flex items-center justify-center gap-1.5">
                 <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save Partner'}
               </button>
             </div>

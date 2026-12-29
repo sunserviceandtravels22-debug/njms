@@ -396,7 +396,7 @@ export default function DashboardPage() {
       <div className="bg-gradient-to-r from-[#4f46e5]/10 via-indigo-50/70 to-white border-2 border-[#4f46e5]/25 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[#4f46e5] text-white">
+            <div className="p-2 rounded-xl bg-primary text-white">
               <Layers className="w-4 h-4" />
             </div>
             <div>
@@ -415,7 +415,7 @@ export default function DashboardPage() {
             </a>
             <a
               href="/repledge"
-              className="px-3.5 py-1.5 rounded-xl bg-[#4f46e5] text-white text-xs font-bold hover:opacity-90"
+              className="px-3.5 py-1.5 rounded-xl bg-primary text-white text-xs font-bold hover:opacity-90"
             >
               Open Vendor Girvi →
             </a>

@@ -221,9 +221,9 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
                 ['OVERVIEW', 'Overview & KYC', 'bg-[#0f766e] text-white border-[#0f766e]', 'bg-teal-50 text-teal-800 border-teal-200'],
                 ['SALES', `Sales (${data.sales.length})`, 'bg-[#059669] text-white border-[#059669]', 'bg-emerald-50 text-emerald-800 border-emerald-200'],
                 ['GIRVI', `Girvi (${data.girviLoans.length})`, 'bg-[#d97706] text-white border-[#d97706]', 'bg-amber-50 text-amber-800 border-amber-200'],
-                ['REPLEDGE', `Vendor Repledge (${data.repledges.length})`, 'bg-[#4f46e5] text-white border-[#4f46e5]', 'bg-indigo-50 text-indigo-800 border-indigo-200'],
+                ['REPLEDGE', `Vendor Repledge (${data.repledges.length})`, 'bg-primary text-white border-[#4f46e5]', 'bg-indigo-50 text-indigo-800 border-indigo-200'],
                 ['OLD_GOLD', `Old Gold (${(data.oldGoldVouchers || []).length})`, 'bg-[#c2410c] text-white border-[#c2410c]', 'bg-orange-50 text-orange-800 border-orange-200'],
-                ['KHATA', `Khata / Credit (${(data.credits || []).length})`, 'bg-[#ff385c] text-white border-[#ff385c]', 'bg-rose-50 text-rose-800 border-rose-200'],
+                ['KHATA', `Khata / Credit (${(data.credits || []).length})`, 'bg-[#181d26] text-white border-[#181d26]', 'bg-rose-50 text-rose-800 border-rose-200'],
                 ['TIMELINE', 'Timeline', 'bg-[#7c3aed] text-white border-[#7c3aed]', 'bg-violet-50 text-violet-800 border-violet-200'],
               ] as [string, string, string, string][]).map(([tab, label, activeCls, idleCls]) => (
                 <button
@@ -456,7 +456,7 @@ export const Customer360Modal: React.FC<Customer360ModalProps> = ({
                       </div>
                       <div className="text-right space-y-1">
                         <div className="text-base font-black text-rose-700">₹{cr.openPrincipalRupees.toLocaleString('en-IN')}</div>
-                        <Link href={`/credit?customerId=${customerId}`} onClick={onClose} className="text-[11px] font-bold text-[#ff385c] hover:underline block">
+                        <Link href={`/credit?customerId=${customerId}`} onClick={onClose} className="text-[11px] font-bold text-[#181d26] hover:underline block">
                           Open in Khata 360° →
                         </Link>
                       </div>

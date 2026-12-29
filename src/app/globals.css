@@ -2,43 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Airbnb-design-analysis strict typography + multi-colour module diversification palette */
+/* Tokens from DESIGN-airtable.md: white canvas, ink type, near-black actions, hairlines */
 :root {
-  --font-airbnb: 'Airbnb Cereal VF', Circular, -apple-system, system-ui, Roboto, 'Helvetica Neue', sans-serif;
+  --font-airbnb: 'Inter Display', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Helvetica Neue', sans-serif;
 
   /* Core Canvas & Surfaces */
   --bg: #ffffff;
   --canvas: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f7f7f7;
-  --surface-soft: #f7f7f7;
-  --surface-strong: #f2f2f2;
-  --surface-dark: #222222;
-  --surface-dark-elevated: #2d2d2d;
+  --surface-2: #f8fafc;
+  --surface-soft: #f8fafc;
+  --surface-strong: #e0e2e6;
+  --surface-dark: #181d26;
+  --surface-dark-elevated: #1d1f25;
 
   /* Hairlines & Borders */
   --border: #dddddd;
   --hairline: #dddddd;
   --hairline-soft: #ebebeb;
-  --border-strong: #c1c1c1;
+  --border-strong: #9297a0;
 
   /* Ink & Typography Colors */
-  --text: #222222;
-  --ink: #222222;
-  --body: #3f3f3f;
-  --text-muted: #6a6a6a;
-  --muted: #6a6a6a;
+  --text: #181d26;
+  --ink: #181d26;
+  --body: #333840;
+  --text-muted: #41454d;
+  --muted: #41454d;
   --muted-soft: #929292;
 
   /* Brand Actions */
-  --primary: #ff385c;
-  --primary-hover: #e00b41;
+  --primary: #181d26;
+  --primary-hover: #0d1218;
   --on-primary: #ffffff;
-  --link: #428bff;
+  --link: #1b61c9;
   --link-active: #1a3866;
 
   /* Signature Multi-Colour Focal Surfaces (Gold, Silver, Forest, Rausch, Luxe, Indigo, Teal, Copper) */
-  --sig-rausch: #ff385c;
+  --sig-rausch: #aa2d00;
   --sig-luxe: #460479;
   --sig-plus: #92174d;
   --sig-coral: #aa2d00;
@@ -60,7 +60,7 @@
   --tab-girvi: #0a2e0e;
   --tab-vendor: #4f46e5;
   --tab-oldgold: #c2410c;
-  --tab-khata: #ff385c;
+  --tab-khata: #aa2d00;
   --tab-timeline: #7c3aed;
 
   /* Semantic Status */
@@ -68,8 +68,8 @@
   --accent-strong: #aa2d00;
   --success: #006400;
   --success-border: #39bf45;
-  --warning: #b26a00;
-  --danger: #c13515;
+  --warning: #8a5a00;
+  --danger: #aa2d00;
   --info: #254fad;
   --info-border: #458fff;
 }
@@ -93,8 +93,8 @@
   --text-muted: #9ca3af;
   --muted: #9ca3af;
   --muted-soft: #6b7280;
-  --primary: #ff385c;
-  --primary-hover: #e00b41;
+  --primary: #3d4a63;
+  --primary-hover: #2f3a50;
   --on-primary: #ffffff;
   --link: #60a5fa;
   --link-active: #93c5fd;
