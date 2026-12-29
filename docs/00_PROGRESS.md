@@ -12,6 +12,7 @@
 | 2026-10-09 | GitHub repo created & synced: https://github.com/sunserviceandtravels22-debug/njms | 00_PROGRESS |
 | 2026-10-09 | Hostinger MariaDB (srv2209.hstgr.io:3306/u148306822_njms) live verified: 54 tables created via `prisma db push`, initial seed executed (Owner user, fund accounts, cash categories, storage locations) | HOSTINGER_DEPLOYMENT_GUIDE |
 | 2026-10-10 | Doc 14 Hostinger Deployment & Database Connectivity Pack implemented: BigInt-safe JSON serialization (`src/lib/json.ts`, server polyfill), adaptive reverse-proxy auth cookies, HealthProbe model & baseline migration `20261010000000_init` applied to Hostinger DB, fail-fast env schema, persistent uploads (`src/lib/storage.ts`), /api/health and /api/health/db, verification scripts (db:check, db:deploy, verify:deploy), DEPLOYMENT_FINDINGS.md, DEPLOY_RUNBOOK.md, ROLLBACK.md | 14_HOSTINGER_DEPLOYMENT_DB_CONNECTIVITY, DEPLOYMENT_FINDINGS, DEPLOY_RUNBOOK |
+| 2026-12-29 | Claude Code context hooks (`.claude/settings.json` + `scripts/claude-context-hook.mjs`): refresh APP_MAP.md and save/replay a resume note at session start and end of each turn | 00_PROGRESS |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 
 ## Open questions (from PRD §9)
