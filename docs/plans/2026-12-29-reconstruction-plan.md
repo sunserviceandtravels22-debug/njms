@@ -6,6 +6,8 @@ Based on your two documents ("Inventory and Sales: Reconstruction Plan" and "Mas
 
 **How far the check went:** code was read, not used screen by screen. Live data, the Hostinger server, printing and mobile layout were not checked. "BUILT" means code exists, not that it works.
 
+**Owner's rules (section 27) override anything else here and in your two documents:** no limit on money received or paid, the app enforces no legal rules, and GST can be switched on, off and changed.
+
 ## 1. Fix first (money or data can be lost)
 
 | # | Problem found | Where (under `src/`) | Fix |
@@ -19,8 +21,8 @@ Based on your two documents ("Inventory and Sales: Reconstruction Plan" and "Mas
 | U7 | A double click or retry saves twice: the duplicate key is made by the server from the clock, and no route uses `server/idempotency.ts`. | sales routes and others | Screen sends one key per attempt; server enforces it. |
 | U8 | Cancel sale only changes the sale and item status. Money, udhari, old gold, accounts and metal ledger stay. Return posts a refund but no accounts entry. | `sales/[id]/void`, `return`, `replace` | One reversal service (section 3). |
 | U9 | Vendor girvi screen sends no amount, so the app sets it to 75% of the customer loan. | `app/(app)/repledge/page.tsx`, `api/v1/repledge/route.ts` | Section 8. |
-| U10 | Through the API, a vendor amount larger than the checked allocation is accepted, so the legal cap can be skipped. | `api/v1/repledge/route.ts` | Check the figure actually saved. |
-| U11 | Girvi cash limit is switched off in code (`cashOverLimit = false`). | girvi create, part payment, redeem | Read limit from Settings and enforce. |
+| U10 | The vendor amount saved can differ from the amounts recorded against each packet. | `api/v1/repledge/route.ts` | Make the packet split add up to the amount you enter. |
+| U11 | A cash-limit flag sits in the girvi code, fixed to off and unused. | girvi create, part payment, redeem | Delete it (no limits, section 27). |
 | U12 | Only 8 of 155 API routes use the permission matrix. | `server/permissions.ts` | Already being handled in the separate authorization audit. |
 
 ## 2. Gap list (audit result so far)
@@ -90,7 +92,7 @@ Stock screens and reports get a switch: Owned / Memo / All, with separate totals
 - One ledger per person: every debit, credit, running balance, source link.
 - Money and metal (fine grams) stay separate; converting needs a settlement voucher with the rate.
 - Payment goes to the oldest due, or to bills you pick. Extra becomes advance.
-- Limit, due date, promise date, ageing 0-30 / 31-60 / 61-90 / 90+, WhatsApp click-to-chat reminders.
+- Credit limit (shown for information, never blocks), due date, promise date, ageing 0-30 / 31-60 / 61-90 / 90+, WhatsApp click-to-chat reminders.
 - Udhari, advance and old metal credit are shown together but set off only by a voucher you confirm.
 
 ## 7. Interest and girvi
@@ -107,17 +109,17 @@ Formulas: simple `P x r x t`; compound `P x ((1+r)^n - 1)`; suggested loan `fine
 
 **Saved on each loan:** rate, simple or compound, compounding interval, day rule (days/30, full month, half-month slab, grace), minimum period, rounding.
 
-**Loopholes to close and test:** repeat payment; back-dated payment before a later one; over-payment; zero-interest release; minimum month charged twice on tranches; top-up above LTV; release while the packet is with a vendor; editing a saved loan; deleted or cancelled payment; month-end and leap-year dates.
+**Loopholes to close and test:** repeat payment; back-dated payment before a later one; over-payment; zero-interest release; minimum month charged twice on tranches; top-up above LTV (warning only); release while the packet is with a vendor; editing a saved loan; deleted or cancelled payment; month-end and leap-year dates.
 
 **Calculators:** (a) release: pick girvi and date, shows principal, interest, charges, paid, discount, amount to take; (b) simple vs compound side by side, month by month, with a chart, changing no loan; (c) part release: allowed only if remaining value covers dues.
 
-**Settings must hold** the legal rate cap and whether compounding is allowed. The app currently defaults to yearly compounding. Please confirm with your licence before keeping that.
+**Settings hold** your interest rates and whether compounding is used, with no upper limit. The app currently defaults to yearly compounding: tell me what you want as the default.
 
 ## 8. Vendor girvi (re-pledge)
 
 **Entry:** pick packets; app suggests from LTV; a manual box **Amount received from vendor** is the figure used everywhere. Plus deduction, fee, rate, due date, seal number. Edit freely before saving; after saving, correct by a dated entry with reason.
 
-**Meter:** vendor amount / customer loan. Green up to 100%, red above; limits in Settings.
+**Meter:** vendor amount / customer loan. Green up to 100%, red above; levels in Settings. The meter only informs and never blocks.
 
 | Metric | Formula |
 |---|---|
@@ -127,7 +129,7 @@ Formulas: simple `P x r x t`; compound `P x ((1+r)^n - 1)`; suggested loan `fine
 | Extra over customer loan | V - C |
 | Days with vendor | today - re-pledge date |
 
-**Decision for you:** today the app blocks a vendor amount above customer dues (Contract Act s.179). Your prompt asks to warn and take owner approval. Ask a lawyer first; the block stays until you decide.
+**Decided:** any vendor amount can be saved. The present block on amounts above customer dues is removed.
 
 **List:** tabs With us / With vendor / Waiting queue / All. One row per packet: photo, customer, both loans, both rates, meter, spread, dates, status. Opening a row shows items, photos, both ledgers and packet movement. Vendor totals on top. Releasing a customer whose packet is out creates a recall task.
 
@@ -170,9 +172,9 @@ One template system: show/hide and order of fields, logo, terms, Hindi/English, 
 
 ## 12. Settings centre
 
-Every change keeps old value, new value, user, time and effective date. Groups: Business; Rates; Girvi (LTV by metal and purity, interest slabs, day rule, grace, notice, rate cap); Vendor (vendors, rates, limits, meter levels); Sales (GST, making, wastage, discount limit, rounding); Money (modes, accounts, cash and PAN limits); Udhari; Documents; Security and backup.
+Every change keeps old value, new value, user, time and effective date. Groups: Business; Rates; Girvi (suggested LTV by metal and purity, interest slabs, day rule, grace, notice); Vendor (vendors, rates, meter levels); GST (section 27); Sales (making, wastage, discount, rounding); Money (modes, accounts; no limits); Udhari; Documents; Security and backup.
 
-First job: move the fixed values into Settings (75% vendor default, 50% part-release LTV, 65% top-up PIN limit, 35% margin figure, 1.5% default interest).
+First job: move the fixed values into Settings (75% vendor suggestion, 50% part-release LTV, 65% top-up figure, 35% margin figure, 1.5% default interest, 3% GST).
 
 ## 13. Speed and code health
 
@@ -234,7 +236,7 @@ One module at a time. Each step ends with: what changed, how you test it, what c
 The project rules say documents change before code. These conflict with your request:
 
 1. `01_PRD.md` excludes multi-branch and full accounting. You now want franchise, and accounting already exists in code.
-2. Vendor amount rule (section 8).
+2. Cash limits, PAN blocks, rate caps and the s.179 rule are removed (section 27).
 3. New tables and the posting engine must be added to `03_TECH.md`.
 4. Settings, backup and report screens must be added to `02_DESIGN.md`.
 
@@ -247,7 +249,7 @@ The project rules say documents change before code. These conflict with your req
 5. Old gold: tested purity and fine rate, or flat deduction?
 6. Advance bookings: fixed rate or not?
 7. Girvi day rule and compounding: what do you do at the counter today?
-8. Vendor amount above customer loan: warn with approval, or block (after legal advice)?
+8. Should GST be on or off by default, and do you want to change it per bill?
 9. Which database backup access does your Hostinger plan give?
 
 ## 20. What the screens look like today (read from code, not viewed)
@@ -446,7 +448,7 @@ Several already exist (PinDialog, DraftBanner, MultiSelectList, PurityCombobox a
 
 ### 26.6 Research: what is known and who must confirm
 
-One web search per topic on 29 December 2026. These are not legal or tax advice, and most sources are private websites.
+Information only: **the app enforces none of these** (section 27). One web search per topic on 29 December 2026. These are not legal or tax advice, and most sources are private websites.
 
 | Topic | What the search showed | Confirm with |
 |---|---|---|
@@ -460,3 +462,38 @@ One web search per topic on 29 December 2026. These are not legal or tax advice,
 **Still to research before the matching phase:** label printer commands (after you give the model); offline billing design; data protection duties for ID photos; multi-branch data separation.
 
 **From your shop:** printed samples of your current bill and girvi slip, one month of paper register (for the 30-day match), current interest and LTV rules, category and purity list, and staff names with roles.
+
+## 27. Owner's rules: no money limits, no enforced legal rules, GST under your control
+
+### Money
+No cap, block or compulsory PAN on any amount received or paid, in cash or any mode: sales, udhari, advances, old metal, girvi, vendor girvi, cash and bank. Interest rates have no upper limit.
+
+**Once, so you know:** private sources say taking ₹2 lakh or more in cash from one person can bring a tax penalty equal to the amount, on the jeweller. The app will not stop or warn you.
+
+| Today in the code | Change |
+|---|---|
+| Vendor amount blocked above customer dues (s.179) | Remove the block |
+| Owner PIN for a top-up above 65% LTV | Remove the LTV condition; LTV is shown as a suggestion |
+| Part release blocked if remaining items fall below 50% LTV | Show a warning, allow it |
+| Unused girvi cash-limit flag | Delete |
+| Sale compliance check | Already allows every amount; remove it or keep only as a record |
+
+The cash and PAN blocks and tests in your two documents and in the project addendum are dropped.
+
+**What stays, because it keeps your books correct and limits no amount:** no selling stock you do not have; one press saves one record; the server calculates interest, you may take any amount and the difference is recorded as discount or extra (advance); last ornaments are not released while principal is still due; cancel by reversal; login and roles for staff.
+
+### GST
+Found in the code: the Settings screen saves a GST switch and rates, but the bill screen and the save do not read them; 3% is fixed in the calculation, in purchase lots and in the GST report (which shows 3% of revenue even for bills without GST).
+
+| Setting | Behaviour |
+|---|---|
+| GST on/off (whole shop) | Off: no GST line, no GSTIN on the bill, separate bill number series, GST reports hidden |
+| Per bill | Switch on the bill screen, starting from the shop setting |
+| Rates | Editable: jewellery, making, job work, and per category if wanted |
+| Type | CGST + SGST or IGST; margin scheme stays as an option |
+| Price | Tax added on top, or included in the price |
+| History | Each bill keeps the GST it was saved with; changes affect new bills only |
+
+One GST calculation is used by billing, orders, memo conversion, purchase lots, reports and documents. Turning GST off in the app changes only what the app calculates, not what is due to the department.
+
+**Tests:** GST off bill shows zero tax everywhere; changing a rate leaves old bills unchanged; report totals equal the sum of bill tax; any cash amount saves without a block.
