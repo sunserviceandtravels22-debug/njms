@@ -116,11 +116,17 @@ export async function POST(req: NextRequest) {
       };
     });
 
+    // GST follows the owner's setting: off means no GST on any bill
+    const gstRow = await db.setting.findUnique({ where: { key: 'gst.settings' } });
+    const gstSetting = (gstRow?.value ?? {}) as { enabled?: boolean; jewelleryBp?: number };
+    const billGstMode: GstRegimeMode = gstSetting.enabled === false ? 'EXEMPT' : (gstMode as GstRegimeMode);
+
     // 2. Compute Invoice Tax Summary (Standard 3% vs Margin Scheme Rule 32(5))
     const taxSummary = computeSaleTaxSummary({
       items: computedItems.map((c) => c.calc),
       invoiceDiscountPaise: BigInt(invoiceDiscountPaise || 0),
-      gstMode: gstMode as GstRegimeMode,
+      gstMode: billGstMode,
+      gstRateBp: gstSetting.jewelleryBp,
       isInterState: Boolean(isInterState),
       oldGoldPurchaseCostPaise: BigInt(oldGoldPurchaseCostPaise || 0),
     });
@@ -251,7 +257,7 @@ export async function POST(req: NextRequest) {
     const gstRegime = String(policyMap.get('tax.gstRegime') || 'REGULAR').toUpperCase();
     const enforceHuid = Boolean(policyMap.get('sales.enforceHuid') ?? false);
 
-    if (enforceHuid && gstMode !== 'EXEMPT') {
+    if (enforceHuid && billGstMode !== 'EXEMPT') {
       const missingHuid = items.find(
         (it: SarafaSaleItemInput) => it.metal === 'GOLD' && (it.purityPpt || 916) >= 585 && !it.huid?.trim()
       );
@@ -269,7 +275,7 @@ export async function POST(req: NextRequest) {
     // 7. Atomic Database Execution
     const result = await db.$transaction(async (tx) => {
       // Step A0: Sequential gapless invoice numbering based on tax regime (GST vs Bill of Supply)
-      const isTaxInvoice = gstMode !== 'EXEMPT' && gstRegime === 'REGULAR';
+      const isTaxInvoice = billGstMode !== 'EXEMPT' && gstRegime === 'REGULAR';
       const counterKey = isTaxInvoice ? 'sale_gst_invoice_no' : 'sale_nongst_invoice_no';
       const counter = await tx.counter.upsert({
         where: { key: counterKey },
@@ -285,7 +291,7 @@ export async function POST(req: NextRequest) {
           invoiceNo,
           customerId: finalCustomerId,
           date: saleDate,
-          gstEnabled: gstMode !== 'EXEMPT',
+          gstEnabled: billGstMode !== 'EXEMPT',
           subtotalPaise: taxSummary.grossItemsPaise,
           discountPaise: taxSummary.totalDiscountPaise,
           taxablePaise: taxSummary.taxableValuePaise,
@@ -294,7 +300,7 @@ export async function POST(req: NextRequest) {
           oldGoldAdjPaise: oldGoldTotalPaise,
           advanceAdjustedPaise: advanceInPaise,
           promissoryCreditPaise: tenderSplit.promissoryCreditPaise,
-          gstMode,
+          gstMode: billGstMode,
           cgstPaise: taxSummary.cgstPaise,
           sgstPaise: taxSummary.sgstPaise,
           igstPaise: taxSummary.igstPaise,
@@ -585,7 +591,7 @@ export async function POST(req: NextRequest) {
         paidPaise: tenderSplit.totalPaidUpfrontPaise.toString(),
         promissoryCreditPaise: tenderSplit.promissoryCreditPaise.toString(),
         itemCount: computedItems.length,
-        gstMode,
+        gstMode: billGstMode,
       },
     });
 

@@ -57,6 +57,7 @@ export interface SaleTaxSummaryInput {
   invoiceDiscountPaise?: bigint;
   gstMode?: GstRegimeMode;
   isInterState?: boolean;
+  gstRateBp?: number; // from settings; 300 = 3%
   oldGoldPurchaseCostPaise?: bigint; // Used when gstMode === 'MARGIN_SCHEME_RULE_32_5'
 }
 
@@ -182,6 +183,7 @@ export function computeSaleTaxSummary(input: SaleTaxSummaryInput): SaleTaxSummar
 
   const gstMode = input.gstMode || 'STANDARD_3PCT';
   const isInterState = Boolean(input.isInterState);
+  const rate = (input.gstRateBp ?? 300) / 10000;
 
   let cgstPaise = 0n;
   let sgstPaise = 0n;
@@ -189,10 +191,10 @@ export function computeSaleTaxSummary(input: SaleTaxSummaryInput): SaleTaxSummar
 
   if (gstMode === 'STANDARD_3PCT') {
     if (isInterState) {
-      igstPaise = BigInt(Math.round(Number(taxableValuePaise) * 0.03));
+      igstPaise = BigInt(Math.round(Number(taxableValuePaise) * rate));
     } else {
-      cgstPaise = BigInt(Math.round(Number(taxableValuePaise) * 0.015));
-      sgstPaise = BigInt(Math.round(Number(taxableValuePaise) * 0.015));
+      cgstPaise = BigInt(Math.round(Number(taxableValuePaise) * (rate / 2)));
+      sgstPaise = BigInt(Math.round(Number(taxableValuePaise) * (rate / 2)));
     }
   } else if (gstMode === 'MARGIN_SCHEME_RULE_32_5') {
     // GST applied ONLY on margin between Selling Price and Old Gold Purchase Cost
@@ -201,10 +203,10 @@ export function computeSaleTaxSummary(input: SaleTaxSummaryInput): SaleTaxSummar
 
     if (marginPaise > 0n) {
       if (isInterState) {
-        igstPaise = BigInt(Math.round(Number(marginPaise) * 0.03));
+        igstPaise = BigInt(Math.round(Number(marginPaise) * rate));
       } else {
-        cgstPaise = BigInt(Math.round(Number(marginPaise) * 0.015));
-        sgstPaise = BigInt(Math.round(Number(marginPaise) * 0.015));
+        cgstPaise = BigInt(Math.round(Number(marginPaise) * (rate / 2)));
+        sgstPaise = BigInt(Math.round(Number(marginPaise) * (rate / 2)));
       }
     }
   }

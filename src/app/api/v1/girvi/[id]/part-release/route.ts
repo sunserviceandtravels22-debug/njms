@@ -122,22 +122,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       );
     }
 
-    // Guard: Remaining collateral must cover remaining principal
-    if (remainingItems.length > 0 && newPrincipalPaise > remainingLendableValuePaise) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `Remaining collateral lendable value (₹${paiseToRupees(
-            remainingLendableValuePaise
-          ).toLocaleString(
-            'en-IN'
-          )}) is insufficient to cover outstanding principal of ₹${paiseToRupees(
-            newPrincipalPaise
-          ).toLocaleString('en-IN')}. Please collect higher principal payment first.`,
-        },
-        { status: 400 }
-      );
-    }
+    // The owner decides how much to lend: low cover is a warning, never a block
+    const collateralShort = remainingItems.length > 0 && newPrincipalPaise > remainingLendableValuePaise;
 
     const newBatchId = `REL-${loan.loanNo}-${Date.now().toString().slice(-4)}`;
     const isFullSettlement = isLastRelease && newPrincipalPaise === 0n;
@@ -291,6 +277,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     return NextResponse.json({
       ok: true,
+      collateralShort,
       message: isLastRelease
         ? 'Final release completed! Loan has been fully settled and packet queued for handover.'
         : `${validItemsToRelease.length} ornament(s) released. Collateral LTV check verified.`,

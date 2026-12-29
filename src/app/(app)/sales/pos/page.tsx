@@ -56,6 +56,22 @@ export default function PosSaleTerminalPage() {
   // Invoice Header
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [gstMode, setGstMode] = useState<GstRegimeMode>('STANDARD_3PCT');
+  const [gstEnabled, setGstEnabled] = useState(true);
+  const [gstRateBp, setGstRateBp] = useState(300);
+
+  useEffect(() => {
+    fetch('/api/v1/settings', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((res) => {
+        const g = res.settings?.['gst.settings'];
+        if (g?.jewelleryBp !== undefined) setGstRateBp(Number(g.jewelleryBp));
+        if (g?.enabled === false) {
+          setGstEnabled(false);
+          setGstMode('EXEMPT');
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [isInterState, setIsInterState] = useState(false);
   const [invoiceDiscountRupees, setInvoiceDiscountRupees] = useState('0');
   const [oldGoldPurchaseCostRupees, setOldGoldPurchaseCostRupees] = useState('0');
@@ -476,6 +492,7 @@ export default function PosSaleTerminalPage() {
     items: computedLineItems.map((c) => c.calc),
     invoiceDiscountPaise,
     gstMode,
+    gstRateBp,
     isInterState,
     oldGoldPurchaseCostPaise,
   });
@@ -678,10 +695,11 @@ export default function PosSaleTerminalPage() {
               <label className="text-[11px] font-bold text-text-muted block mb-1">GST Regime Mode</label>
               <select
                 value={gstMode}
+                disabled={!gstEnabled}
                 onChange={(e: any) => setGstMode(e.target.value)}
                 className="w-full px-2.5 py-1.5 bg-surface-2 border border-border rounded-xl font-bold text-text"
               >
-                <option value="STANDARD_3PCT">Standard Jewelry GST (3%)</option>
+                <option value="STANDARD_3PCT">Standard Jewelry GST ({gstRateBp / 100}%)</option>
                 <option value="MARGIN_SCHEME_RULE_32_5">Margin Scheme Rule 32(5)</option>
                 <option value="EXEMPT">Exempt (0% GST)</option>
               </select>
@@ -1120,17 +1138,17 @@ export default function PosSaleTerminalPage() {
                   {!isInterState ? (
                     <>
                       <div className="flex justify-between pt-2 text-text-muted">
-                        <span>CGST (1.5%):</span>
+                        <span>CGST ({gstRateBp / 200}%):</span>
                         <span className="font-mono">₹{(Number(taxSummary.cgstPaise) / 100).toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between pt-2 text-text-muted">
-                        <span>SGST (1.5%):</span>
+                        <span>SGST ({gstRateBp / 200}%):</span>
                         <span className="font-mono">₹{(Number(taxSummary.sgstPaise) / 100).toFixed(2)}</span>
                       </div>
                     </>
                   ) : (
                     <div className="flex justify-between pt-2 text-text-muted">
-                      <span>IGST (3.0%):</span>
+                      <span>IGST ({gstRateBp / 100}%):</span>
                       <span className="font-mono">₹{(Number(taxSummary.igstPaise) / 100).toFixed(2)}</span>
                     </div>
                   )}

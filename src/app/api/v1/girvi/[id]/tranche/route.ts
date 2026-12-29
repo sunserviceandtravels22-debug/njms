@@ -88,7 +88,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const projectedLtvPct = totalLiveValueRupees > 0 ? (projectedPrincipalRupees / totalLiveValueRupees) * 100 : 100;
 
     const needsOwnerPin =
-      (kind === 'TOPUP' && (projectedLtvPct > 65 || vendorHolds.length > 0)) ||
+      (kind === 'TOPUP' && vendorHolds.length > 0) ||
       (kind === 'RENEWAL' && capitalizeInterest);
 
     let pinApprovedBy: string | undefined;
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             ok: false,
             error:
               pinRes.error ||
-              'Owner PIN required when Top-up exceeds 65% LTV (35% Security Margin), items are with Vendor, or interest is capitalized.',
+              'Owner PIN required when items are with Vendor or interest is capitalized.',
           },
           { status: 403 }
         );

@@ -1367,7 +1367,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                     </div>
                     {!isSafeLtv && (
                       <p className="text-[10px] text-rose-700 font-semibold pt-1">
-                        ⚠️ Cannot release: Outstanding principal (₹{projectedPrincipal.toLocaleString('en-IN')}) exceeds lendable collateral value (₹{remainingLendable.toLocaleString('en-IN')}). Please increase principal payment.
+                        ⚠️ {isFinalRelease ? 'Collect the full principal before releasing all ornaments.' : 'Note:'} Outstanding principal ₹{projectedPrincipal.toLocaleString('en-IN')}, remaining cover ₹{remainingLendable.toLocaleString('en-IN')}.
                       </p>
                     )}
                   </div>
@@ -1382,7 +1382,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   </button>
                   <button
                     onClick={handlePartReleaseSubmit}
-                    disabled={submitting || selectedItemsForRelease.length === 0 || !isSafeLtv}
+                    disabled={submitting || selectedItemsForRelease.length === 0 || (isFinalRelease && !isSafeLtv)}
                     className="flex-1 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl hover:bg-amber-700 disabled:opacity-50"
                   >
                     {submitting ? 'Releasing...' : `Release (${selectedItemsForRelease.length}) Items`}
@@ -1569,7 +1569,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="font-semibold text-text-muted block mb-1">Owner PIN (if LTV &gt;65% / With Vendor / Capitalized)</label>
+                  <label className="font-semibold text-text-muted block mb-1">Owner PIN (if With Vendor / Capitalized)</label>
                   <input
                     type="password"
                     maxLength={6}

@@ -265,7 +265,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cashOverLimit = false;
 
     let generatedLoanNo = customLoanNo?.toString().trim();
     if (generatedLoanNo) {
@@ -298,7 +297,6 @@ export async function POST(req: NextRequest) {
     if (packetSealNo?.trim()) metaParts.push(`Seal: ${packetSealNo.trim()}`);
     if (allocationOrder) metaParts.push(`Alloc: ${allocationOrder}`);
     metaParts.push(`RepledgeConsent: ${repledgeConsent ? 'YES' : 'NO'}`);
-    if (cashOverLimit && cashExceptionNote?.trim()) metaParts.push(`CashNote: ${cashExceptionNote.trim()}`);
     const combinedNotes = [notes?.trim(), metaParts.length ? `[${metaParts.join(' | ')}]` : null]
       .filter(Boolean)
       .join(' ');
@@ -495,7 +493,6 @@ export async function POST(req: NextRequest) {
         after: {
           loanNo: newLoan.loanNo,
           principalRupees: pRupees,
-          cashOverLimit,
           packetSealNo: packetSealNo || null,
         },
         userId: user.id,
@@ -514,7 +511,6 @@ export async function POST(req: NextRequest) {
         loanNo: loan.loanNo,
         principalRupees: pRupees,
         itemsCount: items.length,
-        cashOverLimit,
       },
     });
 
