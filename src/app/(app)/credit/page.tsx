@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { CustomerOmniSelector, type CustomerOmniData } from '@/components/customers/CustomerOmniSelector';
+import { useShopRules } from '@/lib/useShopRules';
 
 interface CreditRow {
   id: string;
@@ -171,6 +172,7 @@ export default function CustomerKhata360Page() {
   const [newGraceDays, setNewGraceDays] = useState('7');
   const [newNotes, setNewNotes] = useState('');
   const [newSource, setNewSource] = useState<'GOODS' | 'CASH_GIVEN'>('GOODS');
+  useShopRules((r) => setNewRatePct(String(r.udhariRatePct)));
   const [creatingKhata, setCreatingKhata] = useState(false);
   const [createErr, setCreateErr] = useState<string | null>(null);
 

@@ -27,6 +27,7 @@ import {
   calculateGirviLoanValuation,
   GirviMetal,
 } from '@/domain/girvi/girviValuation';
+import { useShopRules } from '@/lib/useShopRules';
 
 /* ── Types ─────────────────────────────────────── */
 interface OrnamentRow {
@@ -209,6 +210,10 @@ export default function GirviPage() {
     'SIMPLE' | 'COMPOUND_HALF_YEARLY' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY'
   >('COMPOUND_YEARLY');
   const [minMonthsInput, setMinMonthsInput] = useState('1');
+  useShopRules((r) => {
+    setInterestPct(String(r.girviRatePct));
+    setInterestModeInput(r.girviInterestMode);
+  });
   const [disbursementModeInput, setDisbursementModeInput] = useState('CASH');
   const [selectedLocationId, setSelectedLocationId] = useState('');
   const [ornaments, setOrnaments] = useState<OrnamentRow[]>([]);

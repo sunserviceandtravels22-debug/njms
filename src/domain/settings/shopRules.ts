@@ -1,0 +1,52 @@
+// Implements: FR-SET-01 | Screen: S-90 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §12
+// The owner's own numbers. Every default here can be changed on the Settings screen.
+export interface ShopRules {
+  girviRatePct: number; // per month, gold
+  girviSilverRatePct: number;
+  girviInterestMode: 'COMPOUND_YEARLY' | 'COMPOUND_HALF_YEARLY' | 'COMPOUND_MONTHLY' | 'SIMPLE';
+  girviLtvPct: number; // suggested loan as a share of metal value
+  vendorRatePct: number;
+  vendorSharePct: number; // suggested vendor amount as a share of the customer loan
+  udhariDueDays: number;
+  udhariRatePct: number;
+  lotCategories: string[]; // categories sold by weight from a lot
+}
+
+export const DEFAULT_RULES: ShopRules = {
+  girviRatePct: 1.5,
+  girviSilverRatePct: 1.5,
+  girviInterestMode: 'COMPOUND_YEARLY',
+  girviLtvPct: 65,
+  vendorRatePct: 1.25,
+  vendorSharePct: 75,
+  udhariDueDays: 30,
+  udhariRatePct: 1.5,
+  lotCategories: [],
+};
+
+const MODES = ['COMPOUND_YEARLY', 'COMPOUND_HALF_YEARLY', 'COMPOUND_MONTHLY', 'SIMPLE'] as const;
+
+const positive = (value: unknown, fallback: number) => {
+  const n = Number(value);
+  return value !== '' && value !== null && value !== undefined && Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+/** Read the saved settings. Anything missing or unreadable falls back to the default. */
+export function shopRulesFrom(settings: Record<string, unknown>): ShopRules {
+  const saved = (settings['shop.rules'] ?? {}) as Partial<ShopRules>;
+  const bp = (key: string, fallback: number) => (settings[key] !== undefined ? positive(settings[key], fallback * 100) / 100 : fallback);
+  return {
+    girviRatePct: bp('girvi.goldInterestBp', DEFAULT_RULES.girviRatePct),
+    girviSilverRatePct: bp('girvi.silverInterestBp', DEFAULT_RULES.girviSilverRatePct),
+    girviLtvPct: bp('girvi.ltvLimitBp', DEFAULT_RULES.girviLtvPct),
+    girviInterestMode: MODES.includes(saved.girviInterestMode as never) ? saved.girviInterestMode! : DEFAULT_RULES.girviInterestMode,
+    vendorRatePct: positive(saved.vendorRatePct, DEFAULT_RULES.vendorRatePct),
+    vendorSharePct: positive(saved.vendorSharePct, DEFAULT_RULES.vendorSharePct),
+    udhariDueDays: positive(saved.udhariDueDays, DEFAULT_RULES.udhariDueDays),
+    udhariRatePct: positive(saved.udhariRatePct, DEFAULT_RULES.udhariRatePct),
+    lotCategories: Array.isArray(saved.lotCategories) ? saved.lotCategories.map(String) : [],
+  };
+}
+
+export const isLotCategory = (rules: ShopRules, category: string) =>
+  rules.lotCategories.some((c) => c.trim().toLowerCase() === category.trim().toLowerCase());

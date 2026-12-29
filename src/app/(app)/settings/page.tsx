@@ -10,6 +10,7 @@ import { Field } from '@/components/ui/Field';
 import { SaveIndicator } from '@/components/ui/SaveIndicator';
 import { useDraft } from '@/lib/useDraft';
 import { DraftBanner } from '@/components/ui/DraftBanner';
+import ShopRulesForm from '@/components/common/ShopRulesForm';
 
 export default function SettingsPage() {
   const [shopName, setShopName] = useState('Narayan Jewellers');
@@ -310,6 +311,8 @@ export default function SettingsPage() {
           </Button>
         </div>
       </form>
+
+      <ShopRulesForm />
     </div>
   );
 }

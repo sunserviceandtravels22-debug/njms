@@ -7,6 +7,7 @@ import { gramsToMg, mgToGrams } from '@/domain/weight';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
+import { shopRulesFrom, isLotCategory } from '@/domain/settings/shopRules';
 
 export const dynamic = 'force-dynamic';
 
@@ -187,6 +188,9 @@ async function handlePOST(req: NextRequest) {
       attributesJson.receivedDate = new Date().toISOString().split('T')[0];
     }
 
+    const ruleRow = await db.setting.findUnique({ where: { key: 'shop.rules' } });
+    const rules = shopRulesFrom({ 'shop.rules': ruleRow?.value });
+
     const newItem = await db.inventoryItem.create({
       data: {
         tagNo,
@@ -196,7 +200,8 @@ async function handlePOST(req: NextRequest) {
         purityPpt: parseInt(purityPpt, 10) || 916,
         category: category.trim(),
         quantity: Math.max(1, parseInt(quantity, 10) || 1),
-        trackingMode: Number(quantity) > 1 ? 'COUNT' : 'UNIQUE',
+        // Lot categories (Settings) are sold by weight; several pieces are counted; a single piece is its own
+        trackingMode: isLotCategory(rules, category) ? 'BULK_WEIGHT' : Number(quantity) > 1 ? 'COUNT' : 'UNIQUE',
         wholesaleTouchPpt: wholesaleTouchPpt ? parseInt(wholesaleTouchPpt, 10) : null,
         grossWeightMg: grossMg,
         stoneWeightMg: stoneMg,

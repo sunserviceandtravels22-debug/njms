@@ -4,6 +4,7 @@ import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
 import { computeRepledgeRowFigures } from '@/domain/repledge/rowFigures';
+import { shopRulesFrom } from '@/domain/settings/shopRules';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,10 +53,13 @@ export async function GET(req: NextRequest) {
     // Filter out actively repledged loans
     const availableLoans = loans.filter((l) => !activeRepledgedGirviIds.has(l.id));
 
+    const ruleRow = await db.setting.findUnique({ where: { key: 'shop.rules' } });
+    const rules = shopRulesFrom({ 'shop.rules': ruleRow?.value });
+
     const results = availableLoans.map((l) => {
       const principalRupees = paiseToRupees(l.principalPaise);
       const customerRatePm = Number(l.interestRatePerMonthPct) || 1.5;
-      const offeredRupees = Math.round(principalRupees * 0.75); // default offered 75%
+      const offeredRupees = Math.round((principalRupees * rules.vendorSharePct) / 100);
 
       const totalGrossGrams = l.items.reduce((acc, it) => acc + mgToGrams(it.grossWeightMg), 0);
       const totalNetGrams = l.items.reduce((acc, it) => acc + mgToGrams(it.netWeightMg), 0);

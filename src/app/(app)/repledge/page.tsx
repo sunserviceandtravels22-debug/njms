@@ -19,6 +19,7 @@ import {
   Truck,
   Scale,
 } from 'lucide-react';
+import { useShopRules } from '@/lib/useShopRules';
 
 interface RepledgeSearchResult {
   id: string;
@@ -105,6 +106,10 @@ export default function VendorGirviPage() {
   const [vendorRate, setVendorRate] = useState('1.25');
   const [vendorPayMode, setVendorPayMode] = useState<'BANK' | 'CASH' | 'UPI'>('BANK');
   const [vendorAmount, setVendorAmount] = useState('');
+  useShopRules((r) => {
+    setVendorRate(String(r.vendorRatePct));
+    setSubNewRatePercent(String(r.vendorRatePct));
+  });
   const [submitting, setSubmitting] = useState(false);
 
   // Settle Vendor Lot / Single Packet Modal
