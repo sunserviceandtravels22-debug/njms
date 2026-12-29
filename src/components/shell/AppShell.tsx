@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { SaveIndicator } from '../ui/SaveIndicator';
 import { AlertBell } from '../AlertBell';
+import SessionWatcher from './SessionWatcher';
 
 type UserRole = 'OWNER' | 'MANAGER' | 'STAFF' | 'ACCOUNTANT';
 
@@ -390,6 +391,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <header className="bg-canvas border-b border-hairline h-16 px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-2 sm:gap-3">
             <h2 className="font-medium text-base text-ink lg:hidden tracking-tight">NJMS</h2>
+            <SessionWatcher />
             <BullionRateTickerModal />
             <span className="hidden sm:inline-flex">
               <SaveIndicator status="saved" />

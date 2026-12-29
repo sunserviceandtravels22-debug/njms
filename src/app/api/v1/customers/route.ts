@@ -81,6 +81,10 @@ export async function GET(req: NextRequest) {
 
     const formatted = customers.map((c: any) => ({
       ...c,
+      // Counter staff see only the end of identity numbers
+      ...(user.role === 'STAFF'
+        ? { identityDocNumber: c.identityDocNumber ? `••••${String(c.identityDocNumber).slice(-4)}` : null, pan: c.pan ? `••••${String(c.pan).slice(-4)}` : null, identityDocPhotoUrl: null }
+        : {}),
       udhariRupees: Number(udhari.find((u) => u.customerId === c.id)?._sum.outstandingPrincipalPaise ?? 0n) / 100,
       girviRupees: Number(girvi.find((g) => g.customerId === c.id)?._sum.principalPaise ?? 0n) / 100,
       creditLimitPaise: c.creditLimitPaise.toString(),

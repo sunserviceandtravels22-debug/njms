@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import { authenticator } from 'otplib';
 import { db } from './db';
 import { User, Role } from '@prisma/client';
+import { DEFAULT_IDLE_MINUTES, idleTooLong } from '@/domain/security/loginRules';
 
 const SESSION_COOKIE_NAME = 'njms_session';
 const SESSION_EXPIRY_MS = 1000 * 60 * 60 * 12; // 12 hours
@@ -65,6 +66,14 @@ export async function getSessionUser(): Promise<(User & { sessionToken: string }
   });
 
   if (!session || session.expiresAt < new Date() || !session.user.active) {
+    return null;
+  }
+
+  // Sign out a screen left alone (minutes set by the owner; 0 switches this off)
+  const idle = await db.setting.findUnique({ where: { key: 'security.idleMinutes' } });
+  const idleMinutes = idle ? Number(idle.value) : DEFAULT_IDLE_MINUTES;
+  if (idleTooLong(session.lastSeenAt, idleMinutes)) {
+    await db.session.deleteMany({ where: { id: session.id } });
     return null;
   }
 

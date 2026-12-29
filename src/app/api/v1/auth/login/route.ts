@@ -6,6 +6,7 @@ import { db } from '@/server/db';
 import { createSession, verifyTotp } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { Role } from '@prisma/client';
+import { afterWrongTry, LOCK_MINUTES } from '@/domain/security/loginRules';
 
 export async function POST(request: Request) {
   try {
@@ -21,8 +22,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' }, { status: 401 });
     }
 
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      return NextResponse.json({ code: 'LOCKED', message: `Too many wrong tries. Try again in ${LOCK_MINUTES} minutes.` }, { status: 429 });
+    }
+
     const passwordMatch = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatch) {
+      await db.user.update({ where: { id: user.id }, data: afterWrongTry(user.failedLogins) });
       return NextResponse.json({ code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' }, { status: 401 });
     }
 
@@ -35,6 +41,10 @@ export async function POST(request: Request) {
       if (!valid2fa) {
         return NextResponse.json({ code: 'INVALID_2FA', message: 'Invalid 2FA code' }, { status: 401 });
       }
+    }
+
+    if (user.failedLogins || user.lockedUntil) {
+      await db.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
     }
 
     const forwardedProto = request.headers.get('x-forwarded-proto');

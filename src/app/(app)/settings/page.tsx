@@ -298,6 +298,13 @@ export default function SettingsPage() {
               Day-One Opening Balances (SET-03)
             </Link>
             <Link
+              href="/settings/users"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
+            >
+              <Scale className="w-4 h-4" />
+              Staff logins
+            </Link>
+            <Link
               href="/settings/backup"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
             >

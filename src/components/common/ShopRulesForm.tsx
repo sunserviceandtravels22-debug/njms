@@ -1,6 +1,7 @@
 'use client';
 // Implements: FR-SET-01 | Screen: S-90 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §12
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { DEFAULT_IDLE_MINUTES } from '@/domain/security/loginRules';
 import { useShopRules } from '@/lib/useShopRules';
 import type { ShopRules } from '@/domain/settings/shopRules';
 import { useShopInfo } from '@/lib/useShopInfo';
@@ -14,6 +15,13 @@ export default function ShopRulesForm() {
   const shop = useShopInfo();
   const [bisRegNo, setBisRegNo] = useState<string | null>(null);
   const [terms, setTerms] = useState<string | null>(null);
+  const [idle, setIdle] = useState<string | null>(null);
+  useEffect(() => {
+    fetch('/api/v1/settings', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((json) => setIdle(String(json.settings?.['security.idleMinutes'] ?? DEFAULT_IDLE_MINUTES)))
+      .catch(() => {});
+  }, []);
 
   useShopRules((r: ShopRules) =>
     setForm({
@@ -42,6 +50,7 @@ export default function ShopRulesForm() {
           updates: {
           'shop.bisRegNo': (bisRegNo ?? shop.bisRegNo).trim(),
           'shop.terms': (terms ?? shop.terms).trim(),
+          ...(idle !== null ? { 'security.idleMinutes': Number(idle) } : {}),
           'shop.rules': {
             girviInterestMode: form.girviInterestMode,
             vendorRatePct: Number(form.vendorRatePct),
@@ -94,6 +103,10 @@ export default function ShopRulesForm() {
         <label className="block text-xs text-muted space-y-1">
           <span>BIS registration number (printed on bills)</span>
           <input value={bisRegNo ?? shop.bisRegNo} onChange={(e) => setBisRegNo(e.target.value)} className={input} />
+        </label>
+        <label className="block text-xs text-muted space-y-1">
+          <span>Sign out after minutes left alone (0 = never)</span>
+          <input type="number" min="0" value={idle ?? ''} onChange={(e) => setIdle(e.target.value)} className={input} />
         </label>
         <label className="block text-xs text-muted space-y-1 sm:col-span-3">
           <span>Terms printed at the foot of the bill</span>
