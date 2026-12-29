@@ -27,6 +27,8 @@ import {
   MakingType,
 } from '@prisma/client';
 
+import { markBilled } from '@/server/services/jangadMoney';
+
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
@@ -353,7 +355,9 @@ export async function POST(req: NextRequest) {
       for (const ci of computedItems) {
         if (ci.raw.inventoryItemId) {
           const inv = await tx.inventoryItem.findUnique({ where: { id: ci.raw.inventoryItemId } });
-          if (!inv || (inv.status !== ItemStatus.IN_STOCK && inv.status !== ItemStatus.ON_TRAY)) {
+          const onJangad =
+            inv?.status === ItemStatus.ON_APPROVAL && (await markBilled(tx, inv.id, finalCustomerId, sale.id));
+          if (!inv || (!onJangad && inv.status !== ItemStatus.IN_STOCK && inv.status !== ItemStatus.ON_TRAY)) {
             throw new Error(`"${inv?.name ?? ci.raw.name}" is not in stock${inv ? ` (${inv.status})` : ''}. It was not billed.`);
           }
           // Only change the row if nobody else sold from it since it was read

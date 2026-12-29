@@ -6,6 +6,7 @@ import { SaleStatus, PayRefType, FlowKind, Direction, PayMode } from '@prisma/cl
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
+import { splitInclusiveGst } from '@/domain/sales/inclusiveGst';
 import { ensureAdvancePosted } from '@/server/services/orderAccounting';
 import { businessToday } from '@/server/services/saleReversal';
 
@@ -88,6 +89,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const invoiceNo = `INV-${currentYear}-${(countThisYear + 1).toString().padStart(4, '0')}`;
     const idempotencyKey = `CUSTOM_ORDER_DELIVER_${order.id}_${Date.now()}`;
 
+    // The quoted price already includes GST; when GST is on, the tax is taken out of it
+    const gstRow = await db.setting.findUnique({ where: { key: 'gst.settings' } });
+    const gst = (gstRow?.value ?? {}) as { enabled?: boolean; jewelleryBp?: number };
+    const gstOn = gst.enabled !== false;
+    const tax = splitInclusiveGst(totalPaise, gstOn ? gst.jewelleryBp ?? 300 : 0);
+
     const sale = await db.$transaction(async (tx) => {
       // 1. Create Sale
       const createdSale = await tx.sale.create({
@@ -95,13 +102,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           invoiceNo,
           customerId: order.customerId,
           date: now,
-          // The quoted price is billed as is; no tax is worked out on order delivery yet
-          gstEnabled: false,
-          gstMode: 'EXEMPT',
-          subtotalPaise: totalPaise,
+          gstEnabled: gstOn,
+          gstMode: gstOn ? 'STANDARD_3PCT' : 'EXEMPT',
+          cgstPaise: tax.cgstPaise,
+          sgstPaise: tax.sgstPaise,
+          subtotalPaise: tax.taxablePaise,
           discountPaise: 0n,
-          taxablePaise: totalPaise,
-          gstPaise: 0n,
+          taxablePaise: tax.taxablePaise,
+          gstPaise: tax.gstPaise,
           roundOffPaise: 0n,
           oldGoldAdjPaise: 0n,
           totalPaise: totalPaise,
@@ -182,7 +190,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             { accountCode: '2007', debitPaise: advanceUsedPaise, creditPaise: 0n },
             { accountCode: glAccountForPayMode(paymentMode), debitPaise: balancePaidPaise, creditPaise: 0n },
             { accountCode: '1005', debitPaise: promissoryPaise, creditPaise: 0n },
-            { accountCode: '3001', debitPaise: 0n, creditPaise: totalPaise },
+            { accountCode: '3001', debitPaise: 0n, creditPaise: tax.taxablePaise },
+            { accountCode: '2002', debitPaise: 0n, creditPaise: tax.cgstPaise },
+            { accountCode: '2003', debitPaise: 0n, creditPaise: tax.sgstPaise },
           ],
         });
       }

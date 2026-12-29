@@ -15,7 +15,8 @@
 | 2026-12-29 | Claude Code context hooks (`.claude/settings.json` + `scripts/claude-context-hook.mjs`): refresh APP_MAP.md and save/replay a resume note at session start and end of each turn | 00_PROGRESS |
 | 2026-12-29 | Urgent fixes after a restore-tested backup (`scripts/db-backup.mjs`): girvi interest uses payment dates; vendor girvi amount entered; no lending limits or s.179 block; POS stock check and duplicate-save guard; GST on/off and jewellery rate from settings; customer merge moves all records; audit log not deletable; day close uses India date. Tests: 126 unit + 3 temporary end-to-end on a local test database. Not done: day lock, GL posting for voids/orders, jangad money, making-charge GST rate, hardcoded 3% in purchase/reports/memo. |
 | 2026-12-29 | Sale cancel, return and exchange now reverse or post money, accounts, udhari, metal and stock (`server/services/saleReversal.ts`); backup status no longer shows fixed replication text. Checked on a temporary local test database. |
-| 2026-12-29 | Custom order advance, cancellation and delivery now post to accounts; delivery balance goes on udhari; delivered orders cannot be cancelled. Order bills carry no GST until the owner decides whether quotes include it. |
+| 2026-12-29 | Custom order advance, cancellation and delivery now post to accounts; delivery balance goes on udhari; delivered orders cannot be cancelled. Quoted prices include GST (owner decision); the tax is taken out of the price on delivery. |
+| 2026-12-29 | Jangad deposits reach cash and accounts and can be returned on settlement; a piece is sold only through a bill on the Sales screen; a defaulted piece becomes money owed. |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 
 ## Open questions (from PRD §9)

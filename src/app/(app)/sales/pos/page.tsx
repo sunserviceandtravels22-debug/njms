@@ -355,13 +355,14 @@ export default function PosSaleTerminalPage() {
           : Array.isArray(json.data)
           ? json.data
           : [];
-        const inStock = list.filter((it: any) => it.status === 'IN_STOCK');
+        const inStock = list.filter((it: any) => it.status === 'IN_STOCK' || it.status === 'ON_APPROVAL');
         setStockResults(inStock);
 
         const exactBlocked = list.find(
           (it: any) =>
             it.tagNo?.toLowerCase() === stockSearchQuery.trim().toLowerCase() &&
-            it.status !== 'IN_STOCK'
+            it.status !== 'IN_STOCK' &&
+            it.status !== 'ON_APPROVAL'
         );
         if (exactBlocked) {
           setStockWarning(

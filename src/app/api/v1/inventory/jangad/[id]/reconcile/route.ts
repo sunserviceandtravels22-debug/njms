@@ -5,6 +5,9 @@ import { db } from '@/server/db';
 import { verifyScaleWeight, SARAFA_SCALE_TOLERANCE_MG } from '@/domain/inventory/scaleVerify';
 import { gramsToMg } from '@/domain/weight';
 
+import { refundDeposit } from '@/server/services/jangadMoney';
+import { rupeesToPaise } from '@/domain/money';
+
 export const dynamic = 'force-dynamic';
 
 interface ReconcileAction {
@@ -64,6 +67,16 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       if (jangadItem.status !== 'WITH_CUSTOMER') {
         return NextResponse.json(
           { ok: false, error: `Item ${jangadItem.inventoryItem.tagNo} is already reconciled (${jangadItem.status})` },
+          { status: 400 }
+        );
+      }
+
+      if (rec.action !== 'RETURN_TO_STOCK') {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `To sell ${jangadItem.inventoryItem.tagNo}, bill it on the Sales screen to ${voucher.customer.name}. The bill closes it on this jangad.`,
+          },
           { status: 400 }
         );
       }
@@ -193,6 +206,14 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
           });
         }
       }
+
+      await refundDeposit(
+        tx,
+        voucher.voucherNo,
+        rupeesToPaise(Number(body.refundDepositRupees) || 0),
+        user.id,
+        body.refundPaymentMode
+      );
 
       // Check status of all items in voucher
       const allVoucherItems = await tx.jangadItem.findMany({

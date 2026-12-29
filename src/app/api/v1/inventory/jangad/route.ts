@@ -5,6 +5,8 @@ import { db } from '@/server/db';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
 
+import { receiveDeposit } from '@/server/services/jangadMoney';
+
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
@@ -166,6 +168,7 @@ export async function POST(req: NextRequest) {
       securityDepositRupees = 0,
       securityDepositPaise,
       notes,
+      depositPaymentMode,
       items = [],
     } = body;
 
@@ -278,6 +281,8 @@ export async function POST(req: NextRequest) {
           data: { status: 'ON_APPROVAL' },
         });
       }
+
+      await receiveDeposit(tx, createdVoucher, user.id, depositPaymentMode);
 
       return createdVoucher;
     });

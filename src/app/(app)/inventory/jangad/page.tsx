@@ -101,6 +101,7 @@ export default function JangadApprovalPage() {
 
   // Reconciliation Modal
   const [selectedVoucherForReconcile, setSelectedVoucherForReconcile] = useState<JangadVoucherData | null>(null);
+  const [refundDeposit, setRefundDeposit] = useState('');
   const [reconcileActions, setReconcileActions] = useState<
     Record<
       string,
@@ -266,7 +267,9 @@ export default function JangadApprovalPage() {
   const handleReconcileSubmit = async () => {
     if (!selectedVoucherForReconcile) return;
 
-    const itemsToReconcile = Object.entries(reconcileActions).map(([jangadItemId, cfg]) => {
+    const itemsToReconcile = Object.entries(reconcileActions)
+      .filter(([, cfg]) => cfg.action === 'RETURN_TO_STOCK')
+      .map(([jangadItemId, cfg]) => {
       return {
         jangadItemId,
         action: cfg.action,
@@ -286,12 +289,13 @@ export default function JangadApprovalPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ reconciliations: itemsToReconcile }),
+        body: JSON.stringify({ reconciliations: itemsToReconcile, refundDepositRupees: refundDeposit || 0 }),
       });
 
       const data = await res.json();
       if (data.ok) {
         setSelectedVoucherForReconcile(null);
+        setRefundDeposit('');
         setActionMsg({ text: data.message || 'Voucher reconciled successfully!' });
         fetchVouchers();
       } else {
@@ -1015,13 +1019,30 @@ export default function JangadApprovalPage() {
 
                       {cfg.action === 'CONVERT_TO_SALE' && (
                         <div className="p-2.5 bg-blue-500/10 border border-blue-500/20 rounded-lg text-xs text-blue-700 dark:text-blue-300">
-                          ★ Item will be marked as SOLD to {selectedVoucherForReconcile.customer.name}. You can generate the POS invoice for this item from POS terminal.
+                          Bill this piece to {selectedVoucherForReconcile.customer.name} on the{' '}
+                          <Link href="/sales/pos" className="font-bold underline">Sales screen</Link>. The bill closes it here.
                         </div>
                       )}
                     </div>
                   );
                 })}
             </div>
+
+            {selectedVoucherForReconcile.securityDepositRupees > 0 && (
+              <div>
+                <label className="text-[11px] font-bold text-text uppercase">
+                  Deposit returned now (₹) — received ₹{selectedVoucherForReconcile.securityDepositRupees.toLocaleString('en-IN')}
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  value={refundDeposit}
+                  onChange={(e) => setRefundDeposit(e.target.value)}
+                  className="w-full bg-surface border border-border rounded-xl px-3 py-2 text-base font-mono text-text mt-1"
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
               <button

@@ -7,6 +7,8 @@ import { ItemStatus } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
+import { chargeLostPieces } from '@/server/services/jangadMoney';
+
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const user = await getSessionUser();
@@ -23,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     });
 
     if (!voucher) return NextResponse.json({ ok: false, error: 'Jangad voucher not found' }, { status: 404 });
-    if (voucher.status === 'SETTLED' || voucher.status === 'CANCELLED') {
+    if (['SETTLED', 'CANCELLED', 'CLOSED', 'DEFAULTED'].includes(voucher.status)) {
       return NextResponse.json({ ok: false, error: 'Cannot default a closed voucher' }, { status: 400 });
     }
 
@@ -51,6 +53,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
           });
         }
       }
+
+      const lostValue = voucher.items
+        .filter((it) => it.status === 'WITH_CUSTOMER')
+        .reduce((n, it) => n + it.provisionalValuePaise, 0n);
+      await chargeLostPieces(tx, voucher.voucherNo, voucher.customerId, lostValue, user.id);
 
       return updatedVoucher;
     });
