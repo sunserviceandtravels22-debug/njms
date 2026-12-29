@@ -48,6 +48,6 @@ export function rupeesInWords(amount: string | number): string {
   if (!Number.isFinite(value) || value <= 0 || value >= 1e13) return '';
   const rupees = Math.floor(value);
   const paise = Math.round((value - rupees) * 100);
-  const text = [rupees ? `${words(rupees)} rupees` : '', paise ? `${under100(paise)} paise` : ''].filter(Boolean).join(' and ');
+  const text = [rupees ? `${words(rupees)} ${rupees === 1 ? 'rupee' : 'rupees'}` : '', paise ? `${under100(paise)} paise` : ''].filter(Boolean).join(' and ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

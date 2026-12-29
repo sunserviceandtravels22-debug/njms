@@ -19,7 +19,7 @@ interface Data extends CashFormOptions {
   totals: { inPaise: string; outPaise: string; count: number };
 }
 
-const money = (p: string | bigint) => `₹${(Number(p) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const money = (p: string | bigint) => `${Number(p) < 0 ? '−' : ''}₹${Math.abs(Number(p) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const chip = (on: boolean) => `shrink-0 min-h-[44px] px-3 rounded-full border text-sm ${on ? 'bg-ink text-canvas border-ink' : 'border-hairline text-ink'}`;
 const button = 'min-h-[44px] px-3 rounded-xl border border-hairline text-sm text-ink';
 const field = 'w-full min-h-[44px] px-3 rounded-xl border border-hairline bg-canvas text-base text-ink';
