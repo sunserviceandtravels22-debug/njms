@@ -108,7 +108,6 @@ const MAIN_MENU: MainMenuItem[] = [
     subItems: [
       { label: 'Vendor Loans & Queue', labelHi: 'वेंडर खाता व कतार', href: '/repledge' },
       { label: 'Custody & Lockers', labelHi: 'लॉकर रजिस्टर', href: '/custody' },
-      { label: 'Wholesalers & Vendors', labelHi: 'होलसेलर व वेंडर', href: '/partners' },
     ],
   },
   {
@@ -135,21 +134,33 @@ const MAIN_MENU: MainMenuItem[] = [
     roles: COUNTER_ROLES,
   },
   {
+    id: 'wholesalers',
+    label: 'Wholesalers',
+    labelHi: 'होलसेलर',
+    href: '/wholesalers',
+    icon: Building2,
+    roles: MANAGER_PLUS,
+    subItems: [
+      { label: 'Balances & Bhav Katna', labelHi: 'खाता व भाव कटौती', href: '/wholesalers' },
+      { label: 'Memo (Approval) Stock', labelHi: 'मेमो-इन स्टॉक', href: '/memo-in' },
+      { label: 'Touch Schedules', labelHi: 'टच दरें', href: '/touch-schedules' },
+      { label: 'Add or Edit', labelHi: 'जोड़ें / बदलें', href: '/partners' },
+    ],
+  },
+  {
     id: 'stock-metal',
-    label: 'Stock & Metal',
-    labelHi: 'स्टॉक व धातु',
+    label: 'Stock',
+    labelHi: 'स्टॉक',
     href: '/inventory',
     icon: Package,
     roles: ALL_ROLES,
     subItems: [
-      { label: 'Stock List', labelHi: 'स्टॉक सूची', href: '/inventory' },
+      { label: 'Stock', labelHi: 'स्टॉक सूची', href: '/inventory' },
+      { label: 'Add Stock', labelHi: 'स्टॉक जोड़ें', href: '/inventory/new', roles: MANAGER_PLUS },
       { label: 'Tag & Barcode', labelHi: 'टैग व बारकोड', href: '/barcode', roles: COUNTER_ROLES },
       { label: 'Hallmarking & HUID', labelHi: 'हॉलमार्क HUID', href: '/inventory/hallmark', roles: COUNTER_ROLES },
       { label: 'Jangad (Approval)', labelHi: 'जांगड़', href: '/inventory/jangad', roles: COUNTER_ROLES },
-      { label: 'Wholesaler Memo-In', labelHi: 'मेमो-इन स्टॉक', href: '/memo-in', roles: MANAGER_PLUS },
-      { label: 'Predefined Partners', labelHi: 'होलसेलर व वेंडर', href: '/partners', roles: MANAGER_PLUS },
-      { label: 'Metal Position (NOP)', labelHi: 'धातु स्थिति', href: '/inventory/metal-command', roles: MANAGER_PLUS },
-      { label: 'Wholesaler Accounts (Bhav Katna)', labelHi: 'होलसेलर खाता · भाव कटौती', href: '/wholesalers', roles: MANAGER_PLUS },
+      { label: 'Metal Position', labelHi: 'धातु स्थिति', href: '/inventory/metal-command', roles: MANAGER_PLUS },
     ],
   },
   {
@@ -170,7 +181,7 @@ const MAIN_MENU: MainMenuItem[] = [
     subItems: [
       { label: 'Ledgers, Vouchers & Trial Balance', labelHi: 'खाता बही व वाउचर', href: '/accounts' },
       { label: 'Opening Balances (Day 1)', labelHi: 'प्रारंभिक शेष', href: '/settings/opening-balances', roles: ['OWNER'] },
-      { label: 'Pure Metal & Backup', labelHi: 'शुद्ध धातु व बैकअप', href: '/analytics/pure-metal' },
+      { label: 'Pure Metal Balance', labelHi: 'शुद्ध धातु', href: '/analytics/pure-metal' },
       { label: 'Analytics', labelHi: 'विश्लेषण', href: '/analytics' },
     ],
   },
