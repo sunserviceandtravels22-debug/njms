@@ -1,0 +1,155 @@
+<!doctype html>
+<!-- Implements: Doc: docs/plans/2026-12-29-reconstruction-plan.md §21-23 (design sample for approval; made-up data) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NJMS design sample</title>
+<style>
+  :root{--page:#f4f5f7;--card:#fff;--line:#e2e5ea;--ink:#171a20;--muted:#566070;
+    --brand:#BE123C;--brand-t:#FFF1F2;--sales:#047857;--sales-t:#ECFDF5;--girvi:#92400E;--girvi-t:#FFFBEB;
+    --cust:#0F766E;--cust-t:#F0FDFA;--ok:#15803D;--soon:#A16207;--late:#B91C1C;
+    --area:var(--sales);--tint:var(--sales-t)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--page);color:var(--ink);font:16px/1.45 system-ui,"Noto Sans Devanagari",sans-serif;font-variant-numeric:tabular-nums}
+  body[data-screen=girvi]{--area:var(--girvi);--tint:var(--girvi-t)}
+  body[data-screen=customer]{--area:var(--cust);--tint:var(--cust-t)}
+  button,input,select{font:inherit;color:inherit}
+  :focus-visible{outline:3px solid var(--area);outline-offset:2px}
+  header{position:sticky;top:0;z-index:3;background:var(--tint);border-bottom:3px solid var(--area);padding:10px 16px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+  header h1{margin:0;font-size:20px;color:var(--area)}
+  header small{display:block;color:var(--muted);font-size:12px}
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;min-height:56px;border:0;background:none;color:var(--muted);font-size:13px}
+  nav button[aria-current=true]{color:var(--area);background:var(--tint);font-weight:700;box-shadow:inset 0 3px 0 var(--area)}
+  main{max-width:1200px;margin:0 auto;padding:12px 12px 96px}
+  .grid{display:grid;gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 1px 2px rgba(20,25,35,.06)}
+  .row{display:flex;justify-content:space-between;gap:12px;align-items:center}
+  .muted{color:var(--muted);font-size:13px}
+  .money{font-weight:700;text-align:right;white-space:nowrap}
+  input{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:#fff}
+  .btn{min-height:48px;padding:0 18px;border-radius:8px;border:1px solid var(--area);font-weight:700;cursor:pointer;background:var(--area);color:#fff}
+  .btn.second{background:#fff;color:var(--area)}
+  .btn.quiet{background:none;border-color:transparent;color:var(--area)}
+  .btn.danger{background:#fff;border-color:var(--late);color:var(--late)}
+  .chip{display:inline-block;white-space:nowrap;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:700;border:1px solid currentColor}
+  .ok{color:var(--ok)} .soon{color:var(--soon)} .late{color:var(--late)}
+  .tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:12px}
+  .tabs button{flex:none;min-height:44px;padding:0 14px;border:0;background:none;color:var(--muted);border-bottom:3px solid transparent}
+  .tabs button[aria-selected=true]{color:var(--area);border-color:var(--area);font-weight:700}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .stat{background:var(--tint);border-radius:12px;padding:10px 12px}
+  .stat b{display:block;font-size:20px;color:var(--area)}
+  .pay{position:sticky;bottom:64px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 -2px 10px rgba(20,25,35,.08)}
+  .total{font-size:28px;color:var(--area)}
+  section{display:none} section.on{display:block}
+  dialog{border:0;border-radius:16px;padding:18px;width:min(420px,calc(100vw - 24px))}
+  dialog::backdrop{background:rgba(10,12,16,.55)}
+  @media (max-width:639px){dialog{margin:auto auto 0;width:100%;max-width:100%;border-radius:16px 16px 0 0}}
+  @media (min-width:768px){.two{grid-template-columns:1.6fr 1fr;align-items:start}.stats{grid-template-columns:repeat(4,1fr)}.pay{position:static}}
+  @media (min-width:1024px){
+    nav{top:0;right:auto;width:200px;flex-direction:column;justify-content:flex-start;border-top:0;border-right:1px solid var(--line);padding-top:12px}
+    nav button{flex:none;text-align:left;padding:0 18px;font-size:15px}
+    nav button[aria-current=true]{box-shadow:inset 4px 0 0 var(--area)}
+    header,main{margin-left:200px}.list{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body data-screen="billing">
+<header>
+  <div><h1 id="title">Billing · बिल</h1><small>Sample with made-up data. Nothing is saved.</small></div>
+  <span class="chip" style="color:var(--area)">Day open</span>
+</header>
+<nav aria-label="Areas">
+  <button data-go="billing">Billing</button>
+  <button data-go="girvi">Girvi</button>
+  <button data-go="customer">Customer</button>
+</nav>
+<main>
+  <section id="billing">
+    <div class="grid two">
+      <div class="grid">
+        <div class="card"><label for="scan" class="muted">Scan tag or type item name</label><input id="scan" placeholder="TAG-1024"></div>
+        <div class="card row"><div><b>Ring · अंगूठी</b><div class="muted">TAG-1024 · 22K · 4.250 g · making ₹1,200</div></div><div class="money">₹31,450</div></div>
+        <div class="card row"><div><b>Chain · चेन</b><div class="muted">TAG-0871 · 22K · 12.000 g · making ₹3,100</div></div><div class="money">₹88,240</div></div>
+      </div>
+      <div class="pay">
+        <div class="row"><span class="muted">Goods</span><span>₹1,19,690</span></div>
+        <div class="row"><span class="muted">GST 3%</span><span>₹3,591</span></div>
+        <div class="row"><span class="muted">Old gold taken</span><span>− ₹12,000</span></div>
+        <div class="row"><b>To receive</b><b class="total">₹1,11,281</b></div>
+        <div class="grid" style="grid-template-columns:1fr 1.4fr;margin-top:8px">
+          <button class="btn second">Hold bill</button>
+          <button class="btn" data-confirm="Save bill of ₹1,11,281?">Take payment</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="girvi">
+    <div class="stats" style="margin-bottom:12px">
+      <div class="stat">Open loans<b>48</b></div><div class="stat">Lent<b>₹18,40,000</b></div>
+      <div class="stat">Interest due<b>₹1,26,300</b></div><div class="stat">With vendor<b>11</b></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Girvi lists">
+      <button role="tab" aria-selected="true" data-filter="all">All (3)</button>
+      <button role="tab" aria-selected="false" data-filter="late">Overdue (1)</button>
+      <button role="tab" aria-selected="false" data-filter="soon">Due soon (1)</button>
+    </div>
+    <div class="grid list">
+      <article class="card" data-state="late"><div class="row"><b>Ramesh (sample)</b><span class="chip late">⚠ Overdue</span></div><div class="muted">GIR-0012 · Packet 7 · 2 bangles · 24.100 g</div><div class="row"><span class="muted">Due today</span><span class="money">₹72,480</span></div><div class="row"><button class="btn quiet">Open</button><button class="btn">Receive</button></div></article>
+      <article class="card" data-state="soon"><div class="row"><b>Sunita (sample)</b><span class="chip soon">⏱ Due soon</span></div><div class="muted">GIR-0031 · Packet 19 · chain · 11.800 g</div><div class="row"><span class="muted">Due today</span><span class="money">₹41,200</span></div><div class="row"><button class="btn quiet">Open</button><button class="btn">Receive</button></div></article>
+      <article class="card" data-state="ok"><div class="row"><b>Mohan (sample)</b><span class="chip ok">✓ Safe</span></div><div class="muted">GIR-0044 · Packet 22 · silver payal · 180.000 g</div><div class="row"><span class="muted">Due today</span><span class="money">₹9,860</span></div><div class="row"><button class="btn quiet">Open</button><button class="btn">Receive</button></div></article>
+    </div>
+  </section>
+
+  <section id="customer">
+    <div class="card" style="margin-bottom:12px"><div class="row"><div><b style="font-size:20px">Sunita Devi (sample)</b><div class="muted">00000 00000 · Sample village · since 2023</div></div><button class="btn second">Call</button></div></div>
+    <div class="stats" style="margin-bottom:12px">
+      <div class="stat">Udhari owed<b>₹8,500</b></div><div class="stat">Girvi due<b>₹41,200</b></div>
+      <div class="stat">Advance with you<b>₹5,000</b></div><div class="stat">Net to collect<b>₹44,700</b></div>
+    </div>
+    <div class="card">
+      <div class="tabs" role="tablist" aria-label="Customer records"><button role="tab" aria-selected="true">Timeline</button><button role="tab" aria-selected="false">Bills</button><button role="tab" aria-selected="false">Girvi</button><button role="tab" aria-selected="false">Orders</button></div>
+      <div class="row"><div><b>Part payment on girvi</b><div class="muted">12 Dec · GIR-0031 · cash</div></div><span class="money ok">+ ₹4,000</span></div><hr>
+      <div class="row"><div><b>Bill, part on udhari</b><div class="muted">28 Nov · INV-0207</div></div><span class="money">₹22,500</span></div><hr>
+      <div class="row"><div><b>Girvi loan given</b><div class="muted">2 Sep · GIR-0031</div></div><span class="money late">− ₹40,000</span></div>
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn">Receive money</button><button class="btn second">New bill</button><button class="btn danger" data-confirm="Remove this follow-up note?">Remove note</button></div>
+    </div>
+  </section>
+</main>
+<dialog id="ask"><h2 style="margin:0 0 6px;font-size:20px" id="askText"></h2><p class="muted">This is a sample, so nothing happens.</p><form method="dialog" class="grid" style="grid-template-columns:1fr 1fr"><button class="btn second">Go back</button><button class="btn">Yes, do it</button></form></dialog>
+<script>
+  const titles = { billing: 'Billing · बिल', girvi: 'Girvi · गिरवी', customer: 'Customer · ग्राहक' };
+  function show(name) {
+    const screen = titles[name] ? name : 'billing';
+    document.body.dataset.screen = screen;
+    document.getElementById('title').textContent = titles[screen];
+    document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === screen));
+    document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.go === screen));
+  }
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => { location.hash = b.dataset.go; show(b.dataset.go); });
+  document.querySelectorAll('[data-confirm]').forEach(b => b.onclick = () => { document.getElementById('askText').textContent = b.dataset.confirm; document.getElementById('ask').showModal(); });
+  document.querySelectorAll('[role=tablist]').forEach(list => {
+    const tabs = [...list.children];
+    const pick = tab => {
+      tabs.forEach(t => t.setAttribute('aria-selected', t === tab));
+      const f = tab.dataset.filter;
+      if (f) document.querySelectorAll('article').forEach(a => a.hidden = f !== 'all' && a.dataset.state !== f);
+    };
+    tabs.forEach((t, i) => {
+      t.onclick = () => pick(t);
+      t.onkeydown = e => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        const next = tabs[(i + step + tabs.length) % tabs.length];
+        next.focus(); pick(next);
+      };
+    });
+  });
+  show(location.hash.slice(1));
+</script>
+</body>
+</html>
