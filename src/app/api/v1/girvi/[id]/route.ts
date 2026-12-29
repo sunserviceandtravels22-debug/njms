@@ -19,6 +19,8 @@ import {
   computeGirviDualLtvMeters,
 } from '@/domain/girvi/girviValuation';
 import { guard } from '@/server/guard';
+import { postEntry } from '@/server/services/accounting';
+import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
 
@@ -334,7 +336,64 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
       customer,
     } = body;
 
+    // A loan is closed only by release or auction, where the money is recorded
+    if (status && status !== existing.status) {
+      return NextResponse.json({ ok: false, error: 'Use Release or Auction to close a loan.' }, { status: 400 });
+    }
+    const newPrincipal = principalRupees !== undefined ? rupeesToPaise(parseFloat(principalRupees) || 0) : existing.principalPaise;
+    const newRate = interestRatePerMonthPct !== undefined ? parseFloat(interestRatePerMonthPct) : Number(existing.interestRatePerMonthPct);
+    const newDate = loanDate ? new Date(loanDate) : existing.date;
+    const difference = newPrincipal - existing.principalPaise;
+    const termsChanged =
+      difference !== 0n || newRate !== Number(existing.interestRatePerMonthPct) || newDate.getTime() !== existing.date.getTime();
+    if (termsChanged && user.role !== 'OWNER') {
+      return NextResponse.json({ ok: false, error: 'Only the owner can change the amount, rate or date of a saved loan.' }, { status: 403 });
+    }
+    if (newPrincipal <= 0n || !Number.isFinite(newRate) || newRate < 0) {
+      return NextResponse.json({ ok: false, error: 'Enter a valid amount and rate.' }, { status: 400 });
+    }
+
     const [updatedLoan] = await db.$transaction(async (tx) => {
+      // 0. The interest is worked out from the first tranche, so corrections go there too
+      if (termsChanged) {
+        const first = await tx.girviTranche.findFirst({ where: { girviId: existing.id }, orderBy: { seqNo: 'asc' } });
+        if (first) {
+          const open = first.principalOpenPaise + difference;
+          await tx.girviTranche.update({
+            where: { id: first.id },
+            data: { startDate: newDate, ratePerMonthPct: newRate, principalOpenPaise: open > 0n ? open : 0n },
+          });
+        }
+      }
+      // A corrected amount also corrects the cash book and the accounts
+      if (difference !== 0n) {
+        const more = difference > 0n;
+        const amount = more ? difference : -difference;
+        const payment = await tx.payment.create({
+          data: {
+            businessDate: new Date(todayInIndia()),
+            refType: 'GIRVI',
+            refId: existing.loanNo,
+            direction: more ? 'OUT' : 'IN',
+            flowKind: 'GIRVI_LOAN_OUT',
+            mode: 'CASH',
+            amountPaise: amount,
+            createdById: user.id,
+          },
+        });
+        await postEntry(tx, {
+          date: payment.businessDate,
+          refType: 'GIRVI_CORRECTION',
+          refId: payment.id,
+          narration: `Loan amount corrected on ${existing.loanNo}`,
+          userId: user.id,
+          lines: [
+            { accountCode: more ? '1006' : '1001', debitPaise: amount, creditPaise: 0n },
+            { accountCode: more ? '1001' : '1006', debitPaise: 0n, creditPaise: amount },
+          ],
+        });
+      }
+
       // 1. Update loan metadata
       const loan = await tx.girviLoan.update({
         where: { id: params.id },
@@ -343,7 +402,6 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
           interestRatePerMonthPct: interestRatePerMonthPct !== undefined ? parseFloat(interestRatePerMonthPct) : existing.interestRatePerMonthPct,
           date: loanDate ? new Date(loanDate) : existing.date,
           dueDate: dueDate ? new Date(dueDate) : existing.dueDate,
-          status: status ? (status as GirviStatus) : existing.status,
           notes: notes !== undefined ? notes?.trim() : existing.notes,
         },
       });

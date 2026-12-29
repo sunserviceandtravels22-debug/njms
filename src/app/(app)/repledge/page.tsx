@@ -20,6 +20,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { useShopRules } from '@/lib/useShopRules';
+import PacketBoard from '@/components/girvi/PacketBoard';
 
 interface RepledgeSearchResult {
   id: string;
@@ -61,9 +62,9 @@ const QUEUE_STAGES = [
 
 export default function VendorGirviPage() {
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get('tab') === 'waiting-queue' ? 'QUEUE' : 'LOTS';
+  const initialTab = searchParams.get('tab') === 'waiting-queue' ? 'QUEUE' : 'PACKETS';
 
-  const [activeTab, setActiveTab] = useState<'LOTS' | 'QUEUE' | 'MARGIN'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'PACKETS' | 'LOTS' | 'QUEUE' | 'MARGIN'>(initialTab);
   const [loans, setLoans] = useState<any[]>([]);
   const [vaultLocations, setVaultLocations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -545,6 +546,14 @@ export default function VendorGirviPage() {
       {/* Navigation Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
         <button
+          onClick={() => setActiveTab('PACKETS')}
+          className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium border ${
+            activeTab === 'PACKETS' ? 'bg-primary text-white border-primary' : 'bg-surface border-border text-text-muted hover:text-text'
+          }`}
+        >
+          All Packets
+        </button>
+        <button
           onClick={() => setActiveTab('LOTS')}
           className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border ${
             activeTab === 'LOTS' ? 'bg-primary text-white border-primary' : 'bg-surface border-border text-text-muted hover:text-text'
@@ -573,6 +582,8 @@ export default function VendorGirviPage() {
       </div>
 
       {/* TAB 1: VENDOR LOTS */}
+      {activeTab === 'PACKETS' && <PacketBoard />}
+
       {activeTab === 'LOTS' && (
         <div className="bg-surface rounded-xl border border-border overflow-hidden">
           <div className="p-3.5 border-b border-border flex items-center justify-between bg-surface-2">
