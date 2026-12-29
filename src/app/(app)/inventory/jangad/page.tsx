@@ -24,6 +24,7 @@ import {
   FileText,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useShopInfo } from '@/lib/useShopInfo';
 
 interface JangadItemData {
   id: string;
@@ -113,6 +114,7 @@ export default function JangadApprovalPage() {
     >
   >({});
   const [isSubmittingReconcile, setIsSubmittingReconcile] = useState(false);
+  const shop = useShopInfo();
 
   // Printable Challan Modal
   const [printingVoucher, setPrintingVoucher] = useState<JangadVoucherData | null>(null);
@@ -1092,9 +1094,9 @@ export default function JangadApprovalPage() {
             <div id="jangad-printable-sheet" className="bg-white text-black p-8 rounded-xl border border-gray-300 shadow-xs space-y-6 text-sm font-sans">
               {/* Store Header */}
               <div className="text-center border-b pb-4">
-                <div className="text-xl font-black tracking-wide uppercase">NARAYAN JEWELLERS</div>
-                <div className="text-xs text-gray-600">Sarafa Bazar, Main Road • GSTIN: 08AABCN1234F1Z8</div>
-                <div className="text-xs text-gray-600">Phone: +91 98290 12345 • Care of Gold & Diamond Ornaments</div>
+                <div className="text-xl font-black tracking-wide uppercase">{shop.name}</div>
+                <div className="text-xs text-gray-600">{[shop.address, shop.gstin && `GSTIN: ${shop.gstin}`].filter(Boolean).join(' • ')}</div>
+                {shop.phone && <div className="text-xs text-gray-600">Phone: {shop.phone}</div>}
                 <div className="inline-block mt-2 px-3 py-0.5 border border-black font-bold text-xs uppercase tracking-wider">
                   JANGAD DELIVERY CHALLAN (APPROVAL STOCK / घर दिखाना)
                 </div>

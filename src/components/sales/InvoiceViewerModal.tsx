@@ -23,6 +23,7 @@ interface InvoiceData {
   isGstInvoice: boolean;
   gstMode: string;
   status: string;
+  printCount?: number;
   store: {
     name: string;
     legalName: string;
@@ -139,6 +140,9 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
 
   const handlePrint = () => {
     window.print();
+    // Later copies are marked as reprints
+    fetch(`/api/v1/sales/${saleId}/invoice`, { method: 'POST', credentials: 'include' }).catch(() => {});
+    setInvoice((i) => (i ? { ...i, printCount: (i.printCount ?? 0) + 1 } : i));
   };
 
   const handleWhatsAppShare = () => {
@@ -230,6 +234,12 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
             /* A4 LUXURY JEWELLERY TAX INVOICE FORMAT                      */
             /* ─────────────────────────────────────────────────────────── */
             <div className="bg-white text-slate-900 border border-slate-300 rounded-2xl shadow-xl p-8 max-w-3xl mx-auto print:border-none print:shadow-none print:p-4 print:max-w-full print:rounded-none">
+              {(invoice.status !== 'COMPLETED' || (invoice.printCount ?? 0) > 0) && (
+                <p className="mb-3 text-center text-sm font-bold uppercase tracking-widest border border-current rounded py-1">
+                  {invoice.status !== 'COMPLETED' ? invoice.status.replace('_', ' ') : 'Reprint'}
+                </p>
+              )}
+
               {/* Header Ribbon */}
               <div className="border-b-2 border-amber-600 pb-5 mb-5 flex justify-between items-start">
                 <div>
@@ -237,11 +247,11 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                     {invoice.store.name}
                   </h1>
                   <p className="text-[11px] font-semibold text-slate-600">{invoice.store.legalName}</p>
-                  <p className="text-[11px] text-slate-500 max-w-sm mt-0.5">{invoice.store.address}, {invoice.store.cityStateZip}</p>
+                  <p className="text-[11px] text-slate-500 max-w-sm mt-0.5">{[invoice.store.address, invoice.store.cityStateZip].filter(Boolean).join(', ')}</p>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-700 font-mono mt-2">
-                    <span><strong>GSTIN:</strong> {invoice.store.gstin}</span>
-                    <span><strong>BIS Reg:</strong> {invoice.store.bisRegNo}</span>
-                    <span><strong>Ph:</strong> {invoice.store.phone}</span>
+                    {invoice.store.gstin && <span><strong>GSTIN:</strong> {invoice.store.gstin}</span>}
+                    {invoice.store.bisRegNo && <span><strong>BIS Reg:</strong> {invoice.store.bisRegNo}</span>}
+                    {invoice.store.phone && <span><strong>Ph:</strong> {invoice.store.phone}</span>}
                   </div>
                 </div>
 
@@ -259,7 +269,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
                       Date: <span className="font-semibold">{new Date(invoice.date).toLocaleDateString('en-IN')}</span>
                     </p>
                     <p className="text-slate-500 text-[10px]">
-                      State: {invoice.store.stateCode} ({invoice.store.stateName})
+                      {invoice.store.stateCode ? `State code: ${invoice.store.stateCode}` : ''}
                     </p>
                   </div>
                 </div>
@@ -427,8 +437,8 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
               <div className="text-center space-y-0.5 border-b border-dashed border-black pb-2 mb-2">
                 <h2 className="text-base font-black tracking-tight uppercase">{invoice.store.name}</h2>
                 <p className="text-[10px]">{invoice.store.address}</p>
-                <p className="text-[9px]">GSTIN: {invoice.store.gstin}</p>
-                <p className="text-[9px]">BIS: {invoice.store.bisRegNo} • Ph: {invoice.store.phone}</p>
+                {invoice.store.gstin && <p className="text-[9px]">GSTIN: {invoice.store.gstin}</p>}
+                <p className="text-[9px]">{[invoice.store.bisRegNo && `BIS: ${invoice.store.bisRegNo}`, invoice.store.phone && `Ph: ${invoice.store.phone}`].filter(Boolean).join(' • ')}</p>
               </div>
 
               <div className="border-b border-dashed border-black pb-2 mb-2 text-[10px] space-y-0.5">

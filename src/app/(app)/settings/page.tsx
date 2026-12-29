@@ -15,7 +15,7 @@ import ShopRulesForm from '@/components/common/ShopRulesForm';
 export default function SettingsPage() {
   const [shopName, setShopName] = useState('Narayan Jewellers');
   const [address, setAddress] = useState('Main Bazaar, Jewellery Market');
-  const [phone, setPhone] = useState('+91 98765 43210');
+  const [phone, setPhone] = useState('');
   const [gstin, setGstin] = useState('07AAAAA0000A1Z5');
 
   // Configurable GST Toggle (Change Request)

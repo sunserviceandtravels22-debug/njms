@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useShopRules } from '@/lib/useShopRules';
 import type { ShopRules } from '@/domain/settings/shopRules';
+import { useShopInfo } from '@/lib/useShopInfo';
 
 const input = 'w-full min-h-[44px] px-3 py-2 bg-canvas border border-hairline rounded-md text-base text-ink';
 
@@ -10,6 +11,9 @@ export default function ShopRulesForm() {
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const shop = useShopInfo();
+  const [bisRegNo, setBisRegNo] = useState<string | null>(null);
+  const [terms, setTerms] = useState<string | null>(null);
 
   useShopRules((r: ShopRules) =>
     setForm({
@@ -35,14 +39,17 @@ export default function ShopRulesForm() {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          key: 'shop.rules',
-          value: {
+          updates: {
+          'shop.bisRegNo': (bisRegNo ?? shop.bisRegNo).trim(),
+          'shop.terms': (terms ?? shop.terms).trim(),
+          'shop.rules': {
             girviInterestMode: form.girviInterestMode,
             vendorRatePct: Number(form.vendorRatePct),
             vendorSharePct: Number(form.vendorSharePct),
             udhariDueDays: Number(form.udhariDueDays),
             udhariRatePct: Number(form.udhariRatePct),
             lotCategories: form.lotCategories.split(',').map((c) => c.trim()).filter(Boolean),
+          },
           },
         }),
       });
@@ -83,6 +90,14 @@ export default function ShopRulesForm() {
         <label className="block text-xs text-muted space-y-1 sm:col-span-3">
           <span>Categories sold by weight from a lot (comma separated)</span>
           <input value={form.lotCategories} onChange={set('lotCategories')} placeholder="Payal, Bichiya" className={input} />
+        </label>
+        <label className="block text-xs text-muted space-y-1">
+          <span>BIS registration number (printed on bills)</span>
+          <input value={bisRegNo ?? shop.bisRegNo} onChange={(e) => setBisRegNo(e.target.value)} className={input} />
+        </label>
+        <label className="block text-xs text-muted space-y-1 sm:col-span-3">
+          <span>Terms printed at the foot of the bill</span>
+          <textarea value={terms ?? shop.terms} onChange={(e) => setTerms(e.target.value)} rows={2} className={input} />
         </label>
       </div>
       {message && <p className="text-sm text-ink" role="status">{message}</p>}

@@ -143,6 +143,19 @@ describe.skipIf(!enabled)('money and stock flows', () => {
     expect([due.principalOpenPaise, due.interestDuePaise]).toEqual([4_300_000n, 258_000n]);
   });
 
+  it('a saved bill stays as printed, is counted on reprint, and invents no shop details', async () => {
+    const item = await addStock('BILL-RING', 4, 1);
+    ok(await bill(item, 4));
+    const sale = await db.sale.findFirstOrThrow({ orderBy: { createdAt: 'desc' } });
+    const route = await import('@/app/api/v1/sales/[id]/invoice/route');
+    const first = ok(await call(route.GET, undefined, { id: sale.id })).invoice;
+    expect([first.store.gstin, first.store.address, first.printCount]).toEqual(['', '', 0]);
+    await db.customer.update({ where: { id: customerId }, data: { name: 'Renamed Later' } });
+    ok(await call(route.POST, {}, { id: sale.id }));
+    const again = ok(await call(route.GET, undefined, { id: sale.id })).invoice;
+    expect([again.customer.name, again.printCount]).toEqual([first.customer.name, 1]);
+  });
+
   it('every report, the customer page and the packet view run on real data', async () => {
     const { REPORTS } = await import('@/server/reports');
     const range = { from: new Date(daysAgo(400)), to: new Date(daysAgo(-1)) };

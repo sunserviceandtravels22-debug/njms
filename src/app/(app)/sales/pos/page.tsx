@@ -35,6 +35,7 @@ import {
   GstRegimeMode,
 } from '@/domain/sales/sarafaSaleCalc';
 import Link from 'next/link';
+import { useShopInfo } from '@/lib/useShopInfo';
 
 interface CartItem extends SarafaSaleItemInput {
   clientItemId: string;
@@ -121,6 +122,7 @@ export default function PosSaleTerminalPage() {
   // Submission & Print States
   const [submitting, setSubmitting] = useState(false);
   const billKey = useRef('');
+  const shop = useShopInfo();
   const [completedSale, setCompletedSale] = useState<any | null>(null);
   const [printFormat, setPrintFormat] = useState<'A4' | 'THERMAL'>('A4');
   const [isEstimatesOpen, setIsEstimatesOpen] = useState(false);
@@ -1516,8 +1518,8 @@ export default function PosSaleTerminalPage() {
             {/* Printable Area */}
             <div id="invoice-print-area" className="p-5 bg-surface-2 border border-border rounded-xl space-y-4 font-mono">
               <div className="text-center pb-3 border-b border-border">
-                <h2 className="text-base font-black text-text uppercase">Narayan Jewellers</h2>
-                <p className="text-[10px] text-text-muted">Sarafa Bazaar • GSTIN: 23AAAAA0000A1Z5</p>
+                <h2 className="text-base font-black text-text uppercase">{shop.name}</h2>
+                <p className="text-[10px] text-text-muted">{[shop.address, shop.gstin && `GSTIN: ${shop.gstin}`].filter(Boolean).join(' • ')}</p>
                 <h4 className="text-xs font-bold mt-1 uppercase tracking-wider text-primary">Tax Invoice (Bijak)</h4>
                 <div className="text-[10px] text-text-muted mt-1">
                   Invoice No: <strong>{completedSale.sale.invoiceNo}</strong> • Date:{' '}

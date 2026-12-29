@@ -31,6 +31,7 @@ import { markBilled } from '@/server/services/jangadMoney';
 import { takeFromLot, WEIGHT_TOLERANCE_MG } from '@/domain/inventory/stockState';
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
+import { savedInvoice } from '@/server/services/invoice';
 
 export const dynamic = 'force-dynamic';
 
@@ -581,6 +582,9 @@ async function handlePOST(req: NextRequest) {
         customerCredit: customerCreditRecord,
       };
     });
+
+    // Keep the bill exactly as made; a problem here must not undo the saved sale
+    await savedInvoice(result.sale.id, user.id).catch((error) => console.error('Bill copy not saved:', error));
 
     await writeAuditLog({
       userId: user.id,
