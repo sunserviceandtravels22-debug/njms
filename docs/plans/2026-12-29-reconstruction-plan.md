@@ -24,6 +24,10 @@ Based on your two documents ("Inventory and Sales: Reconstruction Plan" and "Mas
 | U10 | The vendor amount saved can differ from the amounts recorded against each packet. | `api/v1/repledge/route.ts` | Make the packet split add up to the amount you enter. |
 | U11 | A cash-limit flag sits in the girvi code, fixed to off and unused. | girvi create, part payment, redeem | Delete it (no limits, section 27). |
 | U12 | Only 8 of 155 API routes use the permission matrix. | `server/permissions.ts` | Already being handled in the separate authorization audit. |
+| U13 | Merging two customers moves only their sales, then deletes the second profile. Its girvi, udhari or other records make the merge fail or lose their link. | `api/v1/customers/merge/route.ts` | Move every linked record; keep the old profile as "merged". |
+| U14 | Jangad "convert to sale" marks the piece sold with no bill and no money. A jangad deposit does not reach the cashbook. A defaulted jangad records nothing owed. | `api/v1/inventory/jangad/*` | Section 31. |
+| U15 | Closing the day does not lock it, takes the book cash figure from the screen, and between midnight and 5:30 am files it under the previous date. | `api/v1/daily-close/route.ts` | Section 31. |
+| U16 | Order advance, refund and delivery move money but post no accounts entry; delivery always marks the bill as GST. | `api/v1/orders/custom/*` | Section 30. |
 
 ## 2. Gap list (audit result so far)
 
@@ -37,7 +41,7 @@ Based on your two documents ("Inventory and Sales: Reconstruction Plan" and "Mas
 | Girvi | PARTIAL | Create, tranches, top-up, renewal, part release, redeem, notices, auction, print | U4, U5, U11 |
 | Vendor girvi | PARTIAL | Lots, waiting queue, settlement, substitute, spread figure | U9, U10; no ratio meter; no full list view |
 | Cash and accounts | PARTIAL | Cashbook, vouchers, trial balance, P&L, GST working, day close | Accounts not posted by quick sale, cancel, return, replace, udhari, manual cash entry, orders |
-| Customer 360 | PARTIAL | Modal with 5 tabs | No full page, timeline or net position |
+| Customer 360 | PARTIAL | Pop-up with 7 tabs | No full page, timeline or net position |
 | Reports | PARTIAL | 6 tabs, Excel export, 2 charts | Most of your report list; drill-down |
 | Documents | PARTIAL | Girvi prints, invoice viewer, browser print | No template editor, saved snapshot or reprint mark |
 | Settings | PARTIAL | About a dozen keys | LTV, interest, vendor %, GST and limits are fixed in code |
@@ -497,3 +501,127 @@ Found in the code: the Settings screen saves a GST switch and rates, but the bil
 One GST calculation is used by billing, orders, memo conversion, purchase lots, reports and documents. Turning GST off in the app changes only what the app calculates, not what is due to the department.
 
 **Tests:** GST off bill shows zero tax everywhere; changing a rate leaves old bills unchanged; report totals equal the sum of bill tax; any cash amount saves without a block.
+
+## 28. Customer list
+
+**Today:** search by name, Hindi name, phone, relation name and ID number; tag filter; newest first. No search by village, bill or packet; no dues or girvi columns; no other sorting.
+
+**Upgrade**
+- Columns (choose and reorder): photo, name, father/husband, village, mobile, girvi principal, interest today, udhari, advance, old metal credit, open orders, last visit.
+- One search box: name, mobile (last 4), village, packet, bill, order, tag number; works in Hindi and English.
+- Saved filters: overdue, high dues, girvi active, orders due, top buyers, not visited, incomplete profile.
+- Sort by any column; totals at the bottom for the filtered list.
+- Row actions: call, WhatsApp, new bill, take payment, new girvi, new order.
+- Select many: statement, message one by one, tag, export.
+- Phone: cards with photo, name, total due and two buttons.
+- Duplicate warning while adding; merge with a preview of everything that will move.
+
+## 29. Customer 360
+
+**Today:** a pop-up with Overview, Sales, Girvi, Vendor girvi, Old gold, Khata and Timeline. No orders, jangad, payments or documents.
+
+**Upgrade to a full page with its own address** (the pop-up stays as a quick look).
+
+| Area | Content |
+|---|---|
+| Header | Photo, names, mobile, village, ID, tags, family/guarantor links |
+| Position strip | Girvi principal, interest today, udhari, advance, metal balance, old metal credit, **net: customer owes / shop owes** |
+| Needs attention | Overdue, promise date, order ready, jangad deadline, packet with vendor |
+| Tabs | Overview, Sales, Girvi, Udhari, Orders, Jangad, Old metal, Payments, Documents, Notes |
+| Timeline | Every event by date; filter by type; each opens its record |
+| Actions | New bill, Take payment, New girvi, New order, Release calculator, Statement, Message |
+
+Each tab shows its total, the running list and the next action. All figures come from the ledgers, so the strip, the tabs and the reports cannot differ. Statement PDF for any date range, all modules or one.
+
+## 30. Jewellery on demand (orders)
+
+**Today:** Booked, Metal issued, Ready, Delivered, plus cancel. The advance reaches the payment list. Karigar metal is kept in a separate list that stock and the metal ledger do not see. There are two different karigar reconcile routes.
+
+**Full series of events**
+
+| # | Event | Stock and metal | Money | Customer / karigar ledger | Accounts |
+|---|---|---|---|---|---|
+| 1 | Enquiry / estimate | None | None | Note | None |
+| 2 | Book: design, size, photos, target weight, rate fixed or open | None | None | Order opened | None |
+| 3 | Advance (money) | None | In | Advance balance | Cash or bank / Customer advance |
+| 4 | Customer gives old gold | Customer metal held (not your stock) | None | Customer metal balance | Memo entry |
+| 5 | Design approval | None | None | Note with photo | None |
+| 6 | Issue metal to karigar | Out of your stock or customer metal, into karigar balance | None | Karigar metal account | With karigar / Stock |
+| 7 | Receive work: weigh, check purity, scrap, wastage | Finished piece in as **Reserved**; scrap back | None | Karigar balance cleared or disputed | Stock / With karigar; loss |
+| 8 | Labour payment | None | Out | Karigar account | Making expense / Cash or bank |
+| 9 | Revise (date, weight, design) | None | Extra advance if any | Change history | As 3 |
+| 10 | Ready: message customer | None | None | Reminder | None |
+| 11 | Deliver: final bill | Piece out | Balance in, or udhari | Advance and metal adjusted | Sale, GST if on, cost |
+| 12 | Cancel | Piece back to open stock or stays with karigar | Refund or forfeit, any amount | Order closed | Reversal |
+
+Statuses: Enquiry, Booked, With karigar, Quality check, Ready, Delivered, Cancelled, plus On hold.
+
+**Order screen:** board by status and a list; due today / late / ready counters; card with photo, customer, karigar, promise date, advance, balance; inside: Details, Payments, Karigar, Changes, Documents. Printed: order slip, karigar job card, delivery bill.
+
+## 31. Accounts, day opening and closing, jangad, opening balances, pure metal, backups
+
+### Accounts
+**Today:** trial balance and balance sheet, day book, manual voucher, P&L and GST tabs. Many money events never reach them (U8, U14, U16 and section 2), so the figures cannot yet be trusted.
+
+**Upgrade:** every event posts automatically; tabs Day book, Cash, Bank, Party ledgers, Journal, Trial balance, P&L, Balance sheet, GST. Click a figure to open its entries and then the bill. Plain-word view ("money in / out, you owe / owed to you") beside the debit-credit view. Bank matching against the statement. Month lock and year close.
+
+### Day opening and closing
+**Today:** there is a closing checklist but no opening.
+
+| Step | What happens |
+|---|---|
+| **Open day** | Carry yesterday's closing cash, bank and metal; count notes by denomination; record difference with reason; set today's gold and silver rates; show what is due today (promises, orders, jangad, vendor, girvi) |
+| **During day** | Every entry carries today's business date (India time) |
+| **Close day** | App works out book cash and bank itself; count notes; weigh chosen trays; tick packets; see the difference; reason and PIN; post difference; backup; **lock the day** |
+| **Reopen** | Owner only, with reason; logged |
+
+One "today" function for the whole app, in India time.
+
+### Jangad (goods on approval)
+Issue: piece shows **On approval**, still your stock; deposit goes to cashbook and customer ledger; challan printed. Return: weigh; difference needs approval; refund or keep deposit. Keep: opens the bill with the piece filled in; it becomes sold only when the bill saves. Late: alert, follow-up. Lost/not returned: amount owed is raised on the customer, deposit set off. Screen: With customer, Due today, Late, Closed.
+
+### Opening balances (day 1)
+**Today:** a PIN-protected entry that checks the opening trial balance.
+**Upgrade:** a guided list: cash and bank, stock by category (weigh and count), memo stock, old metal, each customer's udhari, advance and girvi with original dates and interest paid till date, vendor girvi, wholesaler and karigar balances. Preview, check totals against paper, then lock. Corrections later by adjustment entry. Import from Excel with error preview.
+
+### Pure metal
+**Today:** worked out from the current status of items, jangad, girvi, scrap, karigar issues, memo and open-rate lots. Memo pieces may be counted twice (not verified). The metal close passes differences up to 50 mg, fixed in code.
+**Upgrade:** built from the metal ledger. Fine gold and silver shown by place: showcase/vault, on approval, karigar, refinery, old metal; separately: memo (not yours), customer metal, girvi packets (custody), with vendor. Net position = owned minus what you owe in metal. Trend chart; tolerance set in Settings.
+
+### Backups
+As section 14, plus one **Backup** screen: last good backup by layer, size, row and money totals, *Back up now*, *Test restore*, red warning when old. The present end-of-day archive holds 5 lists only and is replaced.
+
+## 32. How modules stay in step
+
+**Rule:** a module never edits another module's figures. It saves one event; the posting service writes all ledgers in one transaction; every screen reads the ledgers.
+
+| Event | Stock/metal | Cash/bank | Customer | Vendor/karigar | Accounts | Also updates |
+|---|---|---|---|---|---|---|
+| Sale | Out | In | Bill, due | - | Sale, GST, cost | Order, jangad, memo |
+| Return / cancel | Back | Out | Credit | - | Reversal | Same links |
+| Old metal buy | Old metal in | Out or adjusted | History | - | Old metal stock | Bill, order |
+| Udhari receipt | - | In | Due down | - | Receivable | Follow-ups |
+| Girvi given / paid / released | Packet in / out | Out / in | Loan | Recall if with vendor | Loan, interest | Custody, delivery queue |
+| Vendor girvi / return | Packet moves | In / out | Packet place shown | Vendor loan | Vendor loan, cost | Waiting queue |
+| Memo receive / sell / return | Memo in / out | - / In | Bill | Wholesaler payable | Only on sale or keep | Due alerts |
+| Order events | Section 30 | Advance, labour | Order, advance | Karigar metal | Section 30 | Stock Reserved |
+| Jangad events | On approval / back | Deposit | Deposit, due | - | Deposit liability | Stock status |
+| Day close | Metal check | Counted | - | - | Difference | Day lock, backup |
+
+**Keeping screens fresh:** after a save the screen reloads every affected figure (dashboard, list, 360, reports) without a page reload; other open devices refresh on return to the screen and every short while.
+
+**Nightly self-check (shows red on the dashboard):** stock equals movements; cash equals cashbook and accounts; customer balances equal their entries; debit equals credit; every sold piece has a bill; every packet has one place; metal ledger equals pure-metal screen.
+
+## 33. Where these fit in the order of work
+
+| Phase (section 17) | Adds |
+|---|---|
+| 1 Urgent fixes | U13-U16 |
+| 3 Posting engine | Orders, jangad and day events; one India-time business date; day lock |
+| 4 Inventory and sales | Jangad flow, pure metal from ledger |
+| 6 Girvi | Waiting queue and vendor sync |
+| 7 Screens | Customer list, Customer 360 page, order board |
+| 8 Reports | Accounts tabs, nightly self-check |
+| 9 Backup | Backup screen |
+| New 3b | Opening balances wizard, before the paper-book comparison |
+
