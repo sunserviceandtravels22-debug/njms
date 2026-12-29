@@ -143,6 +143,26 @@ describe.skipIf(!enabled)('money and stock flows', () => {
     expect([due.principalOpenPaise, due.interestDuePaise]).toEqual([4_300_000n, 258_000n]);
   });
 
+  it('every report, the customer page and the packet view run on real data', async () => {
+    const { REPORTS } = await import('@/server/reports');
+    const range = { from: new Date(daysAgo(400)), to: new Date(daysAgo(-1)) };
+    for (const report of REPORTS) {
+      const result = await report.run(range);
+      expect(Array.isArray(result.rows), report.id).toBe(true);
+    }
+    const check = await REPORTS.find((r) => r.id === 'stock-check')!.run(range);
+    expect(check.rows).toEqual([]);
+
+    const { partyLedger } = await import('@/server/services/partyLedger');
+    const party = await partyLedger(customerId);
+    expect(party!.entries.length).toBeGreaterThan(0);
+    expect(party!.money.netRupees).toBe(
+      Math.round((party!.money.girviPrincipalRupees + party!.money.girviInterestRupees + party!.money.udhariRupees - party!.money.advanceRupees) * 100) / 100,
+    );
+    const { GET } = await import('@/app/api/v1/repledge/packets/route');
+    expect((await (await GET()).json()).ok).toBe(true);
+  });
+
   it('every accounts entry balances', async () => {
     const journals = await db.glJournal.findMany({ include: { lines: true } });
     for (const j of journals) {

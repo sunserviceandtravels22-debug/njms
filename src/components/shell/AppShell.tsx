@@ -182,6 +182,7 @@ const MAIN_MENU: MainMenuItem[] = [
     roles: FINANCE_ROLES,
     subItems: [
       { label: 'Report Centre', labelHi: 'रिपोर्ट केंद्र', href: '/reports' },
+      { label: 'All Reports', labelHi: 'सभी रिपोर्ट', href: '/reports/all' },
       { label: 'Audit Log', labelHi: 'ऑडिट लॉग', href: '/audit-log', roles: MANAGER_PLUS },
     ],
   },

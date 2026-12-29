@@ -194,6 +194,7 @@ export default function ReportsPage() {
               </span>
             </div>
             <h1 className="text-2xl font-extrabold text-text tracking-tight uppercase">
+            <a href="/reports/all" className="inline-flex min-h-[44px] items-center text-sm text-link">All reports, with Excel and print →</a>
               Financial & Operations Report
             </h1>
             <p className="text-xs text-text-muted">
