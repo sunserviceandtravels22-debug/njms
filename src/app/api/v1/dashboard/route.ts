@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
+import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
     const isStaff = user.role === 'STAFF';
 
     // ── Date helpers (Clean UTC Midnight for MySQL @db.Date) ─────────────────
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayInIndia(); // India time: after midnight is already the new day
     const todayStart = new Date(`${todayStr}T00:00:00.000Z`);
 
     const pastDate = new Date();
