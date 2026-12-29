@@ -577,6 +577,8 @@ Conventions: JSON; zod-validated bodies; session cookie `njms_session` (httpOnly
 **Sale transaction (FR-POS-01..09), inside one DB transaction:**
 1. Check idempotency key. 2. Verify rates exist for the day. 3. For each item: `UPDATE inventory_items SET status='SOLD' WHERE id=? AND status='IN_STOCK'`; if 0 rows → 409 with the item and existing invoice. 4. Compute pricing server-side (never trust client totals). 5. Insert sale + items + stock movements. 6. Insert payment rows (append-only). 7. If credit portion > 0, create `Credit` linked to the sale. 8. Write audit. 9. Commit and return invoice.
 
+**Girvi dues (FR-GIR-05/07):** interest runs on the principal outstanding between dated events; interest already paid or waived is deducted; the server computes the due amount (`domain/interest/girviAccount.ts`).
+
 **Girvi create (FR-GIR-01):** validate LTV (PIN if above), create girvi + items + `OPEN` event, set items to no stock effect (pledged items are separate from inventory, FR-INV-09), counters for `GV-` number, audit.
 
 ---

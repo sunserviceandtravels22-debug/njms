@@ -257,7 +257,7 @@ Order: customer → line breakdown (metal, making, stone, discount, GST, round-o
 Steps (each is one full-screen view on mobile with sticky Back/Next):
 1. **Customer:** picker + exposure banner + past purchases/credit summary (FR-GIR-16).
 2. **Articles:** repeatable cards: type, name, qty, gross/net weight, purity, est. value, **defect notes (multi-line, free text, placeholder "e.g. Anklet: 2 ghungroo missing")**, photos (C-21). "＋ Add another article".
-3. **Loan:** amount (MoneyInput), **LTV meter** (green ≤ limit, amber near, red over → PIN to proceed).
+3. **Loan:** amount (MoneyInput), **LTV meter** (green ≤ limit, amber near, red over → warning only on top-up and part release).
 4. **Interest:** metal default rate prefilled and editable; simple/compound; compounding monthly / 6-monthly / yearly; partial-period rule; due date; preview "Payable after 6 / 12 months".
 5. **Review:** all details, customer signature note, packet/locker number → **Save and print slip**.
 Header shows C-14 SaveIndicator; leaving the wizard keeps the draft.

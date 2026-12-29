@@ -192,7 +192,7 @@ Priority: **P0** = required for go-live · **P1** = soon after · **P2** = later
 | FR-GIR-09 | Renewal / re-pledge linked to the old girvi | P1 |
 | FR-GIR-10 | Part release of selected articles, recomputing the loan | P1 |
 | FR-GIR-11 | Full redemption with release receipt; weight-at-pledge vs weight-at-return check | P0 |
-| FR-GIR-12 | **LTV guard:** live loan ÷ estimated value; warn above limit; Owner PIN to exceed | P0 |
+| FR-GIR-12 | **LTV guard:** live loan ÷ estimated value; warn above limit; top-up and part release never block or ask a PIN because of LTV (owner rule, 2026-12-29) | P0 |
 | FR-GIR-13 | Printable girvi slip (terms, articles with defects, signature/thumb space, witness) | P0 |
 | FR-GIR-14 | Vault register: packet/locker number per girvi; verification audit | P1 |
 | FR-GIR-15 | Overdue and notice workflow (steps and periods are settings; verify legal periods for your state) | P1 |
