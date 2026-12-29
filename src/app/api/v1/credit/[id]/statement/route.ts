@@ -50,6 +50,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
     const interestResult = computeCreditInterest({
       principalPaise: credit.principalPaise,
+      interestRule: credit.interestRule,
       agreementDate: credit.agreementDate,
       promiseDate: credit.promiseDate,
       asOfDate: new Date(asOfDate),

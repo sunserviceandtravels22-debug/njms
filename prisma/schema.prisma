@@ -1552,6 +1552,7 @@ model OldGoldItem {
 
 // ───────── Customer Udhar / Khata Promissory Credit (Sprint 4 & 5) ─────────
 model CustomerCredit {
+  interestRule String @default("CONTINUOUS") @db.VarChar(12) // CONTINUOUS | RESTART
   id                        String          @id @default(cuid())
   creditNo                  String          @unique @db.VarChar(24) // CR-2026-0042
   saleId                    String?         @db.VarChar(40)

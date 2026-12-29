@@ -1,3 +1,4 @@
+import { principalPaid, vendorPayments } from '@/server/services/vendorInterest';
 import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
@@ -91,14 +92,10 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       });
 
       // 2. Compute total principal paid so far including this settlement
-      const previousSettlements = await tx.repledgeSettlement.aggregate({
-        where: { loanId: id },
-        _sum: { paidPaise: true },
-      });
-
       const releaseLinkId: string | undefined = body.linkId;
-      const totalPrincipalSettled = previousSettlements._sum.paidPaise || BigInt(0);
-      const isFullySettled = !releaseLinkId && pPaid >= repledgeLoan.principalPaise || totalPrincipalSettled >= repledgeLoan.principalPaise;
+      // Only principal pays off the loan; interest paid does not
+      const paidBefore = principalPaid(await vendorPayments(tx, [id]));
+      const isFullySettled = paidBefore + pPaid >= repledgeLoan.principalPaise;
 
       let newStatus = repledgeLoan.status;
       if (releaseLinkId) {

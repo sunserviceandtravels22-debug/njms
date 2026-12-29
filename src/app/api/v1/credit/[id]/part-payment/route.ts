@@ -79,6 +79,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     // Compute exact running-balance period interest up to payDate
     const calc = computeCreditInterest({
       principalPaise: credit.principalPaise,
+      interestRule: credit.interestRule,
       agreementDate: credit.agreementDate,
       promiseDate: credit.promiseDate,
       asOfDate: payDate,

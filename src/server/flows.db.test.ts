@@ -119,6 +119,17 @@ describe.skipIf(!enabled)('money and stock flows', () => {
     expect([sale.serviceChargePaise, sale.subtotalPaise, sale.serviceNote]).toEqual([25000n, 25000n, 'Polish']);
   });
 
+  it('paying a financier interest never pays off the principal', async () => {
+    const loan = await db.repledgeLoan.create({
+      data: { loanNo: 'RP-TEST-1', vendorId: 'v-test', date: new Date(daysAgo(60)), principalPaise: 1_000_000n, metal: 'GOLD', rateBp: 150, interestType: 'SIMPLE', ratePeriod: 'MONTH', createdById: who.user.id },
+    });
+    const { POST } = await import('@/app/api/v1/repledge/[id]/settle/route');
+    for (const n of [1, 2]) ok(await call(POST, { interestPaidPaise: 600_000, paymentMode: 'CASH', notes: 'interest ' + n }, { id: loan.id }));
+    expect((await db.repledgeLoan.findUniqueOrThrow({ where: { id: loan.id } })).status).not.toBe('CLOSED');
+    ok(await call(POST, { principalPaidPaise: 1_000_000, paymentMode: 'CASH' }, { id: loan.id }));
+    expect((await db.repledgeLoan.findUniqueOrThrow({ where: { id: loan.id } })).status).toBe('CLOSED');
+  });
+
   it('cash book entries reach the accounts and reverse fully', async () => {
     await clearMoney();
     const { POST } = await import('@/app/api/v1/cash-txns/route');

@@ -617,12 +617,16 @@ export default function VendorGirviPage() {
                 const vInt = parseInt(l.vendorMonthlyInterestPaise || l.financierMonthlyInterestPaise || '0', 10) / 100;
                 const cInt = parseInt(l.customerMonthlyInterestPaise || '0', 10) / 100;
                 const spread = cInt - vInt;
+                const interestToDate = parseInt(l.interestDuePaise || '0', 10) / 100;
                 const isClosed = l.status === 'CLOSED';
 
                 return (
                   <div key={l.id} className="p-4 flex flex-col gap-3">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                       <div className="space-y-1">
+                        {l.status !== 'CLOSED' && (
+                          <p className="text-xs font-medium text-ink">Interest owed to date: ₹{interestToDate.toLocaleString('en-IN')}</p>
+                        )}
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-sm text-text">{l.loanNo}</span>
                           <span className="px-2 py-0.5 text-[11px] rounded border border-border bg-surface-2 tabular-nums">

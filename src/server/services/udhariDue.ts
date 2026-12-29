@@ -6,9 +6,10 @@ import { computeCreditInterest } from '@/domain/interest/creditInterest';
 
 export type CreditWithPayments = CustomerCredit & { payments: CreditPayment[] };
 
-export function udhariInterest(c: CreditWithPayments, asOfDate: Date | string) {
+export function udhariInterest(c: CreditWithPayments, asOfDate: Date | string, interestRule = c.interestRule) {
   return computeCreditInterest({
     principalPaise: c.principalPaise,
+    interestRule,
     agreementDate: c.agreementDate,
     promiseDate: c.promiseDate,
     asOfDate,

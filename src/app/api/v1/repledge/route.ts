@@ -1,3 +1,4 @@
+import { vendorAccounts } from '@/server/services/vendorInterest';
 import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
@@ -84,6 +85,7 @@ export async function GET(req: NextRequest) {
           })
         : [];
     const girviMap = new Map(girvis.map((g) => [g.id, g]));
+    const accounts = await vendorAccounts(db, loans, todayInIndia());
 
     const formatted = loans.map((l) => {
       let totalGrossWeightMg = 0;
@@ -152,6 +154,8 @@ export async function GET(req: NextRequest) {
         totalGrossWeightMg,
         totalNetWeightMg,
         financierMonthlyInterestPaise: vendorMonthlyInterestPaise.toString(),
+        interestDuePaise: accounts.get(l.id)!.interestDuePaise.toString(),
+        principalOpenPaise: accounts.get(l.id)!.principalOpenPaise.toString(),
         vendorMonthlyInterestPaise: vendorMonthlyInterestPaise.toString(),
         customerMonthlyInterestPaise: customerMonthlyInterestPaise.toString(),
         netMonthlySpreadPaise: netMonthlySpreadPaise.toString(),

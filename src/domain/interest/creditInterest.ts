@@ -1,3 +1,4 @@
+import { accrueMonths, type Accrual } from './accrue';
 /**
  * Sarafa Customer Khata 360° Running-Balance Period Interest Engine
  *
@@ -63,6 +64,12 @@ export interface CreditInterestInput {
   compoundingMode?: CreditCompoundingMode;
   allocationOrder?: AllocationOrder;
   payments?: CreditPaymentRecord[];
+  /**
+   * CONTINUOUS: compounding runs from the day interest started, whatever is paid.
+   * RESTART: the earlier rule, where each payment began a new period. Kept for accounts
+   * opened under it until the owner switches them.
+   */
+  interestRule?: 'CONTINUOUS' | 'RESTART' | string;
 }
 
 export interface JamabandiScheduleRow {
@@ -277,6 +284,8 @@ export function computeCreditInterest(input: CreditInterestInput): CreditInteres
     .sort((a, b) => a.utcMs - b.utcMs);
 
   let cursorUtc = effectiveStartUtc ?? startUtc;
+  const continuous = input.interestRule !== 'RESTART';
+  const running: Accrual = { principal: 0, unpaid: 0, capitalised: 0, months: 0 };
   let stepCounter = 2;
 
   const accrueUpTo = (targetUtc: number, labelPrefix: string): bigint => {
@@ -289,12 +298,15 @@ export function computeCreditInterest(input: CreditInterestInput): CreditInteres
     if (targetUtc > segStart) {
       const segDays = Math.floor((targetUtc - segStart) / 86400000);
       if (segDays > 0) {
-        accrued = computeIntervalInterestPaise(
-          Number(currentPrincipal),
-          ratePm,
-          segDays,
-          compounding
-        );
+        if (continuous) {
+          running.principal = Number(currentPrincipal);
+          running.unpaid = Number(interestPool);
+          running.capitalised = Math.min(running.capitalised, running.unpaid);
+          accrueMonths(running, (targetUtc - effectiveStartUtc) / 86400000 / 30, ratePm, compounding);
+          accrued = BigInt(Math.max(0, Math.round(running.unpaid - Number(interestPool))));
+        } else {
+          accrued = computeIntervalInterestPaise(Number(currentPrincipal), ratePm, segDays, compounding);
+        }
         if (accrued > 0n) {
           interestPool += accrued;
           suggestedTotalInterestPaise += accrued;

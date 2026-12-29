@@ -7,6 +7,7 @@ import {
   type InterestMode,
   type PartialMonthRule,
 } from './girviInterest';
+import { accrueMonths, clearInterest, type Accrual } from './accrue';
 
 export interface GirviAdvance {
   id: string;
@@ -47,22 +48,13 @@ export interface GirviAccount {
   tranches: GirviAccountTranche[];
 }
 
-const COMPOUND_EVERY: Partial<Record<InterestMode, number>> = {
-  COMPOUND_HALF_YEARLY: 6,
-  COMPOUND_YEARLY: 12,
-};
-
 const day = (d: Date | string) => {
   const x = new Date(d);
   return Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
 };
 
-interface State {
+interface State extends Accrual {
   advance: GirviAdvance;
-  principal: number;
-  unpaid: number; // interest due
-  capitalised: number; // part of unpaid that now earns interest
-  months: number; // months already charged, counted from the advance date
 }
 
 export function calculateGirviAccount(input: GirviAccountInput): GirviAccount {
@@ -73,24 +65,8 @@ export function calculateGirviAccount(input: GirviAccountInput): GirviAccount {
     return Math.max(minMonths, applyPartialMonthRule(Math.floor(days / 30), days % 30, partialMonthRule));
   };
 
-  const accrue = (s: State, at: Date | string) => {
-    const target = monthsAt(s.advance.date, at);
-    const rate = s.advance.ratePerMonthPct / 100;
-    const every = COMPOUND_EVERY[s.advance.interestMode];
-    while (s.months < target) {
-      const boundary = every ? (Math.floor(s.months / every) + 1) * every : Infinity;
-      const next = Math.min(target, boundary);
-      const base = s.principal + s.capitalised;
-      if (s.advance.interestMode === 'COMPOUND_MONTHLY') {
-        s.unpaid += base * (Math.pow(1 + rate, next - s.months) - 1);
-        s.capitalised = Math.max(0, s.unpaid);
-      } else {
-        s.unpaid += base * rate * (next - s.months);
-        if (next === boundary) s.capitalised = Math.max(0, s.unpaid);
-      }
-      s.months = next;
-    }
-  };
+  const accrue = (s: State, at: Date | string) =>
+    accrueMonths(s, monthsAt(s.advance.date, at), s.advance.ratePerMonthPct, s.advance.interestMode);
 
   const asOf = day(input.asOfDate);
   const advances = input.advances
@@ -114,12 +90,7 @@ export function calculateGirviAccount(input: GirviAccountInput): GirviAccount {
 
     let interest = Number(receipt.interestPaise);
     let principal = Number(receipt.principalPaise);
-    for (const s of states) {
-      const pay = Math.min(interest, Math.max(0, s.unpaid));
-      s.unpaid -= pay;
-      s.capitalised = Math.min(s.capitalised, Math.max(0, s.unpaid));
-      interest -= pay;
-    }
+    for (const s of states) interest -= clearInterest(s, interest);
     extra += interest;
     for (const s of states) {
       const pay = Math.min(principal, s.principal);

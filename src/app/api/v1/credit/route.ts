@@ -104,6 +104,7 @@ export async function GET(req: NextRequest) {
 
       const calc = computeCreditInterest({
         principalPaise: c.principalPaise,
+        interestRule: c.interestRule,
         agreementDate: c.agreementDate,
         promiseDate: c.promiseDate,
         asOfDate: now,
