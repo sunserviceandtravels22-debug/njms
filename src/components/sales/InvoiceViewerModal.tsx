@@ -97,6 +97,7 @@ interface InvoiceData {
     bisHallmarking: string;
     purityGuarantee: string;
     terms: string;
+    payTo?: string;
   };
 }
 
@@ -438,6 +439,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
               <div className="border-t border-slate-300 pt-8 mt-6 flex justify-between items-end text-xs text-slate-600">
                 <div>
                   <p className="text-[10px] max-w-sm text-slate-500">{invoice.declarations.terms}</p>
+                  {invoice.declarations.payTo && <p className="text-[10px] max-w-sm text-slate-700 break-words">{invoice.declarations.payTo}</p>}
                 </div>
                 <div className="text-center font-bold">
                   <div className="w-40 border-b border-slate-400 mb-1"></div>

@@ -8,6 +8,7 @@ import { checkPiece, repeatedHuids, sourceByKey, type Piece, type PieceDraft, ty
 import { guard } from '@/server/guard';
 import { writeLog } from '@/server/services/activityLog';
 import { takeIntoStock } from '@/server/services/stockIntake';
+import { costRequired } from '@/server/services/stockRules';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,11 @@ async function handlePOST(req: NextRequest) {
       else pieces.push(result.piece);
     });
     for (const i of repeatedHuids(rows)) errors.push({ row: i, error: 'This HUID is already on another row' });
+    if (await costRequired()) {
+      rows.forEach((row, i) => {
+        if (!(Number(row.costRupees) > 0)) errors.push({ row: i, error: 'Enter the cost (required in Settings)' });
+      });
+    }
 
     const huids = pieces.map((p) => p.huid).filter((h): h is string => Boolean(h));
     if (huids.length) {

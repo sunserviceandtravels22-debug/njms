@@ -18,7 +18,7 @@ export async function getGirviPolicySettings(
         in: [
           'girvi.cashLimitPaise',
           'girvi.strictCashBlock',
-          'girvi.defaultLtvPct',
+          'girvi.ltvLimitBp',
           'girvi.noticeWaitDays',
         ],
       },
@@ -31,7 +31,7 @@ export async function getGirviPolicySettings(
     // Cash / Bank / UPI limits disabled per shop owner configuration
     cashLimitPaise: 0n,
     strictCashBlock: false,
-    defaultLtvPct: Number(map.get('girvi.defaultLtvPct') ?? 65),
+    defaultLtvPct: Number(map.get('girvi.ltvLimitBp') ?? 6500) / 100,
     noticeWaitDays: Number(map.get('girvi.noticeWaitDays') ?? 14),
   };
 }

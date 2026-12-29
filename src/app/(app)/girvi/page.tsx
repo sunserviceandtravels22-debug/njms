@@ -211,13 +211,18 @@ export default function GirviPage() {
     'SIMPLE' | 'COMPOUND_HALF_YEARLY' | 'COMPOUND_YEARLY' | 'COMPOUND_MONTHLY'
   >('COMPOUND_YEARLY');
   const [minMonthsInput, setMinMonthsInput] = useState('1');
-  useShopRules((r) => {
+  const shopRules = useShopRules((r) => {
     setInterestPct(String(r.girviRatePct));
     setInterestModeInput(r.girviInterestMode);
   });
   const [disbursementModeInput, setDisbursementModeInput] = useState('CASH');
   const [selectedLocationId, setSelectedLocationId] = useState('');
   const [ornaments, setOrnaments] = useState<OrnamentRow[]>([]);
+  // All-silver pledges start at the silver rate
+  const allSilver = ornaments.length > 0 && ornaments.every((o) => o.metal === 'SILVER');
+  useEffect(() => {
+    setInterestPct(String(allSilver ? shopRules.girviSilverRatePct : shopRules.girviRatePct));
+  }, [allSilver, shopRules.girviRatePct, shopRules.girviSilverRatePct]);
   const [submitting, setSubmitting] = useState(false);
 
   // Optional wizard-level rate override (blank = synced directly from Dashboard)
@@ -1227,6 +1232,11 @@ export default function GirviPage() {
                       {' | '}Metal Value ₹{totalValuation.toLocaleString('en-IN')}
                     </span>
                   </div>
+                )}
+                {totalValuation > 0 && (parseFloat(principalInput) || 0) > (totalValuation * shopRules.girviLtvPct) / 100 && (
+                  <p role="alert" className="text-sm text-danger">
+                    This is more than {shopRules.girviLtvPct}% of the metal value (₹{Math.round((totalValuation * shopRules.girviLtvPct) / 100).toLocaleString('en-IN')}). You can still lend it.
+                  </p>
                 )}
               </div>
 

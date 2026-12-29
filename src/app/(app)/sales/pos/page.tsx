@@ -372,7 +372,11 @@ export default function PosSaleTerminalPage() {
   }, [stockSearchQuery]);
 
   // Cart operations. Only stock pieces can be billed.
-  const rules = useShopRules();
+  const rules = useShopRules((r) => {
+    const due = new Date();
+    due.setDate(due.getDate() + (r.udhariDueDays || 30));
+    setPromiseDate(due.toISOString().slice(0, 10));
+  });
   const dayRates: DayRates = {
     gold24: gold24Rate,
     gold22: gold22Rate,

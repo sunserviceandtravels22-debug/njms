@@ -5,6 +5,8 @@ import { useBranding } from '@/lib/useBranding';
 import { printDocument } from '@/lib/print';
 import React, { useState } from 'react';
 import { Printer, Share2, X, CopyCheck } from 'lucide-react';
+import { fillMessage } from '@/domain/settings/messages';
+import { useMessages } from '@/lib/useMessages';
 
 export type GirviPrintDocType =
   | 'PLEDGE_TICKET'
@@ -64,6 +66,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
   // The shop is named on girvi papers only if Settings say so
   const shop = useShopInfo();
   const shopName = useBranding().girviShopName ? shop.name : '';
+  const messages = useMessages();
 
   const handleWhatsAppShare = () => {
     const phone = (loan.customer?.phone || '').replace(/\D/g, '');
@@ -71,6 +74,13 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
       .map((i: any) => `${i.ornamentType} (${i.netWeightGrams}g ${i.purity})`)
       .join(', ');
     const text = [
+      fillMessage(messages.girviPledgeWa, {
+        name: loan.customer?.name || '',
+        loanNo: loan.loanNo,
+        amount: Number(loan.principalRupees || 0).toLocaleString('en-IN'),
+        date: String(loan.date ?? ''),
+        shop: shopName,
+      }),
       `${shopName ? `${shopName} · ` : ''}गिरवी विवरण (${loan.loanNo})`,
       `ग्राहक / Customer: ${loan.customer?.name || ''}`,
       `मूलधन / Principal: ₹${Number(loan.principalRupees || 0).toLocaleString('en-IN')} @ ${loan.interestRatePerMonthPct}%/mo`,
@@ -256,7 +266,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-[11px]">
                 <div className="text-slate-600 max-w-md">
-                  नोट: बिना पर्चा / पहचान पत्र के आभूषण वापस नहीं दिए जाएंगे। आभूषण सुरक्षित रखने व आवश्यकता होने पर बैंक/साहूकार के पास पुनः गिरवी (Re-pledge) रखने की सहमति।
+                  नोट: {messages.girviFooterHi}
                 </div>
                 <div className="text-right space-y-4">
                   <div className="text-[10px] text-slate-500">Status: {loan.status} · Reprints: {loan.printCount || 0}</div>

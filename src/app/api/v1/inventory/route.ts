@@ -12,6 +12,7 @@ import { guard } from '@/server/guard';
 import { canSeeCost } from '@/server/permissions';
 import { checkPiece, sourceByKey } from '@/domain/inventory/intake';
 import { takeIntoStock } from '@/server/services/stockIntake';
+import { costRequired } from '@/server/services/stockRules';
 
 export const dynamic = 'force-dynamic';
 
@@ -225,6 +226,9 @@ async function handlePOST(req: NextRequest) {
     if ('error' in checked) return NextResponse.json({ ok: false, error: checked.error }, { status: 400 });
     const piece = checked.piece;
     const netMg = piece.netMg;
+    if (piece.costPaise === null && (await costRequired())) {
+      return NextResponse.json({ ok: false, error: 'Enter the cost (required in Settings)' }, { status: 400 });
+    }
     if (piece.huid && (await db.inventoryItem.findFirst({ where: { huid: piece.huid, status: 'IN_STOCK' } }))) {
       return NextResponse.json({ ok: false, error: `HUID ${piece.huid} is already in stock` }, { status: 400 });
     }

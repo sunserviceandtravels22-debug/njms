@@ -25,6 +25,9 @@ import { useShopRules } from '@/lib/useShopRules';
 import Breakdown, { type BreakdownStatement } from '@/components/credit/Breakdown';
 import Receipts from '@/components/credit/Receipts';
 import { splitPayment } from '@/domain/credit/allocate';
+import { fillMessage } from '@/domain/settings/messages';
+import { useMessages } from '@/lib/useMessages';
+import { useShopInfo } from '@/lib/useShopInfo';
 
 interface CreditRow {
   id: string;
@@ -177,7 +180,12 @@ export default function CustomerKhata360Page() {
   const [newGraceDays, setNewGraceDays] = useState('7');
   const [newNotes, setNewNotes] = useState('');
   const [newSource, setNewSource] = useState<'GOODS' | 'CASH_GIVEN'>('GOODS');
-  useShopRules((r) => setNewRatePct(String(r.udhariRatePct)));
+  useShopRules((r) => {
+    setNewRatePct(String(r.udhariRatePct));
+    setNewPromiseDate(addDays(todayInIndia(), r.udhariDueDays || 30));
+  });
+  const messages = useMessages();
+  const shop = useShopInfo();
   const [creatingKhata, setCreatingKhata] = useState(false);
   const [createErr, setCreateErr] = useState<string | null>(null);
 
@@ -528,11 +536,12 @@ export default function CustomerKhata360Page() {
   const handleWhatsAppShare = (c: CreditRow) => {
     const phoneDigits = (c.customerPhone || '').replace(/\D/g, '');
     const msg = encodeURIComponent(
-      `Namaste ${c.customerName} ji,\nKhata Ref: ${c.creditNo}${
-        c.saleInvoiceNo ? ` (Bill: ${c.saleInvoiceNo})` : ''
-      }\nRemaining Principal: ${formatINR(c.outstandingRupees)}\nSuggested Accrued Interest: ${formatINR(
-        c.suggestedAccruedInterestRupees
-      )}\nTotal Due: ${formatINR(c.totalDueWithInterestRupees)}\nAgreed Due Date: ${c.promiseDate}`
+      fillMessage(messages.udhariReminderWa, {
+        name: c.customerName,
+        due: c.totalDueWithInterestRupees.toLocaleString('en-IN'),
+        promiseDate: c.promiseDate,
+        shop: shop.name,
+      })
     );
     const url = phoneDigits.length >= 10 ? `https://wa.me/91${phoneDigits.slice(-10)}?text=${msg}` : `https://wa.me/?text=${msg}`;
     window.open(url, '_blank', 'noopener,noreferrer');

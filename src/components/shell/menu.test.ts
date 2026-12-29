@@ -11,7 +11,7 @@ const pages = (dir: string, route = ''): string[] =>
   );
 
 /** Reached from another page, or only a redirect. */
-const NOT_IN_MENU = new Set(['/pos', '/pos/history', '/settlement-queue', '/inventory/dashboard', '/search', '/credit/interest-check']);
+const NOT_IN_MENU = new Set(['/pos', '/pos/history', '/settlement-queue', '/inventory/dashboard', '/search', '/credit/interest-check', '/settings/templates']);
 
 describe('menu', () => {
   const listed = MAIN_MENU.flatMap((m) => [m.href, ...(m.subItems ?? []).map((s) => s.href)]);

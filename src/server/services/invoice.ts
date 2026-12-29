@@ -135,6 +135,7 @@ export async function buildInvoice(saleId: string) {
           : '',
         purityGuarantee: '',
         terms: shop.terms,
+        payTo: [shop.upiId && `UPI: ${shop.upiId}`, shop.bankDetails].filter(Boolean).join(' · '),
       },
     };
 

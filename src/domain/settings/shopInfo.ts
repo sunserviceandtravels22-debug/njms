@@ -7,6 +7,8 @@ export interface ShopInfo {
   gstin: string;
   bisRegNo: string;
   terms: string;
+  upiId: string;
+  bankDetails: string;
 }
 
 // The old Settings screen pre-filled these and could save them. They are not this shop's details.
@@ -24,6 +26,8 @@ export function shopInfoFrom(settings: Record<string, unknown>): ShopInfo {
     gstin: text('shop.gstin'),
     bisRegNo: text('shop.bisRegNo'),
     terms: text('shop.terms'),
+    upiId: text('shop.upiId'),
+    bankDetails: text('shop.bankDetails'),
   };
 }
 

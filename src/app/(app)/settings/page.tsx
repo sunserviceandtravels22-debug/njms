@@ -1,337 +1,243 @@
-// Implements: FR-PLT-04, FR-PLT-04a | Screen: S-80 | Doc: 02_DESIGN §3, §6, 03_TECH §9
-
 'use client';
-
-import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Save, Building2, Percent, ShieldCheck, CheckCircle2, AlertCircle, Scale, Printer } from 'lucide-react';
+// Implements: FR-SET-01 | Screen: S-90 | Doc: docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md §3
+// Settings: sections, each saved on its own, built from the one list of settings.
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/Button';
-import { Field } from '@/components/ui/Field';
-import { SaveIndicator } from '@/components/ui/SaveIndicator';
-import { useDraft } from '@/lib/useDraft';
-import { DraftBanner } from '@/components/ui/DraftBanner';
-import ShopRulesForm from '@/components/common/ShopRulesForm';
-import { shopInfoFrom } from '@/domain/settings/shopInfo';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { readField, sectionById, SECTIONS, type Field, type Section } from '@/domain/settings/registry';
 
-export default function SettingsPage() {
-  const [shopName, setShopName] = useState('');
-  const [address, setAddress] = useState('');
-  const [phone, setPhone] = useState('');
-  const [gstin, setGstin] = useState('');
+type Values = Record<string, string | boolean>;
+interface Health {
+  booksBalance: boolean;
+  lastBackup: string | null;
+  stockWithoutCost: number;
+  changes: { id: string; at: string; by: string; setting: string }[];
+}
 
-  // Configurable GST Toggle (Change Request)
-  const [gstEnabled, setGstEnabled] = useState(true);
-  const [jewelleryGstBp, setJewelleryGstBp] = useState(300); // 3%
-  const [makingGstBp, setMakingGstBp] = useState(500); // 5%
+const box = 'w-full min-h-[48px] px-3 rounded-xl border border-hairline bg-canvas text-base text-ink';
 
-  const [goldInterestBp, setGoldInterestBp] = useState(200); // 2%/mo
-  const [silverInterestBp, setSilverInterestBp] = useState(250); // 2.5%/mo
-  const [ltvLimitBp, setLtvLimitBp] = useState(7500); // 75%
-
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
-
-  // Load settings from DB on mount
-  useEffect(() => {
-    fetch('/api/v1/settings', { credentials: 'include' })
-      .then((r) => r.json())
-      .then((res) => {
-        const s = res.settings || {};
-        const shop = shopInfoFrom(s);
-        setShopName(shop.name);
-        setAddress(shop.address);
-        setPhone(shop.phone);
-        setGstin(shop.gstin);
-        setLoaded(true);
-        if (s['gst.settings']) {
-          const g = s['gst.settings'];
-          if (g.enabled !== undefined) setGstEnabled(g.enabled);
-          if (g.jewelleryBp) setJewelleryGstBp(g.jewelleryBp);
-          if (g.makingBp) setMakingGstBp(g.makingBp);
-        }
-        if (s['girvi.goldInterestBp']) setGoldInterestBp(Number(s['girvi.goldInterestBp']));
-        if (s['girvi.silverInterestBp']) setSilverInterestBp(Number(s['girvi.silverInterestBp']));
-        if (s['girvi.ltvLimitBp']) setLtvLimitBp(Number(s['girvi.ltvLimitBp']));
-      })
-      .catch(() => setLoadError('Could not load settings from server'));
-  }, []);
-
-  const currentFormData = {
-    shopName,
-    address,
-    phone,
-    gstin,
-    gstEnabled,
-    jewelleryGstBp,
-    makingGstBp,
-    goldInterestBp,
-    silverInterestBp,
-    ltvLimitBp,
-  };
-
-  const { hasDraft, draftData, draftTimestamp, saveStatus, discardDraft } = useDraft(
-    'settings',
-    's-80-basics',
-    currentFormData
+const shown = (settings: Record<string, unknown>, section: Section): Values =>
+  Object.fromEntries(
+    section.fields.map((f) => {
+      const v = readField(settings, f);
+      return [f.id, typeof v === 'boolean' ? v : Array.isArray(v) ? v.join(', ') : String(v)];
+    }),
   );
 
-  const handleResumeDraft = () => {
-    if (draftData) {
-      setShopName(draftData.shopName || shopName);
-      setAddress(draftData.address || address);
-      setPhone(draftData.phone || phone);
-      setGstin(draftData.gstin || gstin);
-      setGstEnabled(draftData.gstEnabled ?? true);
-      setJewelleryGstBp(draftData.jewelleryGstBp || jewelleryGstBp);
-      setMakingGstBp(draftData.makingGstBp || makingGstBp);
-      setGoldInterestBp(draftData.goldInterestBp || goldInterestBp);
-      setSilverInterestBp(draftData.silverInterestBp || silverInterestBp);
-      setLtvLimitBp(draftData.ltvLimitBp || ltvLimitBp);
+function FieldInput({ field, value, error, onChange }: { field: Field; value: string | boolean; error?: string; onChange: (v: string | boolean) => void }) {
+  const id = `set-${field.id}`;
+  if (field.type === 'bool') {
+    return (
+      <label className="flex items-center gap-3 min-h-[48px] text-sm text-ink">
+        <input type="checkbox" className="h-5 w-5 shrink-0" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />
+        <span>{field.label}</span>
+      </label>
+    );
+  }
+  const common = { id, value: String(value), 'aria-invalid': Boolean(error), className: box };
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-xs text-muted">{field.label}{field.required ? ' *' : ''}</label>
+      {field.type === 'textarea' ? (
+        <textarea {...common} rows={3} className={`${box} py-2`} onChange={(e) => onChange(e.target.value)} />
+      ) : field.type === 'select' ? (
+        <select {...common} onChange={(e) => onChange(e.target.value)}>
+          {field.options!.map(([v, label]) => (
+            <option key={v} value={v}>{label}</option>
+          ))}
+        </select>
+      ) : (
+        <input {...common} inputMode={field.type === 'number' ? 'decimal' : 'text'} onChange={(e) => onChange(e.target.value)} />
+      )}
+      {error ? <p role="alert" className="text-xs text-danger">{error}</p> : field.help && <p className="text-xs text-muted">{field.help}</p>}
+    </div>
+  );
+}
+
+function Settings() {
+  const router = useRouter();
+  const open = sectionById(useSearchParams().get('section') ?? '');
+  const [settings, setSettings] = useState<Record<string, unknown> | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [values, setValues] = useState<Values>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [find, setFind] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const json = await (await fetch('/api/v1/settings', { credentials: 'include' })).json();
+      if (!json.settings) return setLoadError('Could not load settings');
+      setSettings(json.settings);
+      setLoadError('');
+      const h = await (await fetch('/api/v1/settings/health', { credentials: 'include' })).json();
+      if (h.ok) setHealth(h.data);
+    } catch {
+      setLoadError('No connection. Settings could not be loaded.');
     }
-  };
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const handleSave = async (e: React.FormEvent) => {
+  useEffect(() => {
+    setErrors({});
+    setMessage('');
+    if (open && settings) setValues(shown(settings, open));
+    // Only when the section or the saved values change, not while typing
+  }, [open, settings]);
+
+  const dirty = Boolean(open && settings && JSON.stringify(values) !== JSON.stringify(shown(settings, open)) && Object.keys(values).length);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!open) return;
     setSaving(true);
-    setMsg(null);
-
+    setMessage('');
+    setErrors({});
     try {
       const res = await fetch('/api/v1/settings', {
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          updates: {
-            'shop.name': shopName.trim(),
-            'shop.address': address.trim(),
-            'shop.phone': phone.trim(),
-            'shop.gstin': gstin.trim(),
-            'gst.settings': { enabled: gstEnabled, jewelleryBp: jewelleryGstBp, makingBp: makingGstBp },
-            'girvi.goldInterestBp': goldInterestBp,
-            'girvi.silverInterestBp': silverInterestBp,
-            'girvi.ltvLimitBp': ltvLimitBp,
-          },
-        }),
+        body: JSON.stringify({ section: open.id, values }),
       });
       const json = await res.json();
       if (!json.ok) {
-        setMsg(`Failed: ${json.error || 'nothing was saved'}`);
-        return;
+        setErrors(json.fields ?? {});
+        setMessage(json.error || 'Nothing was saved');
+      } else {
+        await load();
+        setMessage(json.message);
+        window.dispatchEvent(new CustomEvent('njms-settings-saved'));
       }
-      setMsg('Settings saved.');
-      await discardDraft();
     } catch {
-      setMsg('Failed to save settings.');
+      setMessage('No connection. Nothing was saved.');
     } finally {
       setSaving(false);
     }
   };
 
-  return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      {hasDraft && (
-        <DraftBanner timestamp={draftTimestamp} onResume={handleResumeDraft} onDiscard={discardDraft} />
-      )}
+  const back = () => {
+    if (dirty && !window.confirm('Leave without saving your changes?')) return;
+    router.push('/settings');
+  };
 
-      <div className="flex items-center justify-between">
+  if (loadError) return <p role="alert" className="p-4 text-sm text-danger">{loadError}</p>;
+  if (!settings) return <p className="p-4 text-sm text-muted">Loading settings…</p>;
+
+  if (open) {
+    return (
+      <div className="max-w-xl mx-auto space-y-4 pb-24">
+        <button type="button" onClick={back} className="min-h-[44px] inline-flex items-center gap-1 text-sm text-ink">
+          <ChevronLeft className="w-4 h-4" /> All settings
+        </button>
         <div>
-          <h1 className="text-xl font-bold text-text flex items-center gap-2">
-            <SettingsIcon className="w-6 h-6 text-primary" />
-            Shop & System Settings
-          </h1>
-          <p className="text-xs text-text-muted">Configure shop profile, GST preferences, and risk limits</p>
+          <h1 className="text-2xl font-medium text-ink">{open.title}</h1>
+          <p className="text-sm text-muted">{open.blurb}</p>
         </div>
-        <SaveIndicator status={saveStatus} />
+        {open.fields.length > 0 && (
+          <form onSubmit={save} className="space-y-4">
+            {open.fields.map((f) => (
+              <FieldInput key={f.id} field={f} value={values[f.id] ?? ''} error={errors[f.id]} onChange={(v) => { setValues((old) => ({ ...old, [f.id]: v })); setMessage(''); }} />
+            ))}
+            {message && <p role="status" className={`text-sm ${Object.keys(errors).length ? 'text-danger' : 'text-ink'}`}>{message}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={saving || !dirty} className="min-h-[48px] flex-1 rounded-2xl bg-primary text-on-primary font-medium disabled:opacity-50">
+                {saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}
+              </button>
+              <button
+                type="button"
+                className="min-h-[48px] px-4 rounded-2xl border border-hairline text-sm text-ink"
+                onClick={() => setValues(Object.fromEntries(open.fields.map((f) => [f.id, typeof f.fallback === 'boolean' ? f.fallback : Array.isArray(f.fallback) ? f.fallback.join(', ') : String(f.fallback)])))}
+              >
+                Starting values
+              </button>
+            </div>
+          </form>
+        )}
+        {open.links && (
+          <ul className="divide-y divide-hairline border-y border-hairline">
+            {open.links.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} className="flex items-center justify-between min-h-[52px] text-ink">
+                  {l.label}
+                  <ChevronRight className="w-4 h-4 text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+    );
+  }
 
-      {loadError && (
-        <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-lg text-xs font-medium">
-          ⚠️ {loadError} — showing defaults
-        </div>
-      )}
+  const needle = find.trim().toLowerCase();
+  const matches = SECTIONS.filter((s) => !needle || [s.title, s.blurb, ...s.fields.map((f) => f.label)].join(' ').toLowerCase().includes(needle));
+  const shopValue = (id: string) => String(readField(settings, sectionById('shop')!.fields.find((f) => f.id === id)!));
+  const missing = [!shopValue('address') && 'address', !shopValue('phone') && 'phone'].filter(Boolean) as string[];
+  const note = (s: Section) => {
+    if (s.id === 'shop') return missing.length ? `Still to fill: ${missing.join(', ')}` : shopValue('name');
+    if (s.id === 'tax') return readField(settings, s.fields[0]) ? `GST ${readField(settings, s.fields[1])}%` : 'GST off';
+    if (s.id === 'data') return health?.lastBackup ? `Last backup ${new Date(health.lastBackup).toLocaleDateString('en-IN')}` : 'No backup taken yet';
+    return s.blurb;
+  };
 
-      {msg && (
-        <div className={`p-3 border rounded-lg text-xs font-medium flex items-center gap-2 ${
-          msg.includes('Failed') ? 'bg-red-50 border-red-200 text-red-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-        }`}>
-          {msg.includes('Failed') ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
-          {msg}
-        </div>
-      )}
+  return (
+    <div className="max-w-xl mx-auto space-y-4 pb-24">
+      <h1 className="text-2xl font-medium text-ink">Settings</h1>
+      <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" className={box} />
+      <ul className="divide-y divide-hairline border-y border-hairline">
+        {matches.map((s) => (
+          <li key={s.id}>
+            <Link href={`/settings?section=${s.id}`} className="flex items-center justify-between gap-3 min-h-[60px] py-2">
+              <span className="min-w-0">
+                <span className="block text-base text-ink">{s.title}</span>
+                <span className={`block text-xs truncate ${s.id === 'shop' && missing.length ? 'text-danger' : 'text-muted'}`}>{note(s)}</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-muted shrink-0" />
+            </Link>
+          </li>
+        ))}
+        {matches.length === 0 && <li className="py-4 text-sm text-muted">No setting matches “{find}”.</li>}
+      </ul>
 
-      <form onSubmit={handleSave} className="space-y-6">
-        {/* Shop Profile Section */}
-        <div className="bg-surface border border-border rounded-xl p-4 sm:p-6 space-y-4">
-          <h3 className="text-sm font-bold text-text flex items-center gap-2 border-b border-border pb-2">
-            <Building2 className="w-4 h-4 text-primary" />
-            Shop Profile
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Shop Name" required>
-              <input
-                type="text"
-                value={shopName}
-                onChange={(e) => setShopName(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm focus:ring-2 focus:ring-primary focus:outline-none"
-              />
-            </Field>
-            <Field label="Contact Phone" required>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm focus:ring-2 focus:ring-primary focus:outline-none"
-              />
-            </Field>
-            <Field label="GSTIN">
-              <input
-                type="text"
-                value={gstin}
-                onChange={(e) => setGstin(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm focus:ring-2 focus:ring-primary focus:outline-none"
-              />
-            </Field>
-            <Field label="Shop Address">
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm focus:ring-2 focus:ring-primary focus:outline-none"
-              />
-            </Field>
-          </div>
-        </div>
-
-        {/* Master GST Calculation Toggle (Change Request) */}
-        <div className="bg-surface border border-border rounded-xl p-4 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h3 className="text-sm font-bold text-text flex items-center gap-2">
-              <Percent className="w-4 h-4 text-primary" />
-              GST Tax Calculation Preferences
-            </h3>
-          </div>
-
-          <div className="p-4 rounded-xl border border-border bg-surface-2 flex items-center justify-between gap-4">
-            <div>
-              <div className="text-sm font-bold text-text">Enable Master GST Calculation</div>
-              <p className="text-xs text-text-muted mt-0.5">
-                {gstEnabled
-                  ? 'Tax Invoice mode: POS cart and invoices calculate and print GST breakdown (3% jewellery / 5% making).'
-                  : 'Non-GST mode: GST calculation is disabled (0%), and invoices print as Non-GST Bill of Supply.'}
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={gstEnabled}
-                onChange={(e) => setGstEnabled(e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-            </label>
-          </div>
-
-          {gstEnabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <Field label="Jewellery GST Rate (%)">
-                <input
-                  type="number"
-                  step="0.1"
-                  value={jewelleryGstBp / 100}
-                  onChange={(e) => setJewelleryGstBp(Math.round(parseFloat(e.target.value || '0') * 100))}
-                  className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm focus:ring-2 focus:ring-primary focus:outline-none font-mono"
-                />
-              </Field>
-              <Field label="Job Work / Making GST Rate (%)">
-                <input
-                  type="number"
-                  step="0.1"
-                  value={makingGstBp / 100}
-                  onChange={(e) => setMakingGstBp(Math.round(parseFloat(e.target.value || '0') * 100))}
-                  className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm focus:ring-2 focus:ring-primary focus:outline-none font-mono"
-                />
-              </Field>
-            </div>
+      {health && (
+        <section className="rounded-xl border border-hairline p-3 space-y-1 text-sm">
+          <h2 className="text-base font-medium text-ink">Health</h2>
+          <p className={health.booksBalance ? 'text-success' : 'text-danger'}>{health.booksBalance ? 'The accounts balance.' : 'The accounts do not balance. Check Ledgers.'}</p>
+          <p className={health.stockWithoutCost ? 'text-danger' : 'text-ink'}>
+            {health.stockWithoutCost ? `${health.stockWithoutCost} items in stock have no cost, so their profit will not be known.` : 'Every item in stock has a cost.'}
+          </p>
+          {health.changes.length > 0 && (
+            <details>
+              <summary className="min-h-[44px] flex items-center cursor-pointer text-ink">Recent changes to settings</summary>
+              <ul className="text-xs text-muted space-y-1">
+                {health.changes.map((c) => (
+                  <li key={c.id}>{new Date(c.at).toLocaleString('en-IN')} · {c.by} changed {c.setting}</li>
+                ))}
+              </ul>
+            </details>
           )}
-        </div>
-
-        {/* Financial & Girvi Limits */}
-        <div className="bg-surface border border-border rounded-xl p-4 sm:p-6 space-y-4">
-          <h3 className="text-sm font-bold text-text flex items-center gap-2 border-b border-border pb-2">
-            <ShieldCheck className="w-4 h-4 text-primary" />
-            Financial & Girvi Limits
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Field label="Gold Default Interest (% / mo)">
-              <input
-                type="number"
-                step="0.1"
-                value={goldInterestBp / 100}
-                onChange={(e) => setGoldInterestBp(Math.round(parseFloat(e.target.value || '0') * 100))}
-                className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm font-mono focus:ring-2 focus:ring-primary focus:outline-none"
-              />
-            </Field>
-            <Field label="Silver Default Interest (% / mo)">
-              <input
-                type="number"
-                step="0.1"
-                value={silverInterestBp / 100}
-                onChange={(e) => setSilverInterestBp(Math.round(parseFloat(e.target.value || '0') * 100))}
-                className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm font-mono focus:ring-2 focus:ring-primary focus:outline-none"
-              />
-            </Field>
-            <Field label="Maximum LTV Limit (%)">
-              <input
-                type="number"
-                value={ltvLimitBp / 100}
-                onChange={(e) => setLtvLimitBp(Math.round(parseFloat(e.target.value || '0') * 100))}
-                className="w-full px-3 py-2 border border-border rounded-lg bg-bg text-sm font-mono focus:ring-2 focus:ring-primary focus:outline-none"
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/settings/opening-balances"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
-            >
-              <Scale className="w-4 h-4" />
-              Day-One Opening Balances (SET-03)
-            </Link>
-            <Link
-              href="/settings/users"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
-            >
-              <Scale className="w-4 h-4" />
-              Staff logins
-            </Link>
-            <Link
-              href="/settings/backup"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
-            >
-              <Save className="w-4 h-4" />
-              Backup
-            </Link>
-            <Link
-              href="/settings/templates"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-hairline bg-canvas hover:bg-surface-soft text-xs font-medium text-ink"
-            >
-              <Printer className="w-4 h-4" />
-              Print &amp; WhatsApp Templates (SET-04)
-            </Link>
-          </div>
-          <Button type="submit" loading={saving} disabled={!loaded}>
-            <Save className="w-4 h-4" />
-            Save Settings
-          </Button>
-        </div>
-      </form>
-
-      <ShopRulesForm />
+        </section>
+      )}
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<p className="p-4 text-sm text-muted">Loading settings…</p>}>
+      <Settings />
+    </Suspense>
   );
 }

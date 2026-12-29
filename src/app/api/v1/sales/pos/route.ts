@@ -270,9 +270,19 @@ async function handlePOST(req: NextRequest) {
 
     // Check HUID enforcement & GST Regime setting
     const policyRows = await db.setting.findMany({
-      where: { key: { in: ['tax.gstRegime', 'sales.enforceHuid'] } },
+      where: { key: { in: ['tax.gstRegime', 'sales.enforceHuid', 'sales.requireRate'] } },
     });
     const policyMap = new Map(policyRows.map((r) => [r.key, r.value]));
+    // A metal line with no rate would sell the gold itself for nothing
+    if (policyMap.get('sales.requireRate') !== false) {
+      const noRate = items.find((it: SarafaSaleItemInput) => !(Number(it.ratePaisePerGram) > 0));
+      if (noRate) {
+        return NextResponse.json(
+          { ok: false, error: `Enter today's ${noRate.metal === 'SILVER' ? 'silver' : 'gold'} rate for "${noRate.name || 'this item'}"` },
+          { status: 400 },
+        );
+      }
+    }
     const gstRegime = String(policyMap.get('tax.gstRegime') || 'REGULAR').toUpperCase();
     const enforceHuid = Boolean(policyMap.get('sales.enforceHuid') ?? false);
 

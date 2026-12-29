@@ -187,7 +187,6 @@ export const MAIN_MENU: MainMenuItem[] = [
       { label: 'Staff logins', labelHi: 'स्टाफ लॉगिन', href: '/settings/users', roles: OWNER_ONLY },
       { label: 'Backup', labelHi: 'बैकअप', href: '/settings/backup', roles: BOOKS_ROLES },
       { label: 'Opening balances', labelHi: 'प्रारंभिक शेष', href: '/settings/opening-balances', roles: OWNER_ONLY },
-      { label: 'Messages & print text', labelHi: 'संदेश व प्रिंट', href: '/settings/templates' },
     ],
   },
 ];
