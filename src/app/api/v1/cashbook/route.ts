@@ -3,6 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { calculateBalanceChain, LedgerPaymentItem } from '@/domain/cash/balanceChain';
 import { PayMode, Direction } from '@prisma/client';
+import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayInIndia();
     const startDate = searchParams.get('startDate') || todayStr;
     const endDate = searchParams.get('endDate') || todayStr;
     const mode = searchParams.get('mode') as PayMode | 'ALL' | null;

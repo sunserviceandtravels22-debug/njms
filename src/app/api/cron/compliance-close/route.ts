@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/server/db';
+import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,8 +16,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = new Date(todayInIndia());
 
     const results: {
       missingPanCount: number;

@@ -24,6 +24,7 @@
 | 2026-12-29 | Girvi list rearranged: cards with status in words and amount due today; calculator and rates closed by default; new loan form is full screen on phone with fixed Save. Not done: 5-step new loan flow, draft per step, photos on cards. |
 | 2026-12-29 | Width check of 40 list and form pages: no sideways spill at 360 px (after fixing Old Gold, Sales History and Reports) or 768 px. Phone form fields are 16 px and 44 px high everywhere. Not measured: pop-ups and detail pages. |
 | 2026-12-29 | Stock movement ledger (new tables StockMovement, DocumentSnapshot); role check and repeat-save protection on every saving route; accounts entries for cash book, udhari, memo sales and losses, purchase lots, packet swaps. Database flow tests: `npm run test:db`. |
+| 2026-12-29 | Shop rules in Settings; all-packets view with ratio meter; Customer 360 page; 21 reports with Excel/print; bills saved as issued and without made-up shop details; dashboard today figures; full encrypted backup and tested restore; staff logins, lockout, idle sign-out. 149 unit tests, 11 database flow tests, 44 pages opened on the built app. **Not done:** franchise/branches (after the 30-day paper check), document template editor, automatic off-site backup copies, splitting the large screens, Excel import of opening balances. |
 | | Girvi compounding convention (periods restart at each payment): **pending owner confirmation** | 03 §8.4 |
 
 ## Open questions (from PRD §9)

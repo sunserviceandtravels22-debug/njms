@@ -3,6 +3,7 @@ import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
 import { Metal } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,8 +24,7 @@ async function handlePOST(req: NextRequest) {
       );
     }
 
-    const todayDate = new Date();
-    todayDate.setHours(0, 0, 0, 0);
+    const todayDate = new Date(todayInIndia());
 
     const session = await db.metalCloseSession.findUnique({
       where: { businessDate: todayDate },

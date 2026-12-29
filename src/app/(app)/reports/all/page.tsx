@@ -66,9 +66,9 @@ export default function AllReportsPage() {
       <h1 className="text-2xl font-medium text-ink">{data?.title ?? 'Reports'}</h1>
 
       <div className="flex flex-wrap items-end gap-2 print:hidden">
-        <label className="block text-xs text-muted space-y-1">
+        <label className="block w-full sm:w-auto min-w-0 text-xs text-muted space-y-1">
           <span>Report</span>
-          <select value={id} onChange={(e) => setId(e.target.value)} className={input}>
+          <select value={id} onChange={(e) => setId(e.target.value)} className={`${input} w-full max-w-full`}>
             {[...new Set(list.map((r) => r.group))].map((group) => (
               <optgroup key={group} label={group}>
                 {list.filter((r) => r.group === group).map((r) => (

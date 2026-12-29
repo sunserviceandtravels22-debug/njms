@@ -1605,10 +1605,10 @@ export default function PosSaleTerminalPage() {
 
               {/* BIS Hallmark Legal Statement */}
               <div className="pt-3 border-t border-border text-[9px] text-text-muted space-y-1">
-                <p>
-                  <strong>BIS Hallmarking Declaration:</strong> Gold & Silver jewelry sold is hallmarked in compliance with
-                  BIS standards with stamped HUID markings. Weights measured on certified scales.
-                </p>
+                {/* Claimed only when every gold piece on the bill carries its HUID */}
+                {completedSale.sale.items?.every((i: any) => i.metal !== 'GOLD' || i.huid) && (
+                  <p>Gold jewellery on this bill carries BIS hallmark HUID numbers.</p>
+                )}
                 {completedSale.customerCredit && (
                   <p className="p-2 bg-amber-500/10 border border-amber-500/30 rounded text-amber-900 font-bold">
                     Promissory Undertaking: Customer promises repayment of balance by{' '}

@@ -794,3 +794,14 @@ Structured JSON logs with request id, user id, route, duration; no personal data
 | Scope creep between docs | Precedence rule; progress tracker; drift-check prompt in `04` |
 | Multi-tranche payment allocation order conflicts | Strict precedence rules in `PaymentAllocation`; owner-selectable order; per-tranche breakdown printed on every receipt |
 | Rate-open lot cost revisions affect margin reports retroactively | `ItemCostRevision` is append-only; reports show cost-at-time-of-sale vs revised-cost separately; owner notified on each fix |
+
+## Additions of 2026-12-29 (reconstruction plan)
+
+- **Stock movement ledger** (`StockMovement`): append-only. After any change to items, `server/services/stockLedger.ts` writes the difference between the item and the ledger. Opening rows are created by the migration. Self-check report: "Stock ledger self-check".
+- **Saved documents** (`DocumentSnapshot`): a bill is stored as issued; reprints are counted and marked.
+- **Saving routes** go through `server/guard.ts`: signed in, role capability, and one save per press for money and goods records.
+- **Accounts:** every money event posts a journal (`server/services/accounting.ts` covers events without a document service). Accounts 2999, 3005, 3006 added. Cash flow kind `CREDIT_GIVEN` added.
+- **Girvi dues:** `domain/interest/girviAccount.ts` (dated events).
+- **Day close** locks entries up to the closed date; the owner can reopen.
+- **Backup:** `server/backup/backupFormat.ts`, AES-256-GCM with `BACKUP_ENCRYPTION_KEY` (required on the server); restore with `npm run backup:restore` into an empty database.
+- **Tests on a database:** `npm run test:db` (throwaway XAMPP database).

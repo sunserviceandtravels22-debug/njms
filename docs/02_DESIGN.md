@@ -400,3 +400,7 @@ Print CSS: exact `@page` size, no browser headers/footers, black-on-white, minim
 - [ ] Empty, loading, error and offline states implemented
 - [ ] Print outputs match section 9 on A4 and 80 mm
 
+
+## Screens added 2026-12-29
+
+Customer page `/customers/[id]`; all reports `/reports/all`; all vendor packets (tab on Vendor Girvi); `/settings/backup`; `/settings/users`; shop rules on Settings; opening entries from paper books on Opening Balances; day open and reopen on Day Close.

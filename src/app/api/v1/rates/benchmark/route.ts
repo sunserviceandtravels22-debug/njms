@@ -6,11 +6,12 @@ import { Metal } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { createSnapshot } from '@/server/services/rateSnapshot';
 import { guard } from '@/server/guard';
+import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
 
 function getUtcTodayDate(): Date {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayInIndia();
   return new Date(`${todayStr}T00:00:00.000Z`);
 }
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
 import { ItemStatus, Metal } from '@prisma/client';
+import { todayInIndia } from '@/server/services/dayClose';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,8 +13,7 @@ export async function GET() {
       return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const todayDate = new Date();
-    todayDate.setHours(0, 0, 0, 0);
+    const todayDate = new Date(todayInIndia());
 
     // Look for today's session
     let session = await db.metalCloseSession.findUnique({
@@ -47,8 +47,10 @@ export async function GET() {
         else silverFineMg += fine;
       }
 
-      session = await db.metalCloseSession.create({
-        data: {
+      session = await db.metalCloseSession.upsert({
+        where: { businessDate: todayDate },
+        update: {},
+        create: {
           shopId: 'main',
           businessDate: todayDate,
           status: 'OPEN',

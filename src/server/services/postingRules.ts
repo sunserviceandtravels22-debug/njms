@@ -13,6 +13,7 @@
  */
 
 import { PrismaClient } from '@prisma/client';
+import { todayInIndia } from '@/server/services/dayClose';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -158,9 +159,8 @@ export interface MetalMovePostingParams {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function today(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
+  // Date columns hold the India calendar day
+  return new Date(todayInIndia());
 }
 
 async function writeMetal(
