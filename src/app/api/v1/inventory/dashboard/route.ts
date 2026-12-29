@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { computeMetalValue } from '@/domain/inventoryCalc';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,7 @@ export async function GET(req: NextRequest) {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
 
-    const isStaff = user.role === 'STAFF';
+    const isStaff = !canSeeCost(user.role);
 
     // 1. Get latest rate snapshot to compute current market value
     const latestRate = await db.rateSnapshot.findFirst({

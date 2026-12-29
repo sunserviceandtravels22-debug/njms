@@ -24,6 +24,7 @@ export type Capability =
   | 'LTV_OVERRIDE'
   | 'REVERSE_WRITE_OFF'
   | 'UDHARI_OWNER'
+  | 'FINANCE_VIEW'
   | 'EDIT_RATES_SETTINGS'
   | 'RATE_SNAPSHOT_CREATE'
   | 'RATE_SNAPSHOT_CORRECT'
@@ -56,6 +57,7 @@ const PERMISSION_MATRIX: Record<Capability, Role[]> = {
   LTV_OVERRIDE: [Role.MANAGER, Role.OWNER],
   REVERSE_WRITE_OFF: [Role.OWNER],
   UDHARI_OWNER: [Role.OWNER], // change an udhari's terms
+  FINANCE_VIEW: [Role.MANAGER, Role.OWNER, Role.ACCOUNTANT], // reports and analytics
   EDIT_RATES_SETTINGS: [Role.OWNER],
   RATE_SNAPSHOT_CREATE: [Role.MANAGER, Role.OWNER],
   RATE_SNAPSHOT_CORRECT: [Role.OWNER],
@@ -71,6 +73,9 @@ export function hasCapability(role: Role, capability: Capability): boolean {
   const allowedRoles = PERMISSION_MATRIX[capability];
   return allowedRoles ? allowedRoles.includes(role) : false;
 }
+
+/** What things cost and what was earned on them. */
+export const canSeeCost = (role: Role) => hasCapability(role, 'REPORTS_PROFIT_COST');
 
 export function assertCapability(role: Role, capability: Capability): void {
   if (!hasCapability(role, capability)) {

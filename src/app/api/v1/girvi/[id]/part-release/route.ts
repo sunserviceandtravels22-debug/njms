@@ -125,7 +125,8 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     }
 
     // The owner decides how much to lend: low cover is a warning, never a block
-    const collateralShort = remainingItems.length > 0 && newPrincipalPaise > remainingLendableValuePaise;
+    const collateralShort =
+      remainingItems.length > 0 && liveRates.gold24PerGram > 0 && newPrincipalPaise > remainingLendableValuePaise;
 
     const newBatchId = `REL-${loan.loanNo}-${Date.now().toString().slice(-4)}`;
     const isFullSettlement = isLastRelease && newPrincipalPaise === 0n;

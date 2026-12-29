@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
+import { guard } from '@/server/guard';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
+/** Leaves cost and profit out of the stored detail for those who may not see them. */
+const hideCost = (allowed: boolean) => (key: string, value: unknown) =>
+  !allowed && /cost|profit|margin/i.test(key) ? undefined : value;
+
+async function handleGET(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -60,7 +66,7 @@ export async function GET(req: NextRequest) {
         rawAction: l.action,
         userName: l.userId ? (userMap.get(l.userId) || l.userId) : 'System Automated',
         reason: l.reasonText || l.reasonCode || actionLabel,
-        details: l.after ? JSON.stringify(l.after) : null,
+        details: l.after ? JSON.stringify(l.after, hideCost(canSeeCost(user.role))) : null,
       };
     });
 
@@ -83,3 +89,5 @@ export async function GET(req: NextRequest) {
 }
 
 // No DELETE: the audit log is append-only.
+
+export const GET = guard('VIEW_ACTIVITY_LOG', handleGET);

@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { Direction } from '@prisma/client';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -66,3 +67,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Failed to query analytics data' }, { status: 500 });
   }
 }
+
+export const GET = guard('FINANCE_VIEW', handleGET);

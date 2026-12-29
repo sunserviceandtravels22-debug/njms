@@ -11,12 +11,13 @@ import { SaveIndicator } from '@/components/ui/SaveIndicator';
 import { useDraft } from '@/lib/useDraft';
 import { DraftBanner } from '@/components/ui/DraftBanner';
 import ShopRulesForm from '@/components/common/ShopRulesForm';
+import { shopInfoFrom } from '@/domain/settings/shopInfo';
 
 export default function SettingsPage() {
-  const [shopName, setShopName] = useState('Narayan Jewellers');
-  const [address, setAddress] = useState('Main Bazaar, Jewellery Market');
+  const [shopName, setShopName] = useState('');
+  const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
-  const [gstin, setGstin] = useState('07AAAAA0000A1Z5');
+  const [gstin, setGstin] = useState('');
 
   // Configurable GST Toggle (Change Request)
   const [gstEnabled, setGstEnabled] = useState(true);
@@ -30,6 +31,7 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   // Load settings from DB on mount
   useEffect(() => {
@@ -37,10 +39,12 @@ export default function SettingsPage() {
       .then((r) => r.json())
       .then((res) => {
         const s = res.settings || {};
-        if (s['shop.name']) setShopName(s['shop.name']);
-        if (s['shop.address']) setAddress(s['shop.address']);
-        if (s['shop.phone']) setPhone(s['shop.phone']);
-        if (s['shop.gstin']) setGstin(s['shop.gstin']);
+        const shop = shopInfoFrom(s);
+        setShopName(shop.name);
+        setAddress(shop.address);
+        setPhone(shop.phone);
+        setGstin(shop.gstin);
+        setLoaded(true);
         if (s['gst.settings']) {
           const g = s['gst.settings'];
           if (g.enabled !== undefined) setGstEnabled(g.enabled);
@@ -94,28 +98,29 @@ export default function SettingsPage() {
     setMsg(null);
 
     try {
-      // Save all settings to DB
-      const puts = [
-        { key: 'shop.name', value: shopName },
-        { key: 'shop.address', value: address },
-        { key: 'shop.phone', value: phone },
-        { key: 'shop.gstin', value: gstin },
-        { key: 'gst.settings', value: { enabled: gstEnabled, jewelleryBp: jewelleryGstBp, makingBp: makingGstBp } },
-        { key: 'girvi.goldInterestBp', value: goldInterestBp },
-        { key: 'girvi.silverInterestBp', value: silverInterestBp },
-        { key: 'girvi.ltvLimitBp', value: ltvLimitBp },
-      ];
-
-      for (const entry of puts) {
-        await fetch('/api/v1/settings', {
-          method: 'PUT',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(entry),
-        });
+      const res = await fetch('/api/v1/settings', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: {
+            'shop.name': shopName.trim(),
+            'shop.address': address.trim(),
+            'shop.phone': phone.trim(),
+            'shop.gstin': gstin.trim(),
+            'gst.settings': { enabled: gstEnabled, jewelleryBp: jewelleryGstBp, makingBp: makingGstBp },
+            'girvi.goldInterestBp': goldInterestBp,
+            'girvi.silverInterestBp': silverInterestBp,
+            'girvi.ltvLimitBp': ltvLimitBp,
+          },
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setMsg(`Failed: ${json.error || 'nothing was saved'}`);
+        return;
       }
-
-      setMsg('Settings saved to database!');
+      setMsg('Settings saved.');
       await discardDraft();
     } catch {
       setMsg('Failed to save settings.');
@@ -319,7 +324,7 @@ export default function SettingsPage() {
               Print &amp; WhatsApp Templates (SET-04)
             </Link>
           </div>
-          <Button type="submit" loading={saving}>
+          <Button type="submit" loading={saving} disabled={!loaded}>
             <Save className="w-4 h-4" />
             Save Settings
           </Button>

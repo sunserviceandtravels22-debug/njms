@@ -126,7 +126,7 @@ async function handlePOST(req: NextRequest) {
     const otherGrams = parseFloat(rawBody.otherDeductionGrams || '0');
     const purityPpt = parseInt(rawBody.testedPurityPpt || '916', 10);
     const deductionBp = parseInt(rawBody.deductionBp || '150', 10);
-    const rateRupeesPerGram = parseFloat(rawBody.fineRateRupeesPerGram || '7000');
+    const rateRupeesPerGram = parseFloat(rawBody.fineRateRupeesPerGram || '0'); // no made-up rate
     const ratePaisePerGram = BigInt(Math.round(rateRupeesPerGram * 100));
 
     const adaptedPayload = {

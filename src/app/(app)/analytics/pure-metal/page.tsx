@@ -56,8 +56,8 @@ interface MetalReport {
 export default function PureMetalAnalyticsPage() {
   const [report, setReport] = useState<MetalReport | null>(null);
   const [loading, setLoading] = useState(true);
-  const [goldRate, setGoldRate] = useState(7500); // ₹7,500/g default
-  const [silverRate, setSilverRate] = useState(90); // ₹90/g default
+  const [goldRate, setGoldRate] = useState(0); // 0 until a rate is recorded
+  const [silverRate, setSilverRate] = useState(0);
 
   // Backup State
   const [backupHealth, setBackupHealth] = useState<any>(null);

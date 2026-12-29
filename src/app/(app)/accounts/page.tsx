@@ -36,6 +36,7 @@ export default function AccountsPage() {
   const [journals, setJournals] = useState<any[]>([]);
   const [trialBalance, setTrialBalance] = useState<any>(null);
   const [plData, setPlData] = useState<any>(null);
+  const [plRefused, setPlRefused] = useState('');
   const [gstData, setGstData] = useState<any>(null);
 
   // Manual Voucher Form (ACC-02)
@@ -71,6 +72,7 @@ export default function AccountsPage() {
       }
       if (tbJson.ok) setTrialBalance(tbJson.data);
       if (plJson.ok) setPlData(plJson.data);
+      else setPlRefused(plJson.error || '');
       if (gstJson.ok) setGstData(gstJson.data);
     } catch (e) {
       console.error('Accounts load error:', e);
@@ -479,7 +481,7 @@ export default function AccountsPage() {
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-muted">No P&amp;L data yet.</p>
+              <p className="text-xs text-muted">{plRefused || 'No P&L data yet.'}</p>
             )}
           </div>
 

@@ -80,7 +80,7 @@ export async function getLiveDashboardRates(): Promise<LiveDashboardRates> {
     ? Math.round((paiseToRupees(g22Row.ratePaisePerGram) / 0.916) * 100) / 100
     : snapshot
     ? paiseToRupees(snapshot.gold24Paise)
-    : 7500;
+    : 0; // no rate recorded: never make one up
 
   // If RateSnapshot is newer than DailyRate fallback, prefer it when today's DailyRate is not set
   if (!isToday && snapshot) {
@@ -113,7 +113,7 @@ export async function getLiveDashboardRates(): Promise<LiveDashboardRates> {
     ? paiseToRupees(s999Row.ratePaisePerGram)
     : snapshot
     ? paiseToRupees(snapshot.silver999Paise)
-    : 90;
+    : 0;
 
   const silver925PerGram = s925Row
     ? paiseToRupees(s925Row.ratePaisePerGram)

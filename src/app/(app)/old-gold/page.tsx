@@ -101,9 +101,9 @@ export default function OldGoldPage() {
   // Spot Rates Cache
   const [rates, setRates] = useState<any[]>([]);
   const [ratesLoading, setRatesLoading] = useState(false);
-  const [gold999Rate, setGold999Rate] = useState(7500);
-  const [gold916Rate, setGold916Rate] = useState(6870);
-  const [silver999Rate, setSilver999Rate] = useState(90);
+  const [gold999Rate, setGold999Rate] = useState(0);
+  const [gold916Rate, setGold916Rate] = useState(0);
+  const [silver999Rate, setSilver999Rate] = useState(0);
 
   // Line Items
   const [items, setItems] = useState<OldGoldLineItem[]>([
@@ -118,7 +118,7 @@ export default function OldGoldPage() {
       purityLabel: '22K (91.6%)',
       testedPurityPpt: 916,
       meltLossPercent: '1.5',
-      rateRupeesPerGram: '7500',
+      rateRupeesPerGram: '',
       customPriceRupees: '',
     },
   ]);
@@ -153,8 +153,8 @@ export default function OldGoldPage() {
         // Update default item rates if empty
         setItems((prev) =>
           prev.map((it) => {
-            const defaultRate = it.metal === 'GOLD' ? (g999?.rateRupeesPerGram || 7500) : (s999?.rateRupeesPerGram || 90);
-            return { ...it, rateRupeesPerGram: it.rateRupeesPerGram || defaultRate.toString() };
+            const defaultRate = (it.metal === 'GOLD' ? g999?.rateRupeesPerGram : s999?.rateRupeesPerGram) || 0;
+            return { ...it, rateRupeesPerGram: it.rateRupeesPerGram || (defaultRate > 0 ? String(defaultRate) : '') };
           })
         );
       }

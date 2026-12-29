@@ -46,7 +46,7 @@ export const LendingAdvisorCard: React.FC<LendingAdvisorCardProps> = ({
   items,
   grossWeightGrams = 0,
   testedPurityPpt = 916,
-  fineRateRupeesPerGram = 7500,
+  fineRateRupeesPerGram = 0,
   goldRatePerGram,
   silverRatePerGram,
   girviBenchmarkGoldPerGram,

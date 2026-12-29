@@ -7,6 +7,10 @@ describe('shopInfoFrom', () => {
     const info = shopInfoFrom({});
     expect([info.address, info.phone, info.gstin, info.terms]).toEqual(['', '', '', '']);
   });
+  it('never prints the sample details the old screen saved', () => {
+    const info = shopInfoFrom({ 'shop.address': 'Main Bazaar, Jewellery Market', 'shop.gstin': '07AAAAA0000A1Z5' });
+    expect([info.address, info.gstin]).toEqual(['', '']);
+  });
   it('takes the saved details', () => {
     expect(shopInfoFrom({ 'shop.gstin': ' 27ABCDE1234F1Z5 ' }).gstin).toBe('27ABCDE1234F1Z5');
     expect(stateCodeOf('27ABCDE1234F1Z5')).toBe('27');

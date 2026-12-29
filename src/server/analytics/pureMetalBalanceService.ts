@@ -65,10 +65,6 @@ export async function getPureMetalBalance(
     }
   }
 
-  // Fallback if still unset
-  if (!effectiveGoldRate) effectiveGoldRate = 7500;
-  if (!effectiveSilverRate) effectiveSilverRate = 90;
-
   // 2. Fetch live data across 6 nodes + liabilities in parallel
   const [inStockItems, jangadItems, girviItems, scrapItems, karigarIssues, memoInLines, openRateLots] =
     await Promise.all([

@@ -169,14 +169,14 @@ export default function GirviPage() {
 
   // Synced Dashboard Rates
   const [rates, setRates] = useState<DashboardRatesState>({
-    gold24PerGram: 7500,
-    gold22PerGram: 6870,
-    gold18PerGram: 5625,
-    gold14PerGram: 4387.5,
-    silver999PerGram: 90,
-    silver925PerGram: 83.25,
-    girviBenchmarkGoldPerGram: 7500,
-    girviBenchmarkSilverPerGram: 90,
+    gold24PerGram: 0,
+    gold22PerGram: 0,
+    gold18PerGram: 0,
+    gold14PerGram: 0,
+    silver999PerGram: 0,
+    silver925PerGram: 0,
+    girviBenchmarkGoldPerGram: 0,
+    girviBenchmarkSilverPerGram: 0,
     isBenchmarkMatched100: true,
     isToday: false,
     rateDate: null,
@@ -567,6 +567,11 @@ export default function GirviPage() {
             </span>
           </div>
 
+          {rates.loaded && rates.gold24PerGram <= 0 && (
+            <p role="alert" className="text-danger font-semibold">
+              No gold rate is set. Enter today's rate before valuing any ornament.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 font-extrabold text-amber-800">
               24K Gold: ₹{rates.gold24PerGram.toLocaleString('en-IN')}/g

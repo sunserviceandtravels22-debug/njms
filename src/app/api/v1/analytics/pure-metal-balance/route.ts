@@ -3,6 +3,7 @@ import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
 import { ItemStatus, Metal, GirviStatus } from '@prisma/client';
 import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
+import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ interface MetalLocation {
   itemCount: number;
 }
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -36,10 +37,10 @@ export async function GET(req: NextRequest) {
 
     const defaultGoldRate = latestSnapshot?.gold24Paise
       ? Number(latestSnapshot.gold24Paise) / 100
-      : 7500;
+      : 0;
     const defaultSilverRate = latestSnapshot?.silver999Paise
       ? Number(latestSnapshot.silver999Paise) / 100
-      : 90;
+      : 0;
 
     const appliedGoldRate = paramGoldRate ? parseFloat(paramGoldRate) : defaultGoldRate;
     const appliedSilverRate = paramSilverRate ? parseFloat(paramSilverRate) : defaultSilverRate;
@@ -349,3 +350,5 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
+export const GET = guard('FINANCE_VIEW', handleGET);

@@ -7,6 +7,7 @@ import { paiseToRupees } from '@/domain/money';
 import { monthStart, todayInIndia } from '@/domain/dates';
 import { ON_HAND_STATUSES } from '@/domain/inventory/stockState';
 import { AGE_BUCKETS, ageBucket, ageDays, fineMg, stockTotals } from '@/domain/inventory/stockView';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ const grams = (mg: number) => mg / 1000;
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-  const seesCost = user.role !== 'STAFF';
+  const seesCost = canSeeCost(user.role);
   const { searchParams } = new URL(req.url);
   const to = searchParams.get('to') || todayInIndia();
   const from = searchParams.get('from') || monthStart(to);

@@ -101,9 +101,9 @@ export function BullionRateTickerModal() {
     }
   };
 
-  const g24Rate = rates.find((r) => r.metal === 'GOLD' && (r.purityPpt >= 999 || r.purityPpt === 1000))?.rateRupeesPerGram || 7500;
+  const g24Rate = rates.find((r) => r.metal === 'GOLD' && (r.purityPpt >= 999 || r.purityPpt === 1000))?.rateRupeesPerGram || 0;
   const g22Rate = rates.find((r) => r.metal === 'GOLD' && r.purityPpt === 916)?.rateRupeesPerGram || Math.round(g24Rate * 0.916);
-  const silRate = rates.find((r) => r.metal === 'SILVER')?.rateRupeesPerGram || 90;
+  const silRate = rates.find((r) => r.metal === 'SILVER')?.rateRupeesPerGram || 0;
 
   return (
     <>
@@ -119,12 +119,18 @@ export function BullionRateTickerModal() {
         </span>
         <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-xs">
           <span className="font-extrabold text-amber-700">
-            24K: ₹{Math.round(g24Rate).toLocaleString('en-IN')}<span className="text-[10px] font-normal text-text-muted">/g</span>
+            {g24Rate > 0 ? (
+              <>24K: ₹{Math.round(g24Rate).toLocaleString('en-IN')}<span className="text-[10px] font-normal text-text-muted">/g</span></>
+            ) : loading ? (
+              'Rate…'
+            ) : (
+              'Set rate'
+            )}
           </span>
-          <span className="hidden sm:inline font-bold text-text">
+          <span className={g22Rate > 0 ? 'hidden sm:inline font-bold text-text' : 'hidden'}>
             22K: ₹{Math.round(g22Rate).toLocaleString('en-IN')}<span className="text-[10px] font-normal text-text-muted">/g</span>
           </span>
-          <span className="hidden md:inline font-medium text-text-muted">
+          <span className={silRate > 0 ? 'hidden md:inline font-medium text-text-muted' : 'hidden'}>
             Ag: ₹{Math.round(silRate).toLocaleString('en-IN')}<span className="text-[10px] font-normal text-text-muted">/g</span>
           </span>
         </div>

@@ -9,8 +9,14 @@ export interface ShopInfo {
   terms: string;
 }
 
+// The old Settings screen pre-filled these and could save them. They are not this shop's details.
+const SAMPLES = new Set(['Main Bazaar, Jewellery Market', '07AAAAA0000A1Z5']);
+
 export function shopInfoFrom(settings: Record<string, unknown>): ShopInfo {
-  const text = (key: string, fallback = '') => String(settings[key] ?? '').trim() || fallback;
+  const text = (key: string, fallback = '') => {
+    const value = String(settings[key] ?? '').trim();
+    return value && !SAMPLES.has(value) ? value : fallback;
+  };
   return {
     name: text('shop.name', 'Narayan Jewellers'),
     address: text('shop.address'),

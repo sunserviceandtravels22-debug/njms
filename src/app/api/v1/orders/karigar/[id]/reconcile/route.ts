@@ -21,8 +21,14 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       actualLossMg,
       maxAllowedLossBp = 100, // 1%
       makingChargePaise = 0,
-      ratePaisePerGram = 750000,
+      ratePaisePerGram: givenRate,
     } = body;
+
+    const recorded = givenRate ? null : await db.rateSnapshot.findFirst({ orderBy: { effectiveAt: 'desc' } });
+    const ratePaisePerGram = Number(givenRate ?? recorded?.gold24Paise ?? 0);
+    if (!(ratePaisePerGram > 0)) {
+      return NextResponse.json({ ok: false, error: "No gold rate is set. Enter today's rate first." }, { status: 400 });
+    }
 
     const issued = Number(issuedMetalMg);
     const finished = Number(returnedJewelryNetMg);

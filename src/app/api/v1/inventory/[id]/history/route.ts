@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-  const seesCost = user.role !== 'STAFF';
+  const seesCost = canSeeCost(user.role);
 
   const [item, moves, lines] = await Promise.all([
     db.inventoryItem.findUnique({ where: { id: params.id } }),

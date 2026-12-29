@@ -9,6 +9,8 @@ import { paiseToRupees } from '@/domain/money';
 import { billProfit } from '@/domain/reports/profit';
 import { girviAccounts } from '@/server/services/girviAccount';
 import { isReturned } from '@/server/services/saleReversal';
+import { guard } from '@/server/guard';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +22,7 @@ function profitOf(s: { taxablePaise: bigint; serviceChargePaise: bigint; items: 
   return paise === null ? null : paiseToRupees(paise);
 }
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
@@ -78,7 +80,7 @@ export async function GET(req: NextRequest) {
         customerPhone: s.customer?.phone || '',
         sellingPrice: paiseToRupees(s.totalPaise),
         // Known only when every piece on the bill has its cost recorded
-        profit: profitOf(s),
+        profit: canSeeCost(user.role) ? profitOf(s) : null,
         weightAtSale: grams(kept.reduce((n, i) => n + i.netWeightMg, 0)),
         paymentMethod: [...(modes.get(s.invoiceNo) ?? [])].join(' + ') || (s.paidPaise > 0n ? '' : 'UDHARI'),
         item: first
@@ -144,7 +146,7 @@ export async function GET(req: NextRequest) {
           items: saleRows,
           totalRevenue: paiseToRupees(sales.reduce((n, s) => n + s.totalPaise, 0n)),
           totalProfit: known.length ? known.reduce((n, s) => n + s.profit!, 0) : null,
-          unknownProfitCount: saleRows.length - known.length,
+          unknownProfitCount: canSeeCost(user.role) ? saleRows.length - known.length : 0,
           totalCount: saleRows.length,
         },
         inventory: {
@@ -190,3 +192,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Failed to load the reports' }, { status: 500 });
   }
 }
+
+export const GET = guard('FINANCE_VIEW', handleGET);

@@ -8,6 +8,7 @@ import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { Metal, MakingType, ItemStatus } from '@prisma/client';
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         netWeightGrams: mgToGrams(item.netWeightMg),
         makingType: item.makingType,
         makingValueRupees: paiseToRupees(item.makingValuePaise),
-        costRupees: user.role !== 'STAFF' && item.costPaise ? paiseToRupees(item.costPaise) : null,
+        costRupees: canSeeCost(user.role) && item.costPaise ? paiseToRupees(item.costPaise) : null,
         quantity: item.quantity,
         huid: item.huid || null,
         status: item.status,

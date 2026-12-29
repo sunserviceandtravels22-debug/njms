@@ -19,18 +19,5 @@ async function handlePOST(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) {
-  try {
-    const user = await getSessionUser();
-    if (!user) {
-      return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const result = await runAuditIntegrityCheck();
-    return NextResponse.json({ ok: true, data: result });
-  } catch (error: any) {
-    return NextResponse.json({ ok: false, error: error.message || 'Verification failed' }, { status: 500 });
-  }
-}
-
-export const POST = guard('OWN_WORK', handlePOST);
+export const POST = guard('VIEW_ACTIVITY_LOG', handlePOST);
+export const GET = guard('VIEW_ACTIVITY_LOG', handlePOST);

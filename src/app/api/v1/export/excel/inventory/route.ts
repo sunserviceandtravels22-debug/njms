@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { generateInventoryExcel } from '@/server/export/excelService';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
       take: 2000,
     });
 
-    const buffer = await generateInventoryExcel(items);
+    const buffer = await generateInventoryExcel(canSeeCost(user.role) ? items : items.map((i) => ({ ...i, costPaise: null })));
     const dateStr = todayInIndia();
     const fileName = `NJMS_Inventory_Stock_${dateStr}.xlsx`;
 

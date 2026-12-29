@@ -11,6 +11,7 @@ import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { syncStock } from '@/server/services/stockLedger';
 import { guard } from '@/server/guard';
 import { shopRulesFrom, isLotCategory } from '@/domain/settings/shopRules';
+import { canSeeCost } from '@/server/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,8 +94,8 @@ export async function GET(req: NextRequest) {
       memoInLineId: item.memoInLineId,
       preferredVendorId: item.preferredVendorId,
       // Cost is for the manager and owner only
-      costPaise: user.role !== 'STAFF' && item.costPaise !== null ? item.costPaise.toString() : null,
-      costRupees: user.role !== 'STAFF' && item.costPaise !== null ? paiseToRupees(item.costPaise) : null,
+      costPaise: canSeeCost(user.role) && item.costPaise !== null ? item.costPaise.toString() : null,
+      costRupees: canSeeCost(user.role) && item.costPaise !== null ? paiseToRupees(item.costPaise) : null,
       attributesJson: item.attributesJson,
       photoUrl: item.photoUrl || null,
       createdAt: item.createdAt.toISOString(),
@@ -159,7 +160,7 @@ export async function GET(req: NextRequest) {
         netGrams: mgToGrams(sums.netMg),
         goldFineGrams: mgToGrams(sums.goldFineMg),
         silverFineGrams: mgToGrams(sums.silverFineMg),
-        costRupees: user.role === 'STAFF' ? null : paiseToRupees(sums.costPaise),
+        costRupees: !canSeeCost(user.role) ? null : paiseToRupees(sums.costPaise),
       },
       facets: { categories: categories.map((c) => c.category), purities: purities.map((p) => p.purityPpt) },
       pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },

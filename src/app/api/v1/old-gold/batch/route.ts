@@ -136,6 +136,9 @@ async function handlePOST(req: NextRequest) {
       const agreedPricePaise = it.agreedPricePaise !== undefined && it.agreedPricePaise !== null && it.agreedPricePaise !== ''
         ? BigInt(it.agreedPricePaise)
         : suggestedValuePaise;
+      if (agreedPricePaise <= 0n) {
+        throw new Error(`Item ${idx + 1}: enter the rate or the agreed price`);
+      }
 
       totalSuggestedPaise += suggestedValuePaise;
       totalAgreedPaise += agreedPricePaise;
