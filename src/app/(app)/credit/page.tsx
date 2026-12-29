@@ -22,6 +22,9 @@ import {
 } from 'lucide-react';
 import { CustomerOmniSelector, type CustomerOmniData } from '@/components/customers/CustomerOmniSelector';
 import { useShopRules } from '@/lib/useShopRules';
+import Breakdown, { type BreakdownStatement } from '@/components/credit/Breakdown';
+import Receipts from '@/components/credit/Receipts';
+import { splitPayment } from '@/domain/credit/allocate';
 
 interface CreditRow {
   id: string;
@@ -60,6 +63,7 @@ interface CreditRow {
 }
 
 interface CustomerDirectoryRow {
+  creditLimitRupees: number;
   id: string;
   name: string;
   phone: string;
@@ -106,7 +110,7 @@ interface StatementData {
     outstandingPrincipalPaise: string;
     totalOutstandingPayablePaise: string;
     periodBreakdown: StatementBreakdownRow[];
-  };
+  } & Omit<BreakdownStatement, 'periodBreakdown'>;
   asOfDate: string;
 }
 
@@ -204,7 +208,9 @@ export default function CustomerKhata360Page() {
   // Settlement / Part-Payment State
   const [allocMode, setAllocMode] = useState<
     'INTEREST_FIRST' | 'INTEREST_ONLY' | 'PRINCIPAL_ONLY' | 'CUSTOM_SPLIT'
-  >('CUSTOM_SPLIT');
+  >('INTEREST_FIRST');
+  const [chequeNo, setChequeNo] = useState('');
+  const payKey = useRef('');
   const [payDate, setPayDate] = useState(todayInIndia());
   const [payMode, setPayMode] = useState<'CASH' | 'UPI' | 'BANK' | 'CARD' | 'CHEQUE'>('CASH');
   const [quickPayAmount, setQuickPayAmount] = useState('');
@@ -290,8 +296,8 @@ export default function CustomerKhata360Page() {
           // Sync default agreed numbers cleanly when statement loads
           const sugInt = paiseToNum(json.data.statement.accruedInterestPaise);
           const remPrin = paiseToNum(json.data.statement.outstandingPrincipalPaise);
-          setAgreedInterestRupees(String(Math.round(sugInt)));
-          setAgreedPrincipalRupees(String(Math.round(remPrin)));
+          setAgreedInterestRupees(String(sugInt));
+          setAgreedPrincipalRupees(String(remPrin));
           setWaivedInterestRupees('0');
         }
       } catch {
@@ -332,7 +338,9 @@ export default function CustomerKhata360Page() {
 
     // Reset payment inputs
     setPayDate(todayStr);
-    setAllocMode('CUSTOM_SPLIT');
+    setAllocMode('INTEREST_FIRST');
+    setChequeNo('');
+    payKey.current = crypto.randomUUID();
     setSettlementNote('');
     setPayNotes('');
     setQuickPayAmount('');
@@ -407,7 +415,7 @@ export default function CustomerKhata360Page() {
           principalRupees: prin,
           agreementDate: newAgreementDate,
           promiseDate: newPromiseDate,
-          gracePeriodDays: parseInt(newGraceDays, 10) || 7,
+          gracePeriodDays: newGraceDays === '' ? 7 : Number(newGraceDays),
           chargeInterestIfOverdue: newInterestOn,
           interestStartTrigger: newTrigger,
           customInterestStartDate: newTrigger === 'CUSTOM_START_DATE' ? newCustomStart || null : null,
@@ -445,12 +453,13 @@ export default function CustomerKhata360Page() {
         allocationOrder: allocMode,
         settlementNote: settlementNote.trim() || undefined,
         notes: payNotes.trim() || undefined,
+        chequeNo: payMode === 'CHEQUE' ? chequeNo.trim() : undefined,
+        waivedInterestRupees: parseFloat(waivedInterestRupees) || 0,
       };
 
       if (allocMode === 'CUSTOM_SPLIT') {
         payload.agreedInterestRupees = parseFloat(agreedInterestRupees) || 0;
         payload.agreedPrincipalRupees = parseFloat(agreedPrincipalRupees) || 0;
-        payload.waivedInterestRupees = parseFloat(waivedInterestRupees) || 0;
         payload.amountRupees = payload.agreedInterestRupees + payload.agreedPrincipalRupees;
       } else {
         payload.amountRupees = parseFloat(quickPayAmount) || 0;
@@ -459,7 +468,7 @@ export default function CustomerKhata360Page() {
       const res = await fetch(`/api/v1/credit/${selectedCredit.id}/part-payment`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': payKey.current },
         body: JSON.stringify(payload),
       });
       const json = await res.json();
@@ -467,7 +476,9 @@ export default function CustomerKhata360Page() {
         setPayFeedback(`Error: ${json.error}`);
       } else {
         setPayFeedback(json.message || 'Khata payment recorded successfully.');
+        payKey.current = crypto.randomUUID();
         setQuickPayAmount('');
+        setChequeNo('');
         setSettlementNote('');
         setPayNotes('');
         await fetchCredits();
@@ -530,6 +541,41 @@ export default function CustomerKhata360Page() {
   const suggestedIntNum = statementData ? paiseToNum(statementData.statement.accruedInterestPaise) : 0;
   const remPrinNum = statementData ? paiseToNum(statementData.statement.outstandingPrincipalPaise) : 0;
   const totalDueNum = statementData ? paiseToNum(statementData.statement.totalOutstandingPayablePaise) : 0;
+
+  const accountStatus: string | undefined = statementData?.credit.status ?? selectedCredit?.status;
+  const isWrittenOff = accountStatus === 'WRITTEN_OFF';
+  const whatIf = simMode !== 'SAVED' || simRate !== '' || simTrigger !== '' || simCompounding !== '';
+  const toPaise = (v: string) => BigInt(Math.round((parseFloat(v) || 0) * 100));
+  const preview =
+    statementData && !isWrittenOff
+      ? splitPayment({
+          choice: allocMode,
+          principalDuePaise: BigInt(statementData.statement.outstandingPrincipalPaise),
+          interestDuePaise: BigInt(statementData.statement.accruedInterestPaise),
+          amountPaise: toPaise(quickPayAmount),
+          interestPaise: toPaise(agreedInterestRupees),
+          principalPaise: toPaise(agreedPrincipalRupees),
+          waivePaise: toPaise(waivedInterestRupees),
+        })
+      : null;
+  const rupeeText = (p: bigint) => formatINR(Number(p) / 100);
+
+  /** Receiving money always works from the saved terms, not the calculator's. */
+  const showPayment = () => {
+    setModalTab('PAYMENT');
+    if (!whatIf || !selectedCredit) return;
+    setSimMode('SAVED');
+    setSimRate('');
+    setSimTrigger('');
+    setSimCompounding('');
+    loadStatement(selectedCredit.id, { asOfDate: payDate, simMode: 'SAVED', simRate: '', simTrigger: '', simCompounding: '' });
+  };
+
+  const refreshAccount = () => {
+    if (!selectedCredit) return;
+    fetchCredits();
+    loadStatement(selectedCredit.id, { asOfDate: payDate });
+  };
 
   return (
     <div className="min-h-screen bg-[#f8f9fb] pb-16">
@@ -928,11 +974,23 @@ export default function CustomerKhata360Page() {
                     type="date"
                     required
                     value={newPromiseDate}
+                    min={newAgreementDate}
                     onChange={(e) => setNewPromiseDate(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none"
                   />
                 </div>
               </div>
+
+              {(() => {
+                const known = customers.find((c) => c.id === newCustomer?.id);
+                const after = (known?.outstandingRupees ?? 0) + (parseFloat(newPrincipal) || 0);
+                return known && known.creditLimitRupees > 0 && after > known.creditLimitRupees ? (
+                  <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    {known.name} would owe {formatINR(after)}, above the limit of {formatINR(known.creditLimitRupees)}. You can
+                    still save.
+                  </p>
+                ) : null;
+              })()}
 
               <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
                 <div className="flex items-center justify-between">
@@ -1111,7 +1169,7 @@ export default function CustomerKhata360Page() {
                 1. Terms & Interest Simulator
               </button>
               <button
-                onClick={() => setModalTab('PAYMENT')}
+                onClick={showPayment}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
                   modalTab === 'PAYMENT'
                     ? 'bg-emerald-600 text-white shadow-sm'
@@ -1255,8 +1313,18 @@ export default function CustomerKhata360Page() {
                       )}
                     </div>
 
+                    <p className="text-xs text-slate-600">
+                      A change applies from today; earlier days keep the old terms. On the day the udhari is entered, it
+                      replaces them. Only the owner can change terms.
+                    </p>
+
                     {termsBanner && (
-                      <p className="rounded-xl bg-white px-3 py-2 text-xs font-semibold text-emerald-700 shadow-sm">
+                      <p
+                        role="status"
+                        className={`rounded-xl bg-white px-3 py-2 text-xs font-semibold shadow-sm ${
+                          termsBanner.startsWith('Error') ? 'text-rose-700' : 'text-emerald-700'
+                        }`}
+                      >
                         {termsBanner}
                       </p>
                     )}
@@ -1407,9 +1475,8 @@ export default function CustomerKhata360Page() {
                       <button
                         type="button"
                         onClick={() => {
-                          setAllocMode('CUSTOM_SPLIT');
-                          setAgreedInterestRupees(String(Math.round(suggestedIntNum)));
-                          setAgreedPrincipalRupees(String(Math.round(remPrinNum)));
+                          setAllocMode('INTEREST_FIRST');
+                          setQuickPayAmount(String(totalDueNum));
                           setWaivedInterestRupees('0');
                         }}
                         className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
@@ -1419,17 +1486,25 @@ export default function CustomerKhata360Page() {
                     </div>
 
                     {/* Allocation Mode Selector */}
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {isWrittenOff && (
+                      <p className="rounded-xl bg-white px-3 py-2 text-sm text-slate-700">
+                        This udhari was written off. Money received now is recorded as recovered.
+                      </p>
+                    )}
+                    <div className={isWrittenOff ? 'hidden' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
                       {[
-                        { id: 'CUSTOM_SPLIT', label: 'Agreed Override Split' },
                         { id: 'INTEREST_FIRST', label: 'Suggested Auto-Split' },
+                        { id: 'CUSTOM_SPLIT', label: 'Agreed Override Split' },
                         { id: 'INTEREST_ONLY', label: 'Interest Only' },
                         { id: 'PRINCIPAL_ONLY', label: 'Principal Only' },
                       ].map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setAllocMode(opt.id as any)}
+                          onClick={() => {
+                            setAllocMode(opt.id as any);
+                            setWaivedInterestRupees('0');
+                          }}
                           className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
                             allocMode === opt.id
                               ? 'bg-emerald-700 text-white shadow-sm'
@@ -1447,6 +1522,7 @@ export default function CustomerKhata360Page() {
                         <input
                           type="date"
                           value={payDate}
+                          max={todayInIndia()}
                           onChange={(e) => {
                             setPayDate(e.target.value);
                             if (selectedCredit) loadStatement(selectedCredit.id, { asOfDate: e.target.value });
@@ -1469,6 +1545,16 @@ export default function CustomerKhata360Page() {
                           <option value="CARD">Card</option>
                           <option value="CHEQUE">Cheque</option>
                         </select>
+                        {payMode === 'CHEQUE' && (
+                          <input
+                            aria-label="Cheque number"
+                            placeholder="Cheque number"
+                            required
+                            value={chequeNo}
+                            onChange={(e) => setChequeNo(e.target.value)}
+                            className="mt-2 w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm"
+                          />
+                        )}
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-slate-700">Settlement Note</label>
@@ -1482,7 +1568,7 @@ export default function CustomerKhata360Page() {
                       </div>
                     </div>
 
-                    {allocMode === 'CUSTOM_SPLIT' ? (
+                    {allocMode === 'CUSTOM_SPLIT' && !isWrittenOff ? (
                       <div className="grid grid-cols-1 gap-3 rounded-xl border border-emerald-300 bg-white p-4 sm:grid-cols-4">
                         <div>
                           <label className="mb-1 block text-xs font-semibold text-amber-800">
@@ -1492,14 +1578,7 @@ export default function CustomerKhata360Page() {
                             type="number"
                             step="0.01"
                             value={agreedInterestRupees}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setAgreedInterestRupees(val);
-                              const num = parseFloat(val) || 0;
-                              setWaivedInterestRupees(
-                                String(Math.max(0, Math.round((suggestedIntNum - num) * 100) / 100))
-                              );
-                            }}
+                            onChange={(e) => setAgreedInterestRupees(e.target.value)}
                             className="w-full rounded-lg border border-amber-300 px-3 py-2 text-sm font-bold text-amber-900"
                           />
                           <p className="mt-0.5 text-[11px] text-slate-500">
@@ -1561,6 +1640,51 @@ export default function CustomerKhata360Page() {
                       </div>
                     )}
 
+                    {preview &&
+                      (preview.ok ? (
+                        <dl className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm tabular-nums">
+                          {(
+                            [
+                              ['Goes to interest', preview.split.interestPaise],
+                              ['Goes to principal', preview.split.principalPaise],
+                              ['Kept as advance', preview.split.advancePaise],
+                              ['Interest waived', preview.split.waivedPaise],
+                            ] as const
+                          )
+                            .filter(([, v]) => v > 0n)
+                            .map(([label, v]) => (
+                              <div key={label} className="flex justify-between gap-3 py-0.5">
+                                <dt>{label}</dt>
+                                <dd>{rupeeText(v)}</dd>
+                              </div>
+                            ))}
+                          <div className="mt-1 flex justify-between gap-3 border-t border-slate-300 pt-1 font-bold">
+                            <dt>Left to pay</dt>
+                            <dd>{rupeeText(preview.split.principalLeftPaise + preview.split.interestLeftPaise)}</dd>
+                          </div>
+                          {preview.split.interestLeftPaise > 0n && preview.split.principalLeftPaise === 0n && (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-amber-800">
+                                Interest of {rupeeText(preview.split.interestLeftPaise)} stays due
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWaivedInterestRupees(
+                                    String(Number(preview.split.interestLeftPaise + preview.split.waivedPaise) / 100)
+                                  )
+                                }
+                                className="min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm font-semibold"
+                              >
+                                Waive it
+                              </button>
+                            </div>
+                          )}
+                        </dl>
+                      ) : (
+                        <p className="text-sm text-slate-600">{preview.error}</p>
+                      ))}
+
                     {payFeedback && (
                       <p
                         className={`rounded-xl px-3 py-2 text-xs font-semibold ${
@@ -1595,14 +1719,23 @@ export default function CustomerKhata360Page() {
 
                       <button
                         type="submit"
-                        disabled={submittingPay || selectedCredit.status === 'CLOSED'}
+                        disabled={
+                          submittingPay ||
+                          !statementData ||
+                          accountStatus === 'CLOSED' ||
+                          (preview !== null && !preview.ok)
+                        }
                         className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-4 w-4" />
-                        {submittingPay ? 'Posting Receipt...' : 'Post Khata Receipt'}
+                        {submittingPay ? 'Posting Receipt...' : isWrittenOff ? 'Record money recovered' : 'Post Khata Receipt'}
                       </button>
                     </div>
                   </form>
+
+                  {statementData && (
+                    <Receipts creditId={selectedCredit.id} payments={statementData.credit.payments} onChanged={refreshAccount} />
+                  )}
 
                   {writeOffOpen && (
                     <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 space-y-3">
@@ -1637,75 +1770,14 @@ export default function CustomerKhata360Page() {
                 </div>
               )}
 
-              {modalTab === 'BREAKDOWN' && (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-900">
-                    <strong>How it works:</strong> Each segment calculates interest only on the exact{' '}
-                    <strong>Opening Principal</strong> active during that date range. When Principal is partially paid,
-                    subsequent segments automatically recalculate on the smaller remaining Principal.
-                  </div>
-
-                  <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                    <table className="min-w-full divide-y divide-slate-200 text-xs">
-                      <thead className="bg-slate-900 text-left font-semibold uppercase tracking-wider text-white">
-                        <tr>
-                          <th className="px-3 py-2.5">Date / Span</th>
-                          <th className="px-3 py-2.5">Event & Formula Breakdown</th>
-                          <th className="px-3 py-2.5 text-right">Opening Prin</th>
-                          <th className="px-3 py-2.5 text-right">+ Interest</th>
-                          <th className="px-3 py-2.5 text-right">Paid (Prin / Int / Waived)</th>
-                          <th className="px-3 py-2.5 text-right">Closing Prin</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
-                        {(statementData?.statement.periodBreakdown || []).map((row, idx) => (
-                          <tr
-                            key={idx}
-                            className={
-                              row.rowType === 'PAYMENT'
-                                ? 'bg-emerald-50/50'
-                                : row.rowType === 'INTEREST_ACCRUAL'
-                                ? 'bg-amber-50/30'
-                                : ''
-                            }
-                          >
-                            <td className="whitespace-nowrap px-3 py-2.5 font-mono text-slate-700">
-                              {row.fromDate === row.date
-                                ? row.date.slice(0, 10)
-                                : `${row.fromDate.slice(0, 10)} → ${row.date.slice(0, 10)} (${row.daysCharged}d)`}
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <p className="font-semibold text-slate-900">{row.eventDescription}</p>
-                              {row.formulaText && (
-                                <p className="mt-0.5 font-mono text-[11px] text-amber-800">{row.formulaText}</p>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-medium text-slate-700">
-                              {paiseToINR(row.openingPrincipalPaise)}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-bold text-amber-800">
-                              {Number(row.interestAccruedPaise) > 0 ? `+${paiseToINR(row.interestAccruedPaise)}` : '—'}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-semibold text-emerald-700">
-                              {row.rowType === 'PAYMENT' ? (
-                                <span>
-                                  P: {paiseToINR(row.principalPaidPaise)} · I: {paiseToINR(row.interestPaidPaise)}
-                                  {Number(row.waivedInterestPaise) > 0
-                                    ? ` · W: ${paiseToINR(row.waivedInterestPaise)}`
-                                    : ''}
-                                </span>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-bold text-slate-900">
-                              {paiseToINR(row.closingPrincipalPaise)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+              {modalTab === 'BREAKDOWN' && statementData && (
+                <div className="space-y-3">
+                  {whatIf && (
+                    <p className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-indigo-900">
+                      These are the calculator's figures, not the saved account.
+                    </p>
+                  )}
+                  <Breakdown statement={statementData.statement} asOf={statementData.asOfDate} />
                 </div>
               )}
             </div>

@@ -3,7 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
 import { todayInIndia } from '@/domain/dates';
-import { computeCreditInterest } from '@/domain/interest/creditInterest';
+import { udhariInterest } from '@/server/services/udhariDue';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,37 +41,19 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         })
       : null;
 
-    const interestEnabled =
-      simInterestOn === '1'
-        ? true
-        : simInterestOn === '0'
-        ? false
-        : credit.chargeInterestIfOverdue;
-
-    const interestResult = computeCreditInterest({
-      principalPaise: credit.principalPaise,
-      interestRule: credit.interestRule,
-      agreementDate: credit.agreementDate,
-      promiseDate: credit.promiseDate,
-      asOfDate: new Date(asOfDate),
-      gracePeriodDays: credit.gracePeriodDays,
-      chargeInterestIfOverdue: interestEnabled,
-      interestPolicy: credit.interestPolicy as any,
-      interestStartTrigger: (simTrigger || credit.interestStartTrigger) as any,
-      customInterestStartDate: credit.customInterestStartDate,
-      ratePerMonthPct: simRate !== null ? parseFloat(simRate) || 0 : Number(credit.ratePerMonthPct),
-      compoundingMode: (simCompounding || credit.compoundingMode) as any,
-      allocationOrder: credit.allocationOrder as any,
-      payments: credit.payments.map((p) => ({
-        date: p.paymentDate,
-        amountPaise: p.amountPaise,
-        principalPaidPaise: p.principalPaise,
-        interestPaidPaise: p.interestPaise,
-        waivedInterestPaise: p.waivedInterestPaise,
-        paymentType: p.paymentType,
-        settlementNote: p.settlementNote,
-      })),
-    });
+    // The calculator's choices, when any, price the whole account on those terms
+    const whatIf = {
+      ...(simInterestOn === '1' || simInterestOn === '0' ? { chargeInterestIfOverdue: simInterestOn === '1' } : {}),
+      ...(simRate !== null ? { ratePerMonthPct: parseFloat(simRate) || 0 } : {}),
+      ...(simTrigger ? { interestStartTrigger: simTrigger as any } : {}),
+      ...(simCompounding ? { compoundingMode: simCompounding as any } : {}),
+    };
+    const interestResult = udhariInterest(
+      credit,
+      new Date(asOfDate),
+      credit.interestRule,
+      Object.keys(whatIf).length ? whatIf : undefined,
+    );
 
     return safeJsonResponse({
       ok: true,

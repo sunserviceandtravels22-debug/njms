@@ -18,13 +18,20 @@ const COMPOUND_EVERY: Partial<Record<AccrualMode, number>> = {
 };
 
 /** Charge interest up to `targetMonths`. Changes the state it is given. */
-export function accrueMonths(s: Accrual, targetMonths: number, ratePerMonthPct: number, mode: AccrualMode) {
+export function accrueMonths(
+  s: Accrual,
+  targetMonths: number,
+  ratePerMonthPct: number,
+  mode: AccrualMode,
+  onStep?: (base: number, months: number, amount: number) => void,
+) {
   const rate = ratePerMonthPct / 100;
   const every = COMPOUND_EVERY[mode];
   while (s.months < targetMonths) {
     const boundary = every ? (Math.floor(s.months / every + 1e-9) + 1) * every : Infinity;
     const next = Math.min(targetMonths, boundary);
     const base = s.principal + s.capitalised;
+    const before = s.unpaid;
     if (mode === 'COMPOUND_MONTHLY') {
       s.unpaid += base * (Math.pow(1 + rate, next - s.months) - 1);
       s.capitalised = Math.max(0, s.unpaid);
@@ -32,6 +39,7 @@ export function accrueMonths(s: Accrual, targetMonths: number, ratePerMonthPct: 
       s.unpaid += base * rate * (next - s.months);
       if (next === boundary) s.capitalised = Math.max(0, s.unpaid);
     }
+    onStep?.(base, next - s.months, s.unpaid - before);
     s.months = next;
   }
 }

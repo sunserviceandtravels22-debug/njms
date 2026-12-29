@@ -21,7 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   const [payments, credit, log, staff] = await Promise.all([
     db.payment.findMany({ where: { refType: 'SALE', refId: sale.invoiceNo }, orderBy: { createdAt: 'asc' } }),
-    db.customerCredit.findFirst({ where: { saleId: sale.id }, include: { payments: true } }),
+    db.customerCredit.findFirst({ where: { saleId: sale.id }, include: { payments: { where: { reversedAt: null } } } }),
     db.activityLog.findMany({ where: { entityId: { in: [sale.id, sale.invoiceNo] } }, orderBy: { at: 'asc' }, take: 40 }),
     db.user.findUnique({ where: { id: sale.createdById }, select: { name: true } }),
   ]);

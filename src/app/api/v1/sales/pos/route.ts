@@ -505,6 +505,9 @@ async function handlePOST(req: NextRequest) {
         const resolvedPromiseDate = promiseDate
           ? new Date(promiseDate)
           : new Date(saleDate.getTime() + 30 * 86400000);
+        if (resolvedPromiseDate.toISOString().slice(0, 10) < saleDate.toISOString().slice(0, 10)) {
+          throw new BillLineError('The udhari due date cannot be before the bill date');
+        }
         const derivedPolicy =
           interestStartTrigger === 'FROM_SALE_DATE'
             ? 'IMMEDIATE_MONTHLY_INTEREST'
@@ -520,7 +523,7 @@ async function handlePOST(req: NextRequest) {
             principalPaise: tenderSplit.promissoryCreditPaise,
             agreementDate: saleDate,
             promiseDate: resolvedPromiseDate,
-            gracePeriodDays: Number(gracePeriodDays) || 7,
+            gracePeriodDays: Number.isInteger(Number(gracePeriodDays)) && Number(gracePeriodDays) >= 0 ? Number(gracePeriodDays) : 7,
             chargeInterestIfOverdue: Boolean(chargeInterestIfOverdue),
             interestPolicy: derivedPolicy,
             interestStartTrigger: interestStartTrigger || 'AFTER_PROMISE_DATE',

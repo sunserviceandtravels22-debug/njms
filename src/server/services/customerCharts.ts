@@ -60,7 +60,8 @@ export async function customerCharts(
   // Days after the promised date each udhari was cleared, or has been waiting
   const lateness = credits.map((c) => {
     const closed = c.status === 'CLOSED';
-    const last = closed && c.payments.length ? day(c.payments.reduce((a, b) => (a.paymentDate > b.paymentDate ? a : b)).paymentDate) : today;
+    const paid = c.payments.filter((p) => !p.reversedAt);
+    const last = closed && paid.length ? day(paid.reduce((a, b) => (a.paymentDate > b.paymentDate ? a : b)).paymentDate) : today;
     return { name: c.creditNo, days: Math.max(0, Math.floor((Date.parse(last) - Date.parse(day(c.promiseDate))) / 86_400_000)), closed };
   });
   const closed = lateness.filter((l) => l.closed);

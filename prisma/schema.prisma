@@ -1586,6 +1586,9 @@ model CustomerCredit {
   notes                     String?         @db.Text
   createdById               String          @db.VarChar(40)
   createdAt                 DateTime        @default(now())
+  termsHistory              String?         @db.Text // earlier terms, each with the day it stopped applying
+  writtenOffAt              DateTime?       @db.Date
+  writtenOffPaise           BigInt          @default(0)
   payments                  CreditPayment[]
 
   @@index([customerId, status])
@@ -1610,6 +1613,13 @@ model CreditPayment {
   notes          String?        @db.Text
   byUserId       String         @db.VarChar(40)
   createdAt      DateTime       @default(now())
+  advancePaise      BigInt    @default(0) // received above what was owed
+  cashbookPaymentId String?   @db.VarChar(40)
+  chequeNo          String?   @db.VarChar(40)
+  chequeStatus      String?   @db.VarChar(10) // PENDING | CLEARED | BOUNCED
+  reversedAt        DateTime?
+  reversedById      String?   @db.VarChar(40)
+  reversalReason    String?   @db.VarChar(255)
 
   @@index([creditId, paymentDate])
 }

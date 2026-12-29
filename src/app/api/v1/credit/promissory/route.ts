@@ -6,6 +6,7 @@ import { writeAuditLog } from '@/server/audit';
 import { safeJsonResponse } from '@/lib/json';
 import { CreditStatus } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { UdhariError, validDate } from '@/server/services/udhariPayments';
 import { postUdhariGiven, runInTransaction } from '@/server/services/accounting';
 import { Direction, FlowKind, PayMode, PayRefType } from '@prisma/client';
 
@@ -61,8 +62,18 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Valid principal amount is required' }, { status: 400 });
     }
 
-    const agrDate = agreementDate ? new Date(agreementDate) : new Date(todayInIndia());
-    const prmDate = new Date(promiseDate);
+    const given = validDate(agreementDate || todayInIndia(), 'udhari date');
+    const due = validDate(promiseDate, 'due date');
+    const refuse = (error: string) => NextResponse.json({ ok: false, error }, { status: 400 });
+    if (given > todayInIndia()) return refuse('The udhari date cannot be in the future');
+    if (due < given) return refuse('The due date cannot be before the udhari was given');
+    const grace = gracePeriodDays === '' || gracePeriodDays === null ? 7 : Number(gracePeriodDays);
+    if (!Number.isInteger(grace) || grace < 0 || grace > 3650) return refuse('Grace days must be 0 or more');
+    const rate = Number(ratePerMonthPct) || 0;
+    if (rate < 0 || rate > 100) return refuse('The rate must be between 0 and 100% a month');
+
+    const agrDate = new Date(given);
+    const prmDate = new Date(due);
     const datePrefix = agrDate.toISOString().slice(2, 10).replace(/-/g, '');
     const creditNo = `CR-${datePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -75,12 +86,12 @@ async function handlePOST(req: NextRequest) {
         principalPaise: pPaise,
         agreementDate: agrDate,
         promiseDate: prmDate,
-        gracePeriodDays: Number(gracePeriodDays) || 7,
+        gracePeriodDays: grace,
         chargeInterestIfOverdue: Boolean(chargeInterestIfOverdue),
         interestPolicy,
         interestStartTrigger,
         customInterestStartDate: customInterestStartDate ? new Date(customInterestStartDate) : null,
-        ratePerMonthPct: Number(ratePerMonthPct) || 0,
+        ratePerMonthPct: rate,
         compoundingMode,
         allocationOrder,
         status: CreditStatus.OPEN,
@@ -132,11 +143,21 @@ async function handlePOST(req: NextRequest) {
       },
     });
 
+    const open = await db.customerCredit.aggregate({
+      where: { customerId, status: { notIn: ['CLOSED', 'WRITTEN_OFF'] } },
+      _sum: { outstandingPrincipalPaise: true },
+    });
+    const owes = open._sum.outstandingPrincipalPaise ?? 0n;
+    const limit = credit.customer.creditLimitPaise;
+    const rs = (p: bigint) => `₹${(Number(p) / 100).toLocaleString('en-IN')}`;
+
     return safeJsonResponse({
       ok: true,
       data: credit,
+      warning: limit > 0n && owes > limit ? `${credit.customer.name} now owes ${rs(owes)}, above the limit of ${rs(limit)}` : null,
     });
   } catch (error: any) {
+    if (error instanceof UdhariError) return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
     console.error('Failed to create promissory credit:', error);
     return NextResponse.json(
       { ok: false, error: error.message || 'Failed to create promissory credit' },

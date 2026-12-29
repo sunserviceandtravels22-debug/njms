@@ -6,6 +6,9 @@ import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
 import { paiseToRupees } from '@/domain/money';
 import { CreditStatus } from '@prisma/client';
+import { todayInIndia } from '@/domain/dates';
+import { lockedCredit, UdhariError } from '@/server/services/udhariPayments';
+import { udhariFailure } from '@/server/services/udhariRequest';
 import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
@@ -31,22 +34,29 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ ok: false, error: pinRes.error || 'Owner PIN is required to write off Udhari' }, { status: 403 });
     }
 
-    const credit = await db.customerCredit.findUnique({ where: { id: params.id } });
-    if (!credit) return NextResponse.json({ ok: false, error: 'Credit account not found' }, { status: 404 });
-    if (credit.status === CreditStatus.CLOSED || credit.status === CreditStatus.WRITTEN_OFF) {
-      return NextResponse.json({ ok: false, error: `Credit is already ${credit.status}` }, { status: 400 });
-    }
+    const exists = await db.customerCredit.findUnique({ where: { id: params.id }, select: { id: true } });
+    if (!exists) return NextResponse.json({ ok: false, error: 'Credit account not found' }, { status: 404 });
 
-    const outstanding = credit.outstandingPrincipalPaise;
-    const now = new Date();
+    const today = todayInIndia();
+    const now = new Date(today);
+    let creditNo = '';
+    let outstanding = 0n;
 
     await db.$transaction(async (tx) => {
+      const credit = await lockedCredit(tx, params.id);
+      if (credit.status === CreditStatus.CLOSED || credit.status === CreditStatus.WRITTEN_OFF) {
+        throw new UdhariError(`Credit is already ${credit.status}`);
+      }
+      creditNo = creditNo;
+      outstanding = credit.outstandingPrincipalPaise;
       await tx.customerCredit.update({
         where: { id: credit.id },
         data: {
           status: CreditStatus.WRITTEN_OFF,
           outstandingPrincipalPaise: 0n,
-          notes: `${credit.notes || ''} [WRITTEN_OFF ${now.toISOString().split('T')[0]}: ${reason.trim()}]`.trim(),
+          writtenOffAt: now,
+          writtenOffPaise: outstanding,
+          notes: `${credit.notes || ''} [WRITTEN_OFF ${today}: ${reason.trim()}]`.trim(),
         },
       });
 
@@ -54,8 +64,8 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         await GlPostingService.postJournalEntry(tx, {
           journalDate: now,
           refType: 'UDHARI_WRITEOFF',
-          refId: credit.creditNo,
-          narration: `Bad debt write-off #${credit.creditNo}: ${reason.trim()}`,
+          refId: creditNo,
+          narration: `Bad debt write-off #${creditNo}: ${reason.trim()}`,
           createdById: user.id,
           lines: [
             { accountCode: '4002', debitPaise: outstanding, creditPaise: 0n },
@@ -67,12 +77,12 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       await writeLog({
         module: 'UDHARI',
         entityType: 'CUSTOMER_CREDIT',
-        entityId: credit.id,
+        entityId: params.id,
         action: 'UDHARI_WRITTEN_OFF',
         pinUsedBy: pinRes.authorizedByUserId,
         reasonText: reason.trim(),
         after: {
-          creditNo: credit.creditNo,
+          creditNo,
           writtenOffRupees: paiseToRupees(outstanding),
         },
         userId: user.id,
@@ -82,10 +92,10 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
 
     return NextResponse.json({
       ok: true,
-      message: `Udhari #${credit.creditNo} (₹${paiseToRupees(outstanding).toLocaleString('en-IN')}) written off.`,
+      message: `Udhari #${creditNo} (₹${paiseToRupees(outstanding).toLocaleString('en-IN')}) written off.`,
     });
-  } catch (error: any) {
-    return NextResponse.json({ ok: false, error: error.message || 'Failed to write off credit' }, { status: 500 });
+  } catch (error) {
+    return udhariFailure(error, 'Could not write off the udhari');
   }
 }
 

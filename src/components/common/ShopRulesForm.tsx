@@ -32,6 +32,7 @@ export default function ShopRulesForm() {
       vendorSharePct: String(r.vendorSharePct),
       udhariDueDays: String(r.udhariDueDays),
       udhariRatePct: String(r.udhariRatePct),
+      udhariRoundOffRupees: String(r.udhariRoundOffRupees),
       saleMakingGoldPerGram: String(r.saleMakingGoldPerGram),
       saleMakingSilverPerGram: String(r.saleMakingSilverPerGram),
       saleWastagePct: String(r.saleWastagePct),
@@ -68,6 +69,7 @@ export default function ShopRulesForm() {
             vendorSharePct: Number(form.vendorSharePct),
             udhariDueDays: Number(form.udhariDueDays),
             udhariRatePct: Number(form.udhariRatePct),
+            udhariRoundOffRupees: Number(form.udhariRoundOffRupees),
             saleMakingGoldPerGram: Number(form.saleMakingGoldPerGram),
             saleMakingSilverPerGram: Number(form.saleMakingSilverPerGram),
             saleWastagePct: Number(form.saleWastagePct),
@@ -111,6 +113,7 @@ export default function ShopRulesForm() {
         {number('Suggested vendor amount (% of customer loan)', 'vendorSharePct')}
         {number('Udhari due after (days)', 'udhariDueDays')}
         {number('Udhari interest % per month if late', 'udhariRatePct')}
+        {number('Udhari interest ₹ that staff may waive', 'udhariRoundOffRupees')}
         {number('Gold making ₹ per gram (if the item has none)', 'saleMakingGoldPerGram')}
         {number('Silver making ₹ per gram (if the item has none)', 'saleMakingSilverPerGram')}
         {number('Wastage % on a new bill line', 'saleWastagePct')}

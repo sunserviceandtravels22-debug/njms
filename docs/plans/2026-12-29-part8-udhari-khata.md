@@ -1,6 +1,6 @@
 # Part 8 plan: Udhari ledger and Khata 360
 
-Date: 29 Dec 2026. **Plan only, no app code changed.** The faults marked "tried" were reproduced on a throwaway copy of the app with made-up records.
+Date: 29 Dec 2026. **Built, not yet live:** stages 8-fix, 8A, 8B and rate changes from today (F9). Not built: the new screens (8C) and the rest of 8D. The faults marked "tried" were reproduced on a throwaway copy of the app with made-up records.
 
 ---
 

@@ -9,6 +9,7 @@ export interface ShopRules {
   vendorSharePct: number; // suggested vendor amount as a share of the customer loan
   udhariDueDays: number;
   udhariRatePct: number;
+  udhariRoundOffRupees: number; // interest staff may waive on one udhari
   lotCategories: string[]; // categories sold by weight from a lot
   saleMakingGoldPerGram: number; // used when the item has no making charge of its own
   saleMakingSilverPerGram: number;
@@ -25,6 +26,7 @@ export const DEFAULT_RULES: ShopRules = {
   vendorSharePct: 75,
   udhariDueDays: 30,
   udhariRatePct: 1.5,
+  udhariRoundOffRupees: 10,
   lotCategories: [],
   saleMakingGoldPerGram: 450,
   saleMakingSilverPerGram: 150,
@@ -52,6 +54,7 @@ export function shopRulesFrom(settings: Record<string, unknown>): ShopRules {
     vendorSharePct: positive(saved.vendorSharePct, DEFAULT_RULES.vendorSharePct),
     udhariDueDays: positive(saved.udhariDueDays, DEFAULT_RULES.udhariDueDays),
     udhariRatePct: positive(saved.udhariRatePct, DEFAULT_RULES.udhariRatePct),
+    udhariRoundOffRupees: positive(saved.udhariRoundOffRupees, DEFAULT_RULES.udhariRoundOffRupees),
     lotCategories: Array.isArray(saved.lotCategories) ? saved.lotCategories.map(String) : [],
     saleMakingGoldPerGram: positive(saved.saleMakingGoldPerGram, DEFAULT_RULES.saleMakingGoldPerGram),
     saleMakingSilverPerGram: positive(saved.saleMakingSilverPerGram, DEFAULT_RULES.saleMakingSilverPerGram),

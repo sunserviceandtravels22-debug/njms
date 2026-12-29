@@ -7,9 +7,12 @@ import { safeJsonResponse } from '@/lib/json';
 import { Direction, PayRefType, FlowKind, PayMode, CreditStatus } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
-import { computeCreditInterest } from '@/domain/interest/creditInterest';
 import { guard } from '@/server/guard';
 import { postUdhariReceipt, runInTransaction } from '@/server/services/accounting';
+
+import { livePayments, udhariDue, udhariInterest } from '@/server/services/udhariDue';
+import { receivePayment } from '@/server/services/udhariPayments';
+import { roundOffPaise, udhariFailure } from '@/server/services/udhariRequest';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,15 +68,7 @@ export async function GET(req: NextRequest) {
               ],
             }
           : undefined,
-        include: {
-          sales: {
-            select: {
-              totalPaise: true,
-              paidPaise: true,
-            },
-          },
-          customerCredits: true,
-        },
+        include: { customerCredits: true },
         orderBy: { name: 'asc' },
       }),
     ]);
@@ -102,31 +97,8 @@ export async function GET(req: NextRequest) {
       const outstanding = c.outstandingPrincipalPaise;
       totalOutstandingPaise += outstanding;
 
-      const calc = computeCreditInterest({
-        principalPaise: c.principalPaise,
-        interestRule: c.interestRule,
-        agreementDate: c.agreementDate,
-        promiseDate: c.promiseDate,
-        asOfDate: now,
-        gracePeriodDays: c.gracePeriodDays,
-        chargeInterestIfOverdue: c.chargeInterestIfOverdue,
-        interestPolicy: c.interestPolicy as any,
-        interestStartTrigger: c.interestStartTrigger as any,
-        customInterestStartDate: c.customInterestStartDate,
-        ratePerMonthPct: Number(c.ratePerMonthPct),
-        compoundingMode: c.compoundingMode as any,
-        allocationOrder: c.allocationOrder as any,
-        payments: [...c.payments]
-          .sort((a, b) => new Date(a.paymentDate).getTime() - new Date(b.paymentDate).getTime())
-          .map((p) => ({
-            date: p.paymentDate,
-            amountPaise: p.amountPaise,
-            principalPaidPaise: p.principalPaise,
-            interestPaidPaise: p.interestPaise,
-            waivedInterestPaise: p.waivedInterestPaise,
-            paymentType: p.paymentType,
-          })),
-      });
+      const calc = udhariInterest(c, now);
+      const payments = livePayments(c.payments);
 
       totalSuggestedInterestPaise += calc.accruedInterestPaise;
 
@@ -146,7 +118,7 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      const lastPaymentDate = c.payments.length > 0 ? new Date(c.payments[0].paymentDate) : null;
+      const lastPaymentDate = payments.length > 0 ? new Date(payments[0].paymentDate) : null;
       const ackMatch = c.notes?.match(/\[BalanceConfirmed\s+(\d{4}-\d{2}-\d{2})/);
       const lastAckDate = ackMatch ? new Date(ackMatch[1]) : null;
       const clockAnchor = [c.agreementDate, lastPaymentDate, lastAckDate]
@@ -202,38 +174,14 @@ export async function GET(req: NextRequest) {
         guarantorPhone: c.guarantorPhone,
         promissoryNoteSigned: c.promissoryNoteSigned,
         notes: c.notes,
-        paymentsCount: c.payments.length,
+        paymentsCount: payments.length,
       };
     });
 
-    // 3. Customer-level aggregates for legacy compatibility
-    const customerIds = customers.map((c) => c.id);
-    const creditPayments = await db.payment.findMany({
-      where: {
-        refType: PayRefType.CREDIT,
-        refId: { in: customerIds },
-        direction: Direction.IN,
-      },
-      select: {
-        refId: true,
-        amountPaise: true,
-      },
-    });
-
-    const collectionsMap = new Map<string, bigint>();
-    for (const p of creditPayments) {
-      const cur = collectionsMap.get(p.refId) || 0n;
-      collectionsMap.set(p.refId, cur + p.amountPaise);
-    }
-
+    // 3. What each customer owes, from their udhari accounts
     const formattedCustomers = customers.map((c) => {
-      const totalSaleUnpaidPaise = c.sales.reduce(
-        (sum, s) => sum + (s.totalPaise > s.paidPaise ? s.totalPaise - s.paidPaise : 0n),
-        0n
-      );
-      const totalCollectedPaise = collectionsMap.get(c.id) || 0n;
-      const outstandingPaise =
-        totalSaleUnpaidPaise > totalCollectedPaise ? totalSaleUnpaidPaise - totalCollectedPaise : 0n;
+      const open = c.customerCredits.filter((k) => k.status !== CreditStatus.CLOSED && k.status !== CreditStatus.WRITTEN_OFF);
+      const outstandingPaise = open.reduce((sum, k) => sum + k.outstandingPrincipalPaise, 0n);
 
       return {
         id: c.id,
@@ -242,7 +190,7 @@ export async function GET(req: NextRequest) {
         tag: c.tag,
         creditLimitRupees: paiseToRupees(c.creditLimitPaise),
         outstandingRupees: paiseToRupees(outstandingPaise),
-        activeCreditsCount: c.customerCredits.filter((k) => k.status !== CreditStatus.CLOSED).length,
+        activeCreditsCount: open.length,
       };
     });
 
@@ -289,7 +237,7 @@ async function handlePOST(req: NextRequest) {
       where: { id: customerId },
       include: {
         customerCredits: {
-          where: { status: { not: CreditStatus.CLOSED } },
+          where: { status: { notIn: [CreditStatus.CLOSED, CreditStatus.WRITTEN_OFF] } },
           orderBy: { promiseDate: 'asc' },
         },
       },
@@ -299,64 +247,54 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Customer not found' }, { status: 404 });
     }
 
+    const mode = (paymentMode as PayMode) || PayMode.CASH;
+    const limit = await roundOffPaise();
+
     // One transaction: oldest dues first, anything extra stays as the customer's advance
     const payment = await runInTransaction(async (tx) => {
-    let remainingPayment = pAmt;
-    if (cust.customerCredits.length > 0) {
-      for (const cr of cust.customerCredits) {
-        if (remainingPayment <= 0n) break;
-        const toPay = cr.outstandingPrincipalPaise < remainingPayment ? cr.outstandingPrincipalPaise : remainingPayment;
-        const newRem = cr.outstandingPrincipalPaise - toPay;
-
-        await tx.customerCredit.update({
-          where: { id: cr.id },
-          data: {
-            paidPrincipalPaise: cr.paidPrincipalPaise + toPay,
-            outstandingPrincipalPaise: newRem,
-            status: newRem === 0n ? CreditStatus.CLOSED : CreditStatus.PARTIAL,
-          },
+      let remaining = pAmt;
+      for (const account of cust.customerCredits) {
+        if (remaining <= 0n) break;
+        const full = await tx.customerCredit.findUniqueOrThrow({ where: { id: account.id }, include: { payments: true } });
+        const due = udhariDue(full, todayInIndia()).totalPaise;
+        const part = remaining < due ? remaining : due;
+        if (part <= 0n) continue;
+        await receivePayment(tx, {
+          creditId: account.id,
+          userId: user.id,
+          isOwner: false,
+          roundOffPaise: limit,
+          choice: 'INTEREST_FIRST',
+          amountPaise: part,
+          mode,
+          notes: notes || 'General Khata Collection',
         });
-
-        await tx.creditPayment.create({
-          data: {
-            creditId: cr.id,
-            paymentDate: new Date(todayInIndia()),
-            amountPaise: toPay,
-            principalPaise: toPay,
-            interestPaise: 0n,
-            paymentMode: (paymentMode as PayMode) || PayMode.CASH,
-            notes: notes || 'General Khata Collection',
-            byUserId: user.id,
-          },
-        });
-
-        remainingPayment -= toPay;
+        remaining -= part;
       }
-    }
 
-    // Record cashbook payment
-    const received = await tx.payment.create({
-      data: {
-        businessDate: new Date(todayInIndia()),
-        refType: PayRefType.CREDIT,
-        refId: customerId,
-        direction: Direction.IN,
-        flowKind: FlowKind.CREDIT_COLLECTION,
-        mode: (paymentMode as PayMode) || PayMode.CASH,
-        amountPaise: pAmt,
-        createdById: user.id,
-      },
-    });
-    await postUdhariReceipt(tx, {
-      refId: received.id,
-      date: received.businessDate,
-      userId: user.id,
-      mode: received.mode,
-      principalPaise: pAmt - remainingPayment,
-      interestPaise: 0n,
-      advancePaise: remainingPayment,
-    });
-    return received;
+      if (remaining <= 0n) return { id: customerId };
+      const extra = await tx.payment.create({
+        data: {
+          businessDate: new Date(todayInIndia()),
+          refType: PayRefType.CREDIT,
+          refId: customerId,
+          direction: Direction.IN,
+          flowKind: FlowKind.CREDIT_COLLECTION,
+          mode,
+          amountPaise: remaining,
+          createdById: user.id,
+        },
+      });
+      await postUdhariReceipt(tx, {
+        refId: extra.id,
+        date: extra.businessDate,
+        userId: user.id,
+        mode,
+        principalPaise: 0n,
+        interestPaise: 0n,
+        advancePaise: remaining,
+      });
+      return extra;
     });
 
     await writeAuditLog({

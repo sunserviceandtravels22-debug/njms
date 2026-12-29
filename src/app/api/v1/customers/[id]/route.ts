@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
+import { livePayments } from '@/server/services/udhariDue';
 import { CustomerTag, RelationType } from '@prisma/client';
 import { paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
@@ -201,8 +202,9 @@ export async function GET(
     let activeKhataCount = 0;
     let khataOutstandingPaise = 0n;
     const formattedCredits = customerCreditsRaw.map((c) => {
-      const totalPaidPrincipal = c.payments.reduce((s, p) => s + p.principalPaise, 0n);
-      const totalPaidInterest = c.payments.reduce((s, p) => s + p.interestPaise, 0n);
+      const payments = livePayments(c.payments);
+      const totalPaidPrincipal = payments.reduce((s, p) => s + p.principalPaise, 0n);
+      const totalPaidInterest = payments.reduce((s, p) => s + p.interestPaise, 0n);
       const openPrincipal = c.principalPaise > totalPaidPrincipal ? c.principalPaise - totalPaidPrincipal : 0n;
       const linkedSale = c.saleId ? customer.sales.find((s) => s.id === c.saleId) : null;
       if (c.status !== 'CLOSED' && c.status !== 'WRITTEN_OFF' && openPrincipal > 0n) {
@@ -223,7 +225,7 @@ export async function GET(
         chargeInterestIfOverdue: c.chargeInterestIfOverdue,
         ratePerMonthPct: Number(c.ratePerMonthPct),
         compoundingMode: c.compoundingMode,
-        paymentsCount: c.payments.length,
+        paymentsCount: payments.length,
         notes: c.notes || '',
       };
     });
