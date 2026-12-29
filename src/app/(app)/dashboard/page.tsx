@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { DeliveryQueueWidget } from '@/components/dashboard/DeliveryQueueWidget';
 import TodayStrip from '@/components/dashboard/TodayStrip';
+import TodayPanels from '@/components/dashboard/TodayPanels';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 function formatINR(paise: string | number | bigint): string {
@@ -178,6 +179,7 @@ export default function DashboardPage() {
       </div>
 
       <TodayStrip />
+      <TodayPanels />
 
       {error && (
         <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-sm font-medium">
