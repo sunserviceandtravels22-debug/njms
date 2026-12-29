@@ -44,6 +44,7 @@ import { rateForPurity, type DayRates } from '@/domain/sales/rateForPurity';
 import { WEIGHT_TOLERANCE_MG } from '@/domain/inventory/stockState';
 
 interface CartItem extends SarafaSaleItemInput {
+  stockCostPaise?: string | null; // sent only to those who may see cost
   clientItemId: string;
   piecesSold?: number;
   availablePieces?: number;
@@ -418,6 +419,7 @@ export default function PosSaleTerminalPage() {
       {
         clientItemId: Date.now().toString(),
         inventoryItemId: stockItem.id,
+        stockCostPaise: stockItem.costPaise ?? null,
         tagNo: stockItem.tagNo,
         name: stockItem.name || `${stockItem.category || 'Jewelry Item'} (${stockItem.tagNo})`,
         metal: stockItem.metal,
@@ -464,6 +466,13 @@ export default function PosSaleTerminalPage() {
         return updated;
       })
     );
+  };
+
+  /** Only for those who are sent the cost: is this line's value, before tax, less than it cost? */
+  const belowCost = (it: CartItem, calc: ReturnType<typeof computeSarafaSaleItem>) => {
+    if (!it.stockCostPaise || !it.availableNetWeightMg) return false;
+    const share = Math.min(1, calc.netWeightMg / it.availableNetWeightMg);
+    return Number(calc.itemSubtotalPaise - calc.discountPaise) < Number(it.stockCostPaise) * share;
   };
 
   // Calculations
@@ -756,6 +765,11 @@ export default function PosSaleTerminalPage() {
                   it.metal === 'GOLD' ? 'border-amber-500/20' : 'border-slate-500/20'
                 }`}
               >
+                {belowCost(it, calc) && (
+                  <p role="alert" className="text-sm text-danger">
+                    This sells below what the piece cost. You can still save the bill.
+                  </p>
+                )}
                 {/* Item Card Header */}
                 <div className="flex items-center justify-between border-b border-border pb-2.5">
                   <div className="flex items-center gap-2">

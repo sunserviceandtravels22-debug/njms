@@ -523,6 +523,8 @@ export async function convertMemoToSale(
     const fineMg = Math.round((line.netMg * (line.testedPurityPpt ?? line.statedPurityPpt)) / 1000);
     const isLocked = input.rateMode === 'LOCKED_AT_SALE';
     const payablePaise = conversion.vendorPayable.payablePaise ?? 0n;
+    // What the piece cost us: what the wholesaler is owed for it
+    if (payablePaise > 0n) await tx.saleItem.updateMany({ where: { saleId: sale.id }, data: { costPaise: payablePaise } });
 
     const purchaseLot = await tx.purchaseLot.create({
       data: {

@@ -12,6 +12,7 @@ interface Health {
   booksBalance: boolean;
   lastBackup: string | null;
   stockWithoutCost: number;
+  stockNotInBooks: number;
   changes: { id: string; at: string; by: string; setting: string }[];
 }
 
@@ -218,6 +219,23 @@ function Settings() {
           <p className={health.stockWithoutCost ? 'text-danger' : 'text-ink'}>
             {health.stockWithoutCost ? `${health.stockWithoutCost} items in stock have no cost, so their profit will not be known.` : 'Every item in stock has a cost.'}
           </p>
+          {health.stockNotInBooks > 0 && (
+            <div className="rounded-lg bg-surface-2 p-2 space-y-2">
+              <p className="text-ink">{health.stockNotInBooks} items in stock have a cost that is not yet in the stock account.</p>
+              <button
+                type="button"
+                className="min-h-[44px] px-4 rounded-xl border border-hairline text-sm text-ink"
+                onClick={async () => {
+                  const json = await (await fetch('/api/v1/settings/health', { method: 'POST', credentials: 'include' })).json();
+                  setMessage(json.ok ? json.message : json.error);
+                  load();
+                }}
+              >
+                Enter them in the accounts
+              </button>
+              {message && <p role="status" className="text-ink">{message}</p>}
+            </div>
+          )}
           {health.changes.length > 0 && (
             <details>
               <summary className="min-h-[44px] flex items-center cursor-pointer text-ink">Recent changes to settings</summary>

@@ -153,6 +153,7 @@ export const MAIN_MENU: MainMenuItem[] = [
     roles: FINANCE_ROLES,
     subItems: [
       { label: 'Reports', labelHi: 'रिपोर्ट केंद्र', href: '/reports' },
+      { label: 'Profit', labelHi: 'मुनाफ़ा', href: '/reports/profit', roles: BOOKS_ROLES },
       { label: 'All reports', labelHi: 'सभी रिपोर्ट', href: '/reports/all' },
       { label: 'Ledgers & vouchers', labelHi: 'खाता बही व वाउचर', href: '/accounts' },
       { label: 'Analytics', labelHi: 'विश्लेषण', href: '/analytics' },

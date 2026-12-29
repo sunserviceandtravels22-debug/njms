@@ -479,6 +479,14 @@ export default function AccountsPage() {
                   <span>Net Profit</span>
                   <span className="font-mono">₹{(Number(plData.netProfitPaise || 0) / 100).toLocaleString('en-IN')}</span>
                 </div>
+                {plData.unknownBills > 0 && (
+                  <p className="text-danger">
+                    {plData.unknownBills} bill(s) have no cost and are not in this figure.
+                  </p>
+                )}
+                <Link href="/reports/profit" className="inline-flex items-center min-h-[44px] text-link underline">
+                  See how it is worked out
+                </Link>
               </div>
             ) : (
               <p className="text-xs text-muted">{plRefused || 'No P&L data yet.'}</p>

@@ -670,6 +670,7 @@ model Sale {
 
 model SaleItem {
   costPaise BigInt? // cost of the goods, fixed at the time of sale
+  costIsEstimate Boolean @default(false) // entered later as an estimate
   id               String        @id @default(cuid())
   saleId           String
   inventoryItemId String?

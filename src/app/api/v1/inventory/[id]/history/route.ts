@@ -5,6 +5,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { canSeeCost } from '@/server/permissions';
+import { lineRevenue } from '@/domain/reports/profit';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const [item, moves, lines] = await Promise.all([
     db.inventoryItem.findUnique({ where: { id: params.id } }),
     db.stockMovement.findMany({ where: { itemId: params.id }, orderBy: { createdAt: 'asc' } }),
-    db.saleItem.findMany({ where: { inventoryItemId: params.id }, include: { sale: { include: { customer: true } } } }),
+    db.saleItem.findMany({ where: { inventoryItemId: params.id }, include: { sale: { include: { customer: true, items: true } } } }),
   ]);
   if (!item && !moves.length) return NextResponse.json({ ok: false, error: 'Item not found' }, { status: 404 });
 
@@ -53,7 +54,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         netGrams: l.netWeightMg / 1000,
         soldRupees: paiseToRupees(l.totalPaise),
         costRupees: seesCost && l.costPaise !== null ? paiseToRupees(l.costPaise) : null,
-        profitRupees: seesCost && l.costPaise !== null ? paiseToRupees(l.totalPaise - l.costPaise) : null,
+        profitRupees: seesCost && l.costPaise !== null ? paiseToRupees(lineRevenue({ ...l.sale, items: l.sale.items.map((i) => ({ totalPaise: i.totalPaise, costPaise: i.costPaise, returned: false })) }, l.totalPaise) - l.costPaise) : null,
       })),
     },
   });
