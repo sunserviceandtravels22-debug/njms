@@ -4,6 +4,8 @@ Date: 30 Dec 2026. **Plan only, no app code changed.** "Tried" means reproduced 
 
 Screens: `mockups/2026-12-30-part10.html` (made-up figures).
 
+Bills, receipts, counter steps and buying back pledged ornaments are in **`2026-12-30-part10b-documents-and-counter-steps.md`**.
+
 Contents: 0 faults to fix first · 1 girvi figures · 2 combined cover · 3 girvi screens · 4 new girvi form · 5 girvi money actions · 6 vendor girvi · 7 udhari · 8 customer search · 9 orders · 10 dashboard, alerts and stuck work · 11 saved drafts · 12 how modules connect · 13 data changes · 14 build order · 15 choices.
 
 ---
@@ -39,6 +41,8 @@ These lose or misstate money, or hide records. They come before any new screen.
 | F23 | Tray differences raise no alert and the new day close no longer shows open alerts: **both from my Part 9 change**. The cash-difference alert reads a table nothing writes, which was already so | Read | |
 | F24 | Staff logins see vendor-due alerts | Tried | |
 | F25 | Saved drafts cannot be opened from the drafts page, show code names, and an empty one is left behind after saving. "Clear all" does not ask. Drafts stay on one device and are not per person | Tried, Read | |
+| F26 | The girvi ticket given to the customer prints the value of every ornament | Read | Every ticket printed |
+| F27 | No receipt for girvi interest or part payments, and none offered after a new loan. More paper faults: part 10b, section 1 | Read | |
 
 ---
 
@@ -627,8 +631,10 @@ Each stage is shown to you and goes live only when you say so.
 
 | Stage | Contents | Done when |
 |---|---|---|
-| **10A** | F1 to F14, F16, F17, F22, F23 | Each tried case is an automatic test that now passes |
+| **10A** | F1 to F14, F16, F17, F22, F23, F26, F27 | Each tried case is an automatic test that now passes |
 | **10B** | Customer account service, combined cover, one meter | Worked examples match; every place in 2.5 shows the same figure |
+| **10K** | All bills and receipts (part 10b) | No shop-only field on a customer copy |
+| **10L** | Buying back pledged ornaments (part 10b, section 6) | B1 to B12 as tests |
 | **10C** | Large-list tools and saved drafts | 1,000 made-up rows stay quick on a phone; S1 to S10 |
 | **10D** | One list for dashboard, alerts and stuck work (F18 to F21, F24) | 10.4 rules and A1 to A17 as tests |
 | **10E** | Girvi tabs and ticket | The large-list tools on every girvi list |
@@ -666,3 +672,5 @@ Still unbuilt from Part 9 (listed in `docs/00_PROGRESS.md`) stays separate unles
 - Do not use "Deliver to sale" on an order; make the bill on the billing screen.
 - Do not rely on the bell, Alerts or Stuck work; the dashboard to-do list is worked out live.
 - Check the two released loans with no hand-over recorded against the packets in the locker.
+- The girvi ticket prints ornament values: cross them out or do not hand that copy over.
+- To buy pledged ornaments from a customer, follow part 10b, section 6.5.
