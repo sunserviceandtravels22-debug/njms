@@ -636,7 +636,7 @@ Each stage is shown to you and goes live only when you say so.
 | Stage | Contents | Done when |
 |---|---|---|
 | **10A** | F1 to F14, F16, F17, F22, F23, F26, F27 | Each tried case is an automatic test that now passes |
-| **10M** | Places for stock and girvi (part 10d); fixes F28, F29 | P1 to P28 as tests |
+| **10M** | Places at any depth and dabbas, for stock and girvi (part 10d); fixes F28, F29 | P1 to P28 and Q1 to Q20 as tests |
 | **10B** | Customer account service, combined cover, one meter, "can we lend more?" (part 10c) | Worked examples match; every place in 2.5 shows the same figure |
 | **10K** | All bills and receipts (part 10b) | No shop-only field on a customer copy |
 | **10L** | Buying back pledged ornaments (part 10b, section 6) | B1 to B12 as tests |

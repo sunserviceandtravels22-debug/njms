@@ -28,7 +28,7 @@
 <body>
 <header>
   <h1>Where is each piece?</h1>
-  <p>Made-up data. A piece sits in a tray; the tray sits in a place; moving the tray moves everything in it.</p>
+  <p>Made-up data. A piece sits in a dabba or tray; that sits in a daraj, shelf or showcase. Moving the dabba moves everything in it.</p>
 </header>
 <main>
 
@@ -44,7 +44,14 @@
         <li>Counter<ul class="tree"><li><div class="row"><span class="warn">Shown to customer</span><b>4</b></div></li></ul></li>
       </ul>
     </div>
-    <div class="box"><strong>Strong room</strong><ul class="tree"><li><div class="row"><span>Safe A · 6 trays</span><b>190</b></div></li><li><div class="row"><span>Girvi locker L2 · 14 slots</span><b>15</b></div></li></ul></div>
+    <div class="box"><strong>Strong room</strong><ul class="tree">
+      <li>Tijori 1<ul class="tree">
+        <li>Daraj 1<ul class="tree"><li><div class="row"><span>D-011 Chain</span><b>36</b></div></li><li><div class="row"><span>D-012 Kada</span><b>18</b></div></li></ul></li>
+        <li>Daraj 2<ul class="tree"><li><div class="row"><span>D-014 Payal (laal)</span><b>42</b></div></li></ul></li>
+        <li><div class="row"><span>Khana 1 · 4 dabba</span><b>96</b></div></li>
+      </ul></li>
+      <li>Girvi tijori · Daraj 1<ul class="tree"><li><div class="row"><span>G-02 packets</span><b>15</b></div></li></ul></li>
+    </ul></div>
     <div class="box soft"><div class="row"><span>Outside: karigar 3 · approval 2 · vendor 1</span></div></div>
     <div class="btns"><span class="btn main">Put here</span><span class="btn">Count a place</span><span class="btn">Print labels</span></div>
   </div>
@@ -66,16 +73,17 @@
 <figure>
   <figcaption>3. Find a piece</figcaption>
   <div class="phone">
-    <div class="row"><strong>NJ-000123 · Ring 22K</strong><span class="small">4.250 g</span></div>
+    <div class="row"><strong>NJ-000123 · Chain 22K</strong><span class="small">8.250 g</span></div>
     <div class="box">
-      <div class="big">S1-T3 · Showcase 1</div>
-      <div class="small">since 10:05 today · placed by Ravi · home: S1-T3</div>
+      <div class="big">Dabba D-011 · Chain</div>
+      <div>Strong room › Tijori 1 › Daraj 1</div>
+      <div class="small">since 10:05 today · placed by Ravi · home: D-011</div>
     </div>
     <div class="btns"><span class="btn main">Move</span><span class="btn">Bill it</span><span class="btn">Not there</span></div>
     <div class="small">History</div>
     <div class="box">
-      <div class="row"><span>Today 10:05 · tray brought out</span><span class="small">Safe A → S1</span></div>
-      <div class="row"><span>29 Dec 20:40 · day close</span><span class="small">S1 → Safe A</span></div>
+      <div class="row"><span>Today 10:05 · dabba put back</span><span class="small">Counter → Daraj 1</span></div>
+      <div class="row"><span>29 Dec 20:40 · day close</span><span class="small">weighed, matched</span></div>
       <div class="row"><span>27 Dec · shown, returned</span><span class="small">Ravi</span></div>
       <div class="row"><span>20 Dec · added</span><span class="small">from Wholesaler A</span></div>
     </div>
@@ -119,6 +127,37 @@
       <div><div class="big">S1-T3</div><div>Rings 22K</div><div class="small">Showcase 1 · holds 40</div></div>
     </div>
     <div class="small">Stuck on the tray. Item tags stay as they are now.</div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>7. One dabba</figcaption>
+  <div class="phone">
+    <div class="row"><strong>D-014 · Payal (laal dabba)</strong><span class="small">silver</span></div>
+    <div class="small">Strong room › Tijori 1 › Daraj 2 · seal none</div>
+    <div class="box soft"><div class="row"><span>42 pieces · 2 pudiya</span><b>1,862.400 g</b></div><div class="small">Empty dabba 240.000 g · pudiya 4.400 g · pieces 1,618.000 g</div></div>
+    <div class="box">
+      <div class="small">Weigh closed</div>
+      <div class="row"><span>Scale shows</span><b>1,823.900 g</b></div>
+      <div class="row"><span class="bad">▲ Short 38.500 g</span><span></span></div>
+      <div class="small">NJ-000207 payal weighs 38.500 g. Look for it first.</div>
+    </div>
+    <div class="btns"><span class="btn main">Fill (scan pieces)</span><span class="btn">Move dabba</span><span class="btn">Lid slip</span></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>8. Making places and dabbas</figcaption>
+  <div class="phone">
+    <strong>Add inside Tijori 1</strong>
+    <div class="field"><span>Kind</span><b>Daraj ▾</b></div>
+    <div class="field"><span>How many</span><b>4</b></div>
+    <div class="box soft"><div class="small">Makes TJ1-D1, TJ1-D2, TJ1-D3, TJ1-D4</div></div>
+    <strong>Add inside Daraj 2</strong>
+    <div class="field"><span>Kind</span><b>Dabba ▾</b></div>
+    <div class="field"><span>How many</span><b>10</b></div>
+    <div class="field"><span>Holds</span><b>Silver · Payal</b></div>
+    <div class="btns"><span class="btn main">Create and print labels</span></div>
   </div>
 </figure>
 
