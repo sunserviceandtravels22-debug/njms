@@ -324,6 +324,12 @@ async function handlePOST(req: NextRequest) {
       });
     }
 
+    // A new name is saved as a vendor, so there is one account for each
+    const vendorName = String(vendorId).trim();
+    if (!(await db.tradePartner.findFirst({ where: { partnerType: 'GIRVI_VENDOR', OR: [{ name: vendorName }, { id: vendorName }] } }))) {
+      await db.tradePartner.create({ data: { partnerType: 'GIRVI_VENDOR', name: vendorName.slice(0, 120), defaultRatePerMonthPct: (Number(rateBp) || 150) / 100 } });
+    }
+
     const generatedLoanNo = loanNo?.trim() || (await dayNumber(db, 'RPL', 'vendor_loan'));
     const pm = (paymentMode || 'BANK').toUpperCase();
     const payModeEnum = pm === 'CASH' ? PayMode.CASH : pm === 'UPI' ? PayMode.UPI : PayMode.BANK;

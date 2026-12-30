@@ -2,6 +2,7 @@
 // One list of everything that needs a person, read from the records each time. Nothing
 // about a matter is copied, so it cannot go stale: it leaves when its cause is gone.
 import { todayInIndia } from '@/domain/dates';
+import { instalmentState } from '@/domain/credit/standing';
 import { judge } from '@/domain/inventory/tray';
 import { shopRulesFrom } from '@/domain/settings/shopRules';
 import { shopInfoFrom } from '@/domain/settings/shopInfo';
@@ -66,6 +67,19 @@ export const WORK_RULES: Rule[] = [
             next: nextStep(days, ctx.rules.udhariStepDays, ['Send a message', 'Call', 'Call and take a promise', 'Visit', 'Owner decides']),
           }),
         ];
+      });
+    },
+  },
+  {
+    id: 'instalment',
+    label: 'Instalment missed',
+    group: 'COLLECT',
+    async run(ctx) {
+      const rows = await db.customerCredit.findMany({ where: { status: { in: ['OPEN', 'PARTIAL'] }, instalmentPaise: { not: null }, disputedNote: null }, include: { customer: PERSON } });
+      return rows.flatMap((c) => {
+        const plan = instalmentState({ eachPaise: Number(c.instalmentPaise), everyDays: c.instalmentEveryDays ?? 30, start: iso(c.instalmentStart ?? c.agreementDate) }, Number(c.principalPaise), Number(c.paidPrincipalPaise), ctx.today);
+        if (!plan.missed) return [];
+        return [one(c.id, 'TODAY', `${c.customer.name} · ${plan.missed} instalment(s) missed`, `Udhari ${c.creditNo}, ${rs(Number(c.instalmentPaise))} each`, `/customers/${c.customerId}#UDHARI`, { ...person(c.customer), amountPaise: plan.missed * Number(c.instalmentPaise) })];
       });
     },
   },

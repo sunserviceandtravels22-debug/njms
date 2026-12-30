@@ -3,6 +3,7 @@
 import { DraftBanner } from '@/components/common/DraftBanner';
 import { useDraft } from '@/lib/useDraft';
 import { VendorPayments } from '@/components/repledge/VendorPayments';
+import { VendorAccounts } from '@/components/repledge/VendorAccounts';
 import { VendorSlip } from '@/components/repledge/VendorSlip';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -69,7 +70,7 @@ export default function VendorGirviPage() {
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab') === 'waiting-queue' ? 'QUEUE' : 'PACKETS';
 
-  const [activeTab, setActiveTab] = useState<'PACKETS' | 'LOTS' | 'QUEUE' | 'MARGIN'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'PACKETS' | 'LOTS' | 'QUEUE' | 'MARGIN' | 'VENDORS'>(initialTab);
   const [loans, setLoans] = useState<any[]>([]);
   const [vaultLocations, setVaultLocations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -613,6 +614,16 @@ export default function VendorGirviPage() {
       </div>
 
       {/* TAB 1: VENDOR LOTS */}
+      <button
+        type="button"
+        onClick={() => setActiveTab('VENDORS')}
+        className={`min-h-[44px] px-4 rounded-lg border text-sm font-medium ${activeTab === 'VENDORS' ? 'bg-primary text-white border-primary' : 'bg-surface border-border text-text-muted'}`}
+      >
+        Vendor accounts
+      </button>
+
+      {activeTab === 'VENDORS' && <VendorAccounts />}
+
       {activeTab === 'PACKETS' && <PacketBoard />}
 
       {activeTab === 'LOTS' && (

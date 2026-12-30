@@ -18,6 +18,8 @@ import { girviRatesAndLimit, heldValuePaise } from '@/server/services/girviPosit
 import { leverage } from '@/domain/girvi/leverage';
 import { writeLog } from '@/server/services/activityLog';
 import { receiveGirviMoney } from '@/server/services/girviReceipts';
+import { receivePayment } from '@/server/services/udhariPayments';
+import { udhariDue } from '@/server/services/udhariDue';
 import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
@@ -231,7 +233,9 @@ async function handlePOST(req: NextRequest) {
       nomineePhone,
       presenter,
       guardian,
+      setOffUdhariRupees = 0,
     } = body;
+    const setOff = rupeesToPaise(Math.max(0, parseFloat(setOffUdhariRupees) || 0));
     const interestNow = rupeesToPaise(Math.max(0, parseFloat(interestNowRupees) || 0));
     const charge = rupeesToPaise(Math.max(0, parseFloat(chargeRupees) || 0));
     // Zero interest is allowed and stays zero
@@ -286,6 +290,7 @@ async function handlePOST(req: NextRequest) {
     }
 
     const principalPaise = rupeesToPaise(pRupees);
+    if (setOff > principalPaise) return NextResponse.json({ ok: false, error: 'Udhari cleared cannot be more than the loan' }, { status: 400 });
     const lDate = loanDate ? new Date(loanDate) : new Date(todayInIndia());
     const defaultDueDate = new Date(lDate);
     defaultDueDate.setFullYear(defaultDueDate.getFullYear() + 2);
@@ -606,6 +611,21 @@ async function handlePOST(req: NextRequest) {
             { accountCode: '3005', debitPaise: 0n, creditPaise: charge },
           ],
         });
+      }
+
+      // Old udhari cleared out of this money: the loan is paid out in full, and the udhari received back
+      if (setOff > 0n && !openingRecord) {
+        let left = setOff;
+        const credits = await tx.customerCredit.findMany({ where: { customerId: resolvedCustomerId, status: { in: ['OPEN', 'PARTIAL'] }, disputedNote: null }, include: { payments: true }, orderBy: { promiseDate: 'asc' } });
+        for (const credit of credits) {
+          if (left <= 0n) break;
+          const due = udhariDue(credit, todayInIndia()).totalPaise;
+          const amount = left < due ? left : due;
+          if (amount <= 0n) continue;
+          await receivePayment(tx, { creditId: credit.id, userId: user.id, isOwner: user.role === 'OWNER', roundOffPaise: 0n, choice: 'INTEREST_FIRST', amountPaise: amount, mode: 'CASH', notes: `Cleared from girvi ${newLoan.loanNo}` });
+          left -= amount;
+        }
+        if (left > 0n) throw new Error('There is less udhari than the amount to clear');
       }
 
       // 4. Central 5-Ledger Protocol Posting (HELD_FOR_OTHERS)

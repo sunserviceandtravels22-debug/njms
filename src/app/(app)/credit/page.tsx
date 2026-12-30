@@ -1,5 +1,6 @@
 'use client';
 
+import { UdhariBoard } from '@/components/credit/UdhariBoard';
 import { DraftBanner } from '@/components/common/DraftBanner';
 import { useDraft } from '@/lib/useDraft';
 import { PaperButton } from '@/components/papers/PaperButton';
@@ -643,6 +644,8 @@ export default function CustomerKhata360Page() {
             </button>
           </div>
         </div>
+
+        <UdhariBoard onChanged={fetchCredits} />
 
         {/* Multi-colour KPI Summary Bar */}
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

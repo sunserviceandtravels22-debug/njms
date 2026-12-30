@@ -10,6 +10,7 @@ import { calculateGirviItemValuation, parsePurityToPctAndPpt } from '@/domain/gi
 import { packetFigures } from '@/domain/repledge/packetMeter';
 import { getLiveDashboardRates } from '@/server/services/dailyRates';
 import { girviAccounts } from '@/server/services/girviAccount';
+import { vendorAccounts } from '@/server/services/vendorInterest';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,29 @@ export async function GET() {
     girviAccounts(loans, new Date(todayInIndia())),
     getLiveDashboardRates(),
   ]);
+
+  // Real dates: what each side has run up since the packet went out
+  const lots = [...new Map(links.map((l) => [l.loanId, l.loan])).values()];
+  const [owedByLot, allLinks] = await Promise.all([
+    vendorAccounts(db, lots, todayInIndia()),
+    db.repledgeLink.findMany({ where: { loanId: { in: lots.map((l) => l.id) }, returnedOn: null } }),
+  ]);
+  const earned = new Map<string, number>();
+  for (const link of links) {
+    const loan = loans.find((l) => l.id === link.girviId)!;
+    const sentOn = link.sentOn ?? link.loan.date ?? link.loan.createdAt;
+    const [then, lotThen, paid, lotPaid] = await Promise.all([
+      girviAccounts([loan], sentOn),
+      vendorAccounts(db, [link.loan], sentOn.toISOString().slice(0, 10)),
+      db.payment.findMany({ where: { refType: 'GIRVI', refId: loan.loanNo, flowKind: 'GIRVI_INTEREST_IN', reversedOfId: null, businessDate: { gt: sentOn } } }),
+      db.payment.findMany({ where: { refType: 'REPLEDGE', refId: link.loanId, flowKind: 'REPLEDGE_INTEREST_OUT', reversedOfId: null, businessDate: { gt: sentOn } } }),
+    ]);
+    const total = allLinks.filter((l) => l.loanId === link.loanId).reduce((n, l) => n + Number(l.allocatedPrincipalPaise), 0);
+    const share = total > 0 ? Number(link.allocatedPrincipalPaise) / total : 1;
+    const customer = Number(accounts.get(loan.id)!.interestDuePaise - then.get(loan.id)!.interestDuePaise) + paid.reduce((n, p) => n + Number(p.amountPaise), 0);
+    const vendor = (Number(owedByLot.get(link.loanId)!.interestDuePaise - lotThen.get(link.loanId)!.interestDuePaise) + lotPaid.reduce((n, p) => n + Number(p.amountPaise), 0)) * share;
+    earned.set(link.id, Math.round(customer - vendor) / 100);
+  }
 
   const rows = loans.map((loan) => {
     const link = links.find((l) => l.girviId === loan.id) ?? null;
@@ -57,7 +81,30 @@ export async function GET() {
       vendorRatePct,
       valuePaise: rupeesToPaise(valueRupees),
     });
+    // Pay-off of one packet: its share of the principal and of the interest still owed on the lot
+    let payOffRupees = 0;
+    if (link) {
+      const out = allLinks.filter((l) => l.loanId === link.loanId);
+      const total = out.reduce((n, l) => n + l.allocatedPrincipalPaise, 0n);
+      const lot = owedByLot.get(link.loanId)!;
+      const mayStay = total - link.allocatedPrincipalPaise;
+      const principalPart = lot.principalOpenPaise > mayStay ? lot.principalOpenPaise - mayStay : 0n;
+      const interestPart = out.length === 1 || total === 0n ? lot.interestDuePaise : (lot.interestDuePaise * link.allocatedPrincipalPaise) / total;
+      payOffRupees = paiseToRupees(principalPart + interestPart);
+    }
+    const warnings: string[] = [];
+    if (link) {
+      if (vendorRatePct >= Number(loan.interestRatePerMonthPct)) warnings.push('the vendor charges as much as you do, or more');
+      if (link.allocatedPrincipalPaise > account.totalPayablePaise) warnings.push('the vendor gave more than the customer owes');
+      if (link.loan.dueDate && loan.dueDate && link.loan.dueDate < loan.dueDate) warnings.push('the vendor’s date comes before the customer’s');
+    }
+
     return {
+      consent: !loan.notes?.includes('RepledgeConsent: NO'),
+      dueDate: loan.dueDate ? loan.dueDate.toISOString().slice(0, 10) : null,
+      payOffRupees,
+      earnedRupees: link ? (earned.get(link.id) ?? 0) : 0,
+      warnings,
       girviId: loan.id,
       loanNo: loan.loanNo,
       customer: loan.customer.name,

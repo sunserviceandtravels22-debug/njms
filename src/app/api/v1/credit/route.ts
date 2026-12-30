@@ -222,6 +222,7 @@ async function handlePOST(req: NextRequest) {
 
     const body = await req.json();
     const { customerId, amountRupees, paymentMode = 'CASH', notes } = body;
+    const chosen: string[] = Array.isArray(body.creditIds) ? body.creditIds.map(String) : [];
 
     const amt = parseFloat(amountRupees);
     if (!amt || amt <= 0) {
@@ -237,7 +238,8 @@ async function handlePOST(req: NextRequest) {
       where: { id: customerId },
       include: {
         customerCredits: {
-          where: { status: { notIn: [CreditStatus.CLOSED, CreditStatus.WRITTEN_OFF] } },
+          // A disputed entry is left alone unless it is picked by name
+          where: { status: { notIn: [CreditStatus.CLOSED, CreditStatus.WRITTEN_OFF] }, ...(chosen.length ? { id: { in: chosen } } : { disputedNote: null }) },
           orderBy: { promiseDate: 'asc' },
         },
       },
@@ -251,6 +253,7 @@ async function handlePOST(req: NextRequest) {
     const limit = await roundOffPaise();
 
     // One transaction: oldest dues first, anything extra stays as the customer's advance
+    const receipts: Array<{ receiptNo: string | null; paymentId: string; rupees: number }> = [];
     const payment = await runInTransaction(async (tx) => {
       let remaining = pAmt;
       for (const account of cust.customerCredits) {
@@ -259,7 +262,7 @@ async function handlePOST(req: NextRequest) {
         const due = udhariDue(full, todayInIndia()).totalPaise;
         const part = remaining < due ? remaining : due;
         if (part <= 0n) continue;
-        await receivePayment(tx, {
+        const { creditPayment } = await receivePayment(tx, {
           creditId: account.id,
           userId: user.id,
           isOwner: false,
@@ -269,6 +272,7 @@ async function handlePOST(req: NextRequest) {
           mode,
           notes: notes || 'General Khata Collection',
         });
+        receipts.push({ receiptNo: creditPayment.receiptNo, paymentId: creditPayment.id, rupees: Number(part) / 100 });
         remaining -= part;
       }
 
@@ -314,8 +318,10 @@ async function handlePOST(req: NextRequest) {
       ok: true,
       message: `Successfully collected ₹${amt.toLocaleString('en-IN')}`,
       paymentId: payment.id,
+      data: receipts,
     });
   } catch (error: any) {
+    if (error?.name === 'UdhariError') return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
     console.error('Record credit payment error:', error);
     return NextResponse.json({ ok: false, error: 'Failed to record credit payment' }, { status: 500 });
   }

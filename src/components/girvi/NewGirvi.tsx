@@ -78,6 +78,8 @@ export function NewGirvi({
   const [places, setPlaces] = useState<Array<{ id: string; path: string; code: string | null; purpose: string; type: string }>>([]);
   const [suggest, setSuggest] = useState<{ most: number; usual: number; careful: number } | null>(null);
   const [drawer, setDrawer] = useState<number | null>(null);
+  const [udhari, setUdhari] = useState(0);
+  const [clearUdhari, setClearUdhari] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const saveKey = useRef(crypto.randomUUID());
@@ -144,6 +146,16 @@ export function NewGirvi({
     return () => clearTimeout(timer);
   }, [customer?.id, value, goldValue]);
 
+  useEffect(() => {
+    setUdhari(0);
+    setClearUdhari(false);
+    if (!customer?.id) return;
+    fetch(`/api/v1/customers/${customer.id}/position`, { credentials: 'include' })
+      .then((r) => r.json())
+      .then((j) => j.ok && setUdhari((j.data.input?.udhariPaise ?? 0) / 100))
+      .catch(() => undefined);
+  }, [customer?.id]);
+
   const update = (id: string, patch: Partial<Ornament>) => setOrnaments((list) => list.map((o) => (o.id === id ? { ...o, ...patch } : o)));
   const risky = customer && ((customer as any).tag === 'BLOCKED' || (customer as any).tag === 'RISK');
 
@@ -188,6 +200,7 @@ export function NewGirvi({
           interestNowRupees: Number(terms.interestNow) || 0,
           chargeRupees: Number(terms.charge) || 0,
           openingRecord: terms.opening,
+          setOffUdhariRupees: clearUdhari ? Math.min(udhari, principal) : 0,
           packetSealNo: more.seal,
           repledgeConsent: more.consent,
           nomineeName: more.nomineeName,
@@ -377,7 +390,13 @@ export function NewGirvi({
                       <label key={k} className="text-xs text-muted">{k === 'upi' ? 'UPI' : k === 'bank' ? 'Bank' : 'Cash'} (₹)<input className={field} type="number" inputMode="decimal" value={pay[k]} placeholder={k === 'cash' ? String(principal) : ''} onChange={(e) => setPay({ ...pay, [k]: e.target.value })} /></label>
                     ))}
                   </div>
-                  {drawer !== null && cashOut > drawer && (
+                  {udhari > 0 && (
+                    <label className={tick}>
+                      <input type="checkbox" className="w-5 h-5" checked={clearUdhari} onChange={(e) => setClearUdhari(e.target.checked)} />
+                      Clear udhari {rs(Math.min(udhari, principal))} out of this money (they take {rs(principal - Math.min(udhari, principal))})
+                    </label>
+                  )}
+                  {drawer !== null && cashOut - (clearUdhari ? Math.min(udhari, principal) : 0) > drawer && (
                     <p className="text-sm text-danger">The drawer should hold {rs(drawer)}, less than {rs(cashOut)} in cash. Use bank or UPI, or check the drawer.</p>
                   )}
                 </>

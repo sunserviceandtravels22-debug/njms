@@ -2,7 +2,7 @@
 // Implements: FR-VGR-03 | Screen: S-55 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §8
 import React, { useEffect, useState } from 'react';
 
-type Filter = 'US' | 'VENDOR' | 'WAITING' | 'ALL';
+type Filter = 'US' | 'VENDOR' | 'WAITING' | 'SEND' | 'ALL';
 const money = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
 export default function PacketBoard() {
@@ -24,10 +24,13 @@ export default function PacketBoard() {
     US: (r) => !r.vendor,
     VENDOR: (r) => Boolean(r.vendor),
     WAITING: (r) => Boolean(r.recall && r.recall !== 'RELEASED'),
+    // Worth sending: agreed, with us, and not due within a month
+    SEND: (r) => !r.vendor && r.consent && (!r.dueDate || Date.parse(r.dueDate) > Date.now() + 30 * 86_400_000),
     ALL: () => true,
   };
-  const labels: Record<Filter, string> = { US: 'With us', VENDOR: 'With vendor', WAITING: 'Waiting to come back', ALL: 'All' };
-  const shown = rows.filter(match[filter]);
+  const labels: Record<Filter, string> = { US: 'With us', VENDOR: 'With vendor', WAITING: 'Waiting to come back', SEND: 'Good to send', ALL: 'All' };
+  // Best first: well covered, and earning the most
+  const shown = rows.filter(match[filter]).sort((a, b) => (filter === 'SEND' ? (a.customerLtvPct ?? 100) - (b.customerLtvPct ?? 100) || b.customerRatePct - a.customerRatePct : 0));
   const out = rows.filter(match.VENDOR);
   const sum = (list: any[], key: string) => list.reduce((n, r) => n + r[key], 0);
 
@@ -105,9 +108,15 @@ export default function PacketBoard() {
                       <dd className="text-right tabular-nums">{money(r.monthlySpreadRupees)}</dd>
                       <dt className="text-text-muted">Days with vendor</dt>
                       <dd className="text-right tabular-nums">{r.daysWithVendor}</dd>
+                      <dt className="text-text-muted">Earned since it went</dt>
+                      <dd className="text-right tabular-nums">{money(r.earnedRupees)}</dd>
+                      <dt className="text-ink font-medium">To get it back</dt>
+                      <dd className="text-right tabular-nums text-ink font-medium">{money(r.payOffRupees)}</dd>
                     </>
                   )}
                 </dl>
+                {r.warnings.length > 0 && <p className="text-xs text-danger">⚠ {r.warnings.join(' · ')}</p>}
+                {!r.consent && !r.vendor && <p className="text-xs text-muted">The customer did not agree to a financier.</p>}
               </li>
             );
           })}

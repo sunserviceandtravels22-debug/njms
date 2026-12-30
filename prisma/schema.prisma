@@ -525,6 +525,7 @@ model Customer {
   creditLimitPaise    BigInt       @default(0)
   lendLimitBp         Int? // own lending limit for a trusted customer
   lendLimitReason     String?      @db.VarChar(255)
+  standingOverride    String?      @db.VarChar(8) // GOOD | WATCH | STOP, set by the owner
   notes               String?      @db.Text
   createdById         String
   createdAt           DateTime     @default(now())
@@ -1670,6 +1671,10 @@ model CustomerCredit {
   termsHistory              String?         @db.Text // earlier terms, each with the day it stopped applying
   writtenOffAt              DateTime?       @db.Date
   writtenOffPaise           BigInt          @default(0)
+  instalmentPaise           BigInt? // agreed plan: this much, every so many days
+  instalmentEveryDays       Int?
+  instalmentStart           DateTime?       @db.Date
+  disputedNote              String?         @db.VarChar(255) // held back from collecting
   payments                  CreditPayment[]
 
   @@index([customerId, status])
