@@ -1,3 +1,5 @@
+import { todayInIndia } from '@/domain/dates';
+import { vendorOwed } from '@/server/services/vendorInterest';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
@@ -147,11 +149,13 @@ async function handlePOST(req: NextRequest) {
       }
 
       const otherOpenLinks = link.loan.links.filter((l) => l.id !== link.id && !l.returnedOn);
+      const owed = await vendorOwed(tx, link.loan, todayInIndia());
+      const closes = otherOpenLinks.length === 0 && owed.principalPaise === 0n && owed.interestPaise === 0n;
       await tx.repledgeLoan.update({
         where: { id: link.loanId },
         data: {
-          status: otherOpenLinks.length === 0 ? RepledgeStatus.CLOSED : RepledgeStatus.PARTIAL,
-          closedAt: otherOpenLinks.length === 0 ? now : undefined,
+          status: closes ? RepledgeStatus.CLOSED : RepledgeStatus.PARTIAL,
+          closedAt: closes ? now : undefined,
         },
       });
 

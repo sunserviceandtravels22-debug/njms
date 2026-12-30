@@ -105,7 +105,7 @@ export default function VendorGirviPage() {
   const [searchResults, setSearchResults] = useState<RepledgeSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [selectedGirviIds, setSelectedGirviIds] = useState<Set<string>>(new Set());
-  const [vendorName, setVendorName] = useState('Sharma Jewellers / Vendor');
+  const [vendorName, setVendorName] = useState('');
   const [vendorRate, setVendorRate] = useState('1.25');
   const [vendorPayMode, setVendorPayMode] = useState<'BANK' | 'CASH' | 'UPI'>('BANK');
   const [vendorAmount, setVendorAmount] = useState('');
@@ -286,6 +286,10 @@ export default function VendorGirviPage() {
 
   const handleCreateRePledge = async () => {
     if (selectedGirviIds.size === 0) return;
+    if (!vendorName.trim()) {
+      alert('Choose the vendor');
+      return;
+    }
     if (!(parseFloat(vendorAmount) > 0)) {
       alert('Enter the amount received from the vendor');
       return;
@@ -341,7 +345,7 @@ export default function VendorGirviPage() {
     setSettleVarianceReason('');
   };
 
-  const handleSettleSubmit = async () => {
+  const handleSettleSubmit = async (extra?: { overrideReason?: string; writeOffReason?: string }) => {
     if (!settleTarget) return;
     setSettling(true);
     try {
@@ -363,6 +367,7 @@ export default function VendorGirviPage() {
           paymentMode: settleMode,
           returnToLocationId: returnVaultId || undefined,
           notes: `Settled with Vendor ${settleTarget.vendorId}.`,
+          ...extra,
         }),
       });
       const json = await res.json();
@@ -371,6 +376,9 @@ export default function VendorGirviPage() {
         setSettleTarget(null);
         fetchLoans();
         fetchWaitingQueue();
+      } else if (json.code === 'SHORT_PACKET') {
+        const reason = window.prompt(`${json.error}\n\nTo release it anyway (owner only), type the reason:`);
+        if (reason?.trim()) await handleSettleSubmit({ ...extra, overrideReason: reason.trim() });
       } else {
         alert(json.error || 'Failed to settle');
       }
@@ -1037,7 +1045,18 @@ export default function VendorGirviPage() {
             </div>
             <div className="flex gap-2 pt-2">
               <button onClick={() => setSettleTarget(null)} className="flex-1 py-2 border border-border rounded-lg">Cancel</button>
-              <button onClick={handleSettleSubmit} disabled={settling} className="flex-1 py-2 bg-primary text-white rounded-lg font-medium">
+              <button
+                type="button"
+                disabled={settling}
+                className="flex-1 min-h-[44px] py-2 border border-border text-text rounded-lg"
+                onClick={() => {
+                  const reason = window.prompt('Close this lot and write off any interest still unpaid (owner only). Why?');
+                  if (reason?.trim()) handleSettleSubmit({ writeOffReason: reason.trim() });
+                }}
+              >
+                Write off & close
+              </button>
+              <button onClick={() => handleSettleSubmit()} disabled={settling} className="flex-1 py-2 bg-primary text-white rounded-lg font-medium">
                 {settling ? 'Settling...' : 'Confirm Settlement'}
               </button>
             </div>

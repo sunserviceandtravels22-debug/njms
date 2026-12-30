@@ -1,4 +1,4 @@
-import { principalPaid, vendorPayments } from '@/server/services/vendorInterest';
+import { vendorOwed } from '@/server/services/vendorInterest';
 import { todayInIndia } from '@/domain/dates';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
@@ -20,6 +20,8 @@ import { guard } from '@/server/guard';
 import { dayNumber } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
+
+const rs = (p: bigint) => `₹${(Number(p) / 100).toLocaleString('en-IN')}`;
 
 async function handlePOST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -44,7 +46,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const iPaid = BigInt(interestPaidPaise || 0);
     const totalPaid = pPaid + iPaid;
 
-    if (totalPaid <= BigInt(0)) {
+    if (pPaid < 0n || iPaid < 0n || (totalPaid <= 0n && !body.linkId && !body.writeOffReason)) {
       return NextResponse.json({ ok: false, error: 'Settlement amount must be greater than zero' }, { status: 400 });
     }
 
@@ -64,6 +66,40 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     }
 
     const setDate = settlementDate ? new Date(settlementDate) : new Date(todayInIndia());
+
+    const owed = await vendorOwed(db, repledgeLoan, setDate.toISOString().slice(0, 10));
+    if (pPaid > owed.principalPaise) {
+      return NextResponse.json({ ok: false, error: `Only ${rs(owed.principalPaise)} of principal is owed on this lot` }, { status: 400 });
+    }
+    const principalAfter = owed.principalPaise - pPaid;
+    const interestAfter = owed.interestPaise > iPaid ? owed.interestPaise - iPaid : 0n;
+    const overrideReason = String(body.overrideReason || '').trim();
+    const writeOffReason = String(body.writeOffReason || '').trim();
+    if ((overrideReason || writeOffReason) && user.role !== 'OWNER') {
+      return NextResponse.json({ ok: false, error: 'Only the owner can do this' }, { status: 403 });
+    }
+    if (writeOffReason && principalAfter > 0n) {
+      return NextResponse.json({ ok: false, error: 'The principal must be paid in full before the lot is closed' }, { status: 400 });
+    }
+
+    // A packet comes back only against its own share of the principal and interest
+    let shortNote = '';
+    if (body.linkId) {
+      const out = repledgeLoan.links.filter((l) => !l.returnedOn);
+      const packet = out.find((l) => l.id === body.linkId);
+      if (!packet) return NextResponse.json({ ok: false, error: 'This packet is not with the vendor' }, { status: 400 });
+      const total = out.reduce((n, l) => n + l.allocatedPrincipalPaise, 0n);
+      const mayStay = total - packet.allocatedPrincipalPaise;
+      const principalNeeded = owed.principalPaise > mayStay ? owed.principalPaise - mayStay : 0n;
+      const interestNeeded = out.length === 1 || total === 0n ? owed.interestPaise : (owed.interestPaise * packet.allocatedPrincipalPaise) / total;
+      if (pPaid < principalNeeded || (iPaid < interestNeeded && !writeOffReason)) {
+        const needed = `pay ${rs(principalNeeded)} principal and ${rs(interestNeeded)} interest`;
+        if (!overrideReason) {
+          return NextResponse.json({ ok: false, code: 'SHORT_PACKET', error: `To take this packet back, ${needed}.` }, { status: 409 });
+        }
+        shortNote = `Packet released short (${needed}): ${overrideReason}`;
+      }
+    }
 
     // Determine target location for returned items if closing
     let vaultLocationId = returnToLocationId;
@@ -94,9 +130,8 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
 
       // 2. Compute total principal paid so far including this settlement
       const releaseLinkId: string | undefined = body.linkId;
-      // Only principal pays off the loan; interest paid does not
-      const paidBefore = principalPaid(await vendorPayments(tx, [id]));
-      const isFullySettled = paidBefore + pPaid >= repledgeLoan.principalPaise;
+      // Nothing left to pay, or the owner has written off what interest remained
+      const isFullySettled = principalAfter === 0n && (interestAfter === 0n || Boolean(writeOffReason));
 
       let newStatus = repledgeLoan.status;
       if (releaseLinkId) {
@@ -126,7 +161,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
           }
         }
         const remainingLinks = repledgeLoan.links.filter((l) => l.id !== releaseLinkId && !l.returnedOn);
-        newStatus = remainingLinks.length === 0 ? RepledgeStatus.CLOSED : RepledgeStatus.PARTIAL;
+        newStatus = remainingLinks.length === 0 && isFullySettled ? RepledgeStatus.CLOSED : RepledgeStatus.PARTIAL;
       } else if (isFullySettled) {
         newStatus = RepledgeStatus.CLOSED;
 
@@ -160,7 +195,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
             });
           }
         }
-      } else if (pPaid > BigInt(0)) {
+      } else if (totalPaid > 0n) {
         newStatus = RepledgeStatus.PARTIAL;
       }
 
@@ -178,7 +213,10 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
           type: newStatus === RepledgeStatus.CLOSED ? RepledgeEventType.CLOSE : RepledgeEventType.SETTLEMENT,
           amountPaise: totalPaid,
           date: setDate,
-          note: notes || `Settlement paid to ${repledgeLoan.vendorId}`,
+          note: [writeOffReason && interestAfter > 0n ? `Interest ${rs(interestAfter)} written off: ${writeOffReason}` : '', shortNote, notes || `Settlement paid to ${repledgeLoan.vendorId}`]
+            .filter(Boolean)
+            .join(' · ')
+            .slice(0, 190),
           byUserId: user.id,
         },
       });
@@ -221,7 +259,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       if (iPaid > 0n) glLines.push({ accountCode: '4004', debitPaise: iPaid, creditPaise: 0n });
       glLines.push({ accountCode: glAccountForPayMode(paymentMode), debitPaise: 0n, creditPaise: totalPaid });
 
-      await GlPostingService.postJournalEntry(tx, {
+      if (totalPaid > 0n) await GlPostingService.postJournalEntry(tx, {
         journalDate: setDate,
         refType: 'REPLEDGE_SETTLE',
         refId: voucherNo,
@@ -235,7 +273,9 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         entityType: 'REPLEDGE_LOAN',
         entityId: id,
         action: 'VENDOR_LOAN_SETTLED',
-        after: { loanNo: repledgeLoan.loanNo, totalPaidPaise: totalPaid.toString(), newStatus },
+        after: { loanNo: repledgeLoan.loanNo, totalPaidPaise: totalPaid.toString(), newStatus, interestWrittenOffPaise: writeOffReason ? interestAfter.toString() : '0' },
+        severity: shortNote || writeOffReason ? 'WARN' : undefined,
+        reasonText: overrideReason || writeOffReason || undefined,
         userId: user.id,
         tx,
       });

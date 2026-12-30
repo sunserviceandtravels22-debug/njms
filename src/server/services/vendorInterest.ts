@@ -60,3 +60,9 @@ export async function vendorAccounts(client: Client, loans: RepledgeLoan[], asOf
     }),
   );
 }
+
+/** Principal and interest still owed on one lot. A lot is closed only when both are nil. */
+export async function vendorOwed(client: Client, loan: RepledgeLoan, asOfDate: string) {
+  const account = (await vendorAccounts(client, [loan], asOfDate)).get(loan.id)!;
+  return { principalPaise: account.principalOpenPaise, interestPaise: account.interestDuePaise };
+}

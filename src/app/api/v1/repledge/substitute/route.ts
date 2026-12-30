@@ -94,6 +94,13 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Substituted Girvi loan not found' }, { status: 404 });
     }
 
+    if (!['ACTIVE', 'PARTIAL', 'OVERDUE'].includes(substitutedGirvi.status)) {
+      return NextResponse.json(
+        { ok: false, error: `Only open girvi can go to a vendor. ${substitutedGirvi.loanNo} is ${substitutedGirvi.status.toLowerCase()}.` },
+        { status: 409 },
+      );
+    }
+
     // Check if substituted girvi is already repledged
     const existingRepledgeLink = await db.repledgeLink.findFirst({
       where: {

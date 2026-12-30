@@ -157,7 +157,7 @@ export async function GET(req: NextRequest) {
         totalGrossWeightMg,
         totalNetWeightMg,
         financierMonthlyInterestPaise: vendorMonthlyInterestPaise.toString(),
-        interestDuePaise: accounts.get(l.id)!.interestDuePaise.toString(),
+        interestDuePaise: l.status === 'CLOSED' ? '0' : accounts.get(l.id)!.interestDuePaise.toString(),
         principalOpenPaise: accounts.get(l.id)!.principalOpenPaise.toString(),
         vendorMonthlyInterestPaise: vendorMonthlyInterestPaise.toString(),
         customerMonthlyInterestPaise: customerMonthlyInterestPaise.toString(),
@@ -232,6 +232,14 @@ async function handlePOST(req: NextRequest) {
 
     if (girviIdsToLink.length > 0 && girviLoans.length !== girviIdsToLink.length) {
       return NextResponse.json({ ok: false, error: 'One or more selected Girvi loans not found' }, { status: 404 });
+    }
+
+    const closed = girviLoans.filter((g) => !['ACTIVE', 'PARTIAL', 'OVERDUE'].includes(g.status));
+    if (closed.length > 0) {
+      return NextResponse.json(
+        { ok: false, error: `Only open girvi can go to a vendor. ${closed.map((g) => `${g.loanNo} is ${g.status.toLowerCase()}`).join(', ')}.` },
+        { status: 409 },
+      );
     }
 
     // Prevent double re-pledging any packet currently with a vendor
@@ -348,7 +356,7 @@ async function handlePOST(req: NextRequest) {
             valuePaise: spec.valuePaise,
             offeredPaise: spec.allocatedPaise,
             allocatedPrincipalPaise: spec.allocatedPaise,
-            allocationBasis: girviLoans.length > 1 ? 'PROPORTIONAL' : 'MANUAL',
+            allocationBasis: girviLoans.length > 1 ? 'PRORATA' : 'MANUAL',
             sentOn: repDate,
             status: 'ACTIVE',
           },

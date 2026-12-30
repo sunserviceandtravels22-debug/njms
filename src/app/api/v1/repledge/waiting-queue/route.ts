@@ -9,6 +9,8 @@ import { GlPostingService } from '@/server/services/glPosting';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { Direction, FlowKind, PayMode, PayRefType, RecallStatus } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { girviAccount } from '@/server/services/girviAccount';
+import { GirviError, receiveGirviMoney, reverseGirviReceipt } from '@/server/services/girviReceipts';
 
 export const dynamic = 'force-dynamic';
 
@@ -215,6 +217,10 @@ async function handlePOST(req: NextRequest) {
     const pm = (advancePayMode || 'CASH').toUpperCase();
     const payMode = pm === 'UPI' ? PayMode.UPI : pm === 'BANK' ? PayMode.BANK : PayMode.CASH;
 
+    const girvi = advancePaise > 0n ? await db.girviLoan.findUnique({ where: { id: link.girviId } }) : null;
+    if (advancePaise > 0n && !girvi) return NextResponse.json({ ok: false, error: 'Girvi loan not found' }, { status: 404 });
+    const due = girvi ? (await girviAccount(girvi, new Date(todayInIndia()))).interestDuePaise : 0n;
+
     await db.$transaction(async (tx) => {
       await tx.repledgeLink.update({
         where: { id: link.id },
@@ -224,31 +230,22 @@ async function handlePOST(req: NextRequest) {
         },
       });
 
-      if (advancePaise > 0n) {
-        await tx.payment.create({
-          data: {
-            businessDate: reqAt,
-            refType: PayRefType.GIRVI,
-            refId: link.girviId,
-            direction: Direction.IN,
-            flowKind: FlowKind.GIRVI_PRINCIPAL_IN,
-            mode: payMode,
-            amountPaise: advancePaise,
-            createdById: user.id,
-          },
+      // The money comes off the customer's girvi straight away: interest first, then principal
+      let advanceReceiptNo: string | null = null;
+      if (girvi) {
+        const interestPaise = advancePaise < due ? advancePaise : due;
+        const receipt = await receiveGirviMoney(tx, {
+          loan: girvi,
+          interestPaise,
+          principalPaise: advancePaise - interestPaise,
+          interestDuePaise: due,
+          mode: payMode,
+          date: new Date(todayInIndia()),
+          userId: user.id,
+          note: 'Paid ahead for packet recall',
+          whileWithVendor: true,
         });
-
-        await GlPostingService.postJournalEntry(tx, {
-          journalDate: reqAt,
-          refType: 'WAITING_QUEUE_ADVANCE',
-          refId: link.id,
-          narration: `Customer release advance for vendor recall (${link.loan.vendorId})`,
-          createdById: user.id,
-          lines: [
-            { accountCode: glAccountForPayMode(payMode), debitPaise: advancePaise, creditPaise: 0n },
-            { accountCode: '2007', debitPaise: 0n, creditPaise: advancePaise },
-          ],
-        });
+        advanceReceiptNo = receipt.receiptNo;
       }
 
       await writeLog({
@@ -261,6 +258,7 @@ async function handlePOST(req: NextRequest) {
           promisedDate: promisedDate || reqAt.toISOString().split('T')[0],
           quotedAmountRupees: parseFloat(quotedAmountRupees) || 0,
           advanceTakenRupees: advanceNum,
+          advanceReceiptNo,
           urgent: Boolean(urgent),
           urgentReason: urgentReason || null,
           interestStopPolicy,
@@ -274,6 +272,7 @@ async function handlePOST(req: NextRequest) {
 
     return NextResponse.json({ ok: true, message: 'Added to Vendor Recall Waiting Queue.' });
   } catch (error: any) {
+    if (error instanceof GirviError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
     console.error('Waiting queue POST error:', error);
     return NextResponse.json({ ok: false, error: error.message || 'Failed to add to waiting queue' }, { status: 500 });
   }
@@ -336,7 +335,20 @@ async function handlePATCH(req: NextRequest) {
 
       // Refund advance on cancellation if any was taken
       const advRupees = Number(prevMeta.advanceTakenRupees || 0);
-      if (uiStage === 'CANCELLED' && advRupees > 0) {
+      if (uiStage === 'CANCELLED' && advRupees > 0 && prevMeta.advanceReceiptNo) {
+        // Refunding undoes the receipt, unless the customer leaves the money on the loan
+        const girvi = await tx.girviLoan.findUnique({ where: { id: link.girviId } });
+        const reversed = await tx.payment.count({ where: { note: { startsWith: `${prevMeta.advanceReceiptNo} reversed` } } });
+        if (!body.keepAdvance && !reversed && girvi && girvi.status !== 'REDEEMED') {
+          await reverseGirviReceipt(tx, {
+            loanId: link.girviId,
+            receiptNo: String(prevMeta.advanceReceiptNo),
+            reason: 'Vendor recall cancelled',
+            userId: user.id,
+            refundMode: refundAdvanceMode.toUpperCase() === 'BANK' ? PayMode.BANK : PayMode.CASH,
+          });
+        }
+      } else if (uiStage === 'CANCELLED' && advRupees > 0) {
         const advPaise = rupeesToPaise(advRupees);
         const pm = refundAdvanceMode.toUpperCase() === 'BANK' ? PayMode.BANK : PayMode.CASH;
         await tx.payment.create({
@@ -391,5 +403,5 @@ async function handlePATCH(req: NextRequest) {
   }
 }
 
-export const POST = guard('REPLEDGE_MANAGE', handlePOST);
+export const POST = guard('REPLEDGE_MANAGE', handlePOST, { once: true });
 export const PATCH = guard('REPLEDGE_MANAGE', handlePATCH);

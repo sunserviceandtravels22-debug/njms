@@ -35,6 +35,8 @@ export interface GirviMoneyInput {
   date: Date;
   userId: string;
   note?: string;
+  /** The customer pays ahead to get a packet back from a vendor; the loan closes later, at redemption */
+  whileWithVendor?: boolean;
 }
 
 export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
@@ -42,20 +44,20 @@ export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
   const discount = input.discountPaise ?? 0n;
   if (!OPEN.includes(loan.status)) throw new GirviError(`This loan is already ${loan.status.toLowerCase()}`);
   if (principalPaise < 0n || interestPaise < 0n) throw new GirviError('Amounts cannot be negative');
-  if (principalPaise + interestPaise <= 0n) throw new GirviError('Payment amount must be greater than zero');
+  // Paid ahead in full: closing it takes no further money
+  const paidAlready = loan.principalPaise === 0n && input.interestDuePaise === 0n;
+  if (principalPaise + interestPaise <= 0n && !paidAlready) throw new GirviError('Payment amount must be greater than zero');
   if (principalPaise > loan.principalPaise) throw new GirviError(`Only ${rs(loan.principalPaise)} of principal is open`);
 
   const left = loan.principalPaise - principalPaise;
-  const closes = left === 0n && interestPaise + discount >= input.interestDuePaise;
-  if (left === 0n) {
-    const holds = await findActiveVendorHolds(loan.id, undefined, tx);
-    if (holds.length) {
-      throw new GirviError(
-        `The ornaments are with a vendor (${holds.map((h) => h.repledgeLoanNo).join(', ')}). The full principal can be taken once the packet is back.`,
-        409,
-      );
-    }
+  const holds = left === 0n ? await findActiveVendorHolds(loan.id, undefined, tx) : [];
+  if (holds.length && !input.whileWithVendor) {
+    throw new GirviError(
+      `The ornaments are with a vendor (${holds.map((h) => h.repledgeLoanNo).join(', ')}). The full principal can be taken once the packet is back.`,
+      409,
+    );
   }
+  const closes = left === 0n && !holds.length && interestPaise + discount >= input.interestDuePaise;
 
   const receiptNo = await dayNumber(tx, 'GR', 'girvi_receipt', date);
   const note = `${receiptNo}${input.note?.trim() ? ` · ${input.note.trim()}` : ''}`.slice(0, 255);
@@ -65,7 +67,7 @@ export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
     });
   const principalRow = principalPaise > 0n ? await pay(FlowKind.GIRVI_PRINCIPAL_IN, principalPaise) : null;
   const interestRow = interestPaise > 0n ? await pay(FlowKind.GIRVI_INTEREST_IN, interestPaise) : null;
-  const firstId = (principalRow ?? interestRow)!.id;
+  const firstId = (principalRow ?? interestRow)?.id;
 
   // What each advance gave up is recorded, so a reversal can put it back exactly
   let remaining = principalPaise;
@@ -79,9 +81,11 @@ export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
       where: { id: tranche.id },
       data: { principalOpenPaise: open, status: open === 0n ? 'CLOSED' : 'OPEN', closedAt: open === 0n ? date : null },
     });
-    await tx.paymentAllocation.create({
-      data: { paymentId: firstId, girviId: loan.id, trancheId: tranche.id, principalPaise: take, interestPaise: interestToNote },
-    });
+    if (firstId) {
+      await tx.paymentAllocation.create({
+        data: { paymentId: firstId, girviId: loan.id, trancheId: tranche.id, principalPaise: take, interestPaise: interestToNote },
+      });
+    }
     interestToNote = 0n;
     remaining -= take > remaining ? remaining : take;
   }
@@ -116,7 +120,7 @@ export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
     },
   });
 
-  await GlPostingService.postJournalEntry(tx, {
+  if (principalPaise + interestPaise > 0n) await GlPostingService.postJournalEntry(tx, {
     journalDate: date,
     refType: closes ? 'GIRVI_REDEEM' : 'GIRVI_PAYMENT',
     refId: loan.loanNo,
@@ -150,7 +154,7 @@ export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
 }
 
 /** Takes back one receipt: the money, the principal and the books, leaving both lines on record. */
-export async function reverseGirviReceipt(tx: Tx, input: { loanId: string; receiptNo: string; reason: string; userId: string }) {
+export async function reverseGirviReceipt(tx: Tx, input: { loanId: string; receiptNo: string; reason: string; userId: string; refundMode?: PayMode }) {
   if (!input.reason.trim()) throw new GirviError('Say why this receipt is being reversed');
   const loan = await tx.girviLoan.findUnique({ where: { id: input.loanId }, include: { items: true } });
   if (!loan) throw new GirviError('Girvi loan not found', 404);
@@ -174,7 +178,7 @@ export async function reverseGirviReceipt(tx: Tx, input: { loanId: string; recei
         refId: row.refId,
         direction: Direction.OUT,
         flowKind: row.flowKind,
-        mode: row.mode,
+        mode: input.refundMode ?? row.mode,
         amountPaise: row.amountPaise,
         fundAccountId: row.fundAccountId,
         reversedOfId: row.id,
@@ -242,7 +246,7 @@ export async function reverseGirviReceipt(tx: Tx, input: { loanId: string; recei
     lines: [
       ...(principal > 0n ? [{ accountCode: '1006', debitPaise: principal, creditPaise: 0n }] : []),
       ...(interest > 0n ? [{ accountCode: '3003', debitPaise: interest, creditPaise: 0n }] : []),
-      ...rows.map((r) => ({ accountCode: glAccountForPayMode(r.mode), debitPaise: 0n, creditPaise: r.amountPaise })),
+      ...rows.map((r) => ({ accountCode: glAccountForPayMode(input.refundMode ?? r.mode), debitPaise: 0n, creditPaise: r.amountPaise })),
     ],
   });
 
