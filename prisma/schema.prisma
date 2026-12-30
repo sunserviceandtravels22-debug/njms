@@ -1003,6 +1003,26 @@ model StorageLocation {
   @@index([parentId])
 }
 
+// Every paper as it was first printed. A reprint shows the same; nothing is deleted.
+model Paper {
+  id          String    @id @default(cuid())
+  type        String    @db.VarChar(24)
+  number      String    @db.VarChar(30)
+  recordId    String    @db.VarChar(90)
+  customerId  String?   @db.VarChar(40)
+  date        DateTime  @db.Date
+  content     String    @db.LongText
+  prints      Int       @default(0)
+  cancelledAt DateTime?
+  createdById String    @db.VarChar(40)
+  createdAt   DateTime  @default(now())
+
+  @@unique([type, recordId])
+  @@index([number])
+  @@index([customerId, date])
+  @@index([date])
+}
+
 // Every move of a piece, a packet or a container. Never edited.
 model PlaceMove {
   id       String   @id @default(cuid())

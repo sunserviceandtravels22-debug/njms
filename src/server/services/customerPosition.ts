@@ -102,7 +102,8 @@ export async function customerPosition(customerId: string, extra: PositionExtra 
     .filter((u) => u.totalPaise > 0);
 
   // Their money held, less what is already spoken for by an order or goods on approval
-  const refs = [customerId, ...loans.map((l) => l.loanNo), ...credits.map((c) => c.id), ...jangad.map((j) => j.voucherNo), ...orders.flatMap((o) => [o.id, o.orderNo])];
+  const bought = await db.oldGoldVoucher.findMany({ where: { customerId }, select: { id: true, voucherNo: true } });
+  const refs = [customerId, ...bought.flatMap((b) => [b.id, b.voucherNo]), ...loans.map((l) => l.loanNo), ...credits.map((c) => c.id), ...jangad.map((j) => j.voucherNo), ...orders.flatMap((o) => [o.id, o.orderNo])];
   const money = await db.payment.findMany({ where: { refId: { in: refs } }, select: { id: true } });
   const lines = await db.glLine.findMany({ where: { account: { code: '2007' }, journal: { refId: { in: [...refs, ...money.map((m) => m.id)] } } }, select: { debitPaise: true, creditPaise: true } });
   const held2007 = lines.reduce((n, l) => n + Number(l.creditPaise - l.debitPaise), 0);

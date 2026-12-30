@@ -3,6 +3,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { PaperButton } from '@/components/papers/PaperButton';
 
 interface Row {
   id: string;
@@ -64,6 +65,7 @@ export function VendorPayments({ loan, onClose, onChanged }: { loan: { id: strin
                 <span className={r.reversed ? 'line-through text-text-muted' : 'text-text'}>
                   {r.voucherNo} · {r.date.split('-').reverse().join('/')} · ₹{r.paidRupees.toLocaleString('en-IN')} · {r.mode}
                 </span>
+                {!r.reversed && <PaperButton type="VENDOR_VOUCHER" recordId={r.id}>Voucher</PaperButton>}
                 {!r.reversed && (
                   <button type="button" className="min-h-[44px] px-3 rounded-lg border border-border text-danger" onClick={() => reverse(r)}>
                     Reverse

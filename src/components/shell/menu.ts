@@ -97,6 +97,7 @@ export const MAIN_MENU: MainMenuItem[] = [
       { label: 'Girvi loans', labelHi: 'गिरवी', href: '/girvi' },
       { label: 'Vendor girvi', labelHi: 'वेंडर गिरवी', href: '/repledge', roles: MANAGER_PLUS },
       { label: 'Places & dabbas', labelHi: 'डब्बा और तिजोरी', href: '/places' },
+      { label: 'Papers & receipts', labelHi: 'पर्चे और रसीदें', href: '/papers' },
       { label: 'Lockers & custody', labelHi: 'लॉकर रजिस्टर', href: '/custody', roles: MANAGER_PLUS },
     ],
   },

@@ -380,7 +380,7 @@ export default function JangadApprovalPage() {
 
         <div className="bg-surface p-4 rounded-xl border border-rose-500/20 shadow-xs">
           <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5" /> Overdue (&gt; 48 Hours)
+            <AlertTriangle className="w-3.5 h-3.5" /> Overdue
           </div>
           <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1">{stats.overdueCount}</div>
           <div className="text-[10px] text-rose-500 mt-0.5">Urgent in-house call follow-up</div>
@@ -1050,7 +1050,7 @@ export default function JangadApprovalPage() {
                 <div>
                   <div><strong>Challan No:</strong> {printingVoucher.voucherNo}</div>
                   <div><strong>Issued Date:</strong> {printingVoucher.issuedDate}</div>
-                  <div><strong>Return Deadline:</strong> {printingVoucher.returnDeadline} (48 Hours Max)</div>
+                  <div><strong>Return Deadline:</strong> {printingVoucher.returnDeadline}</div>
                 </div>
                 <div className="text-right">
                   <div><strong>Customer:</strong> {printingVoucher.customer.name}</div>
@@ -1097,7 +1097,7 @@ export default function JangadApprovalPage() {
                   <li>The ornaments specified above are delivered strictly for customer trial and inspection only.</li>
                   <li>Title and ownership of ornaments remain solely with {shop.name} until an official tax invoice is issued and paid.</li>
                   <li>Customer assumes full responsibility for safekeeping. Any damage, stone loss, or weight shortage will be billed in full.</li>
-                  <li>Items must be returned to the store within 48 hours in unaltered condition.</li>
+                  <li>Items must be returned to the store by {printingVoucher.returnDeadline} in unaltered condition.</li>
                 </ol>
               </div>
 

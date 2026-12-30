@@ -18,6 +18,10 @@ export interface ShopRules {
   saleMakingSilverPerGram: number;
   saleWastagePct: number;
   saleHallmarkRupees: number;
+  paperLanguage: 'BOTH' | 'HI' | 'EN';
+  buyBackReverseDays: number; // how long a purchase of pledged ornaments can be undone
+  buyBackDeclarationHi: string;
+  buyBackDeclarationEn: string;
 }
 
 export const DEFAULT_RULES: ShopRules = {
@@ -38,6 +42,10 @@ export const DEFAULT_RULES: ShopRules = {
   saleMakingSilverPerGram: 150,
   saleWastagePct: 5,
   saleHallmarkRupees: 45,
+  paperLanguage: 'BOTH',
+  buyBackReverseDays: 7,
+  buyBackDeclarationHi: 'मैं अपनी इच्छा से ये गहने बेच रहा/रही हूँ। ये मेरे हैं और इन पर किसी और का दावा नहीं है। इस गिरवी का हिसाब ऊपर लिखे अनुसार तय हुआ।',
+  buyBackDeclarationEn: 'I am selling these ornaments of my own will. They are mine and no one else has a claim on them. The loan is settled as written above.',
 };
 
 const MODES = ['COMPOUND_YEARLY', 'COMPOUND_HALF_YEARLY', 'COMPOUND_MONTHLY', 'SIMPLE'] as const;
@@ -69,6 +77,10 @@ export function shopRulesFrom(settings: Record<string, unknown>): ShopRules {
     saleMakingSilverPerGram: positive(saved.saleMakingSilverPerGram, DEFAULT_RULES.saleMakingSilverPerGram),
     saleWastagePct: positive(saved.saleWastagePct, DEFAULT_RULES.saleWastagePct),
     saleHallmarkRupees: positive(saved.saleHallmarkRupees, DEFAULT_RULES.saleHallmarkRupees),
+    paperLanguage: saved.paperLanguage === 'HI' || saved.paperLanguage === 'EN' ? saved.paperLanguage : 'BOTH',
+    buyBackReverseDays: positive(saved.buyBackReverseDays, DEFAULT_RULES.buyBackReverseDays),
+    buyBackDeclarationHi: String(saved.buyBackDeclarationHi || DEFAULT_RULES.buyBackDeclarationHi),
+    buyBackDeclarationEn: String(saved.buyBackDeclarationEn || DEFAULT_RULES.buyBackDeclarationEn),
   };
 }
 

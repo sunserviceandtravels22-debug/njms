@@ -1,5 +1,6 @@
 'use client';
 
+import { PaperButton } from '@/components/papers/PaperButton';
 import { RoomNote } from '@/components/customers/RoomNote';
 import { addDays, todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -1743,6 +1744,8 @@ export default function CustomerKhata360Page() {
                       </button>
                     </div>
                   </form>
+
+                  {statementData && <PaperButton type="UDHARI_ACK" recordId={selectedCredit.id}>Udhari acknowledgement</PaperButton>}
 
                   {statementData && (
                     <Receipts creditId={selectedCredit.id} payments={statementData.credit.payments} onChanged={refreshAccount} />

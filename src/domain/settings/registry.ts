@@ -78,6 +78,17 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'papers',
+    title: 'Bills and receipts',
+    blurb: 'The language on papers, and buying back pledged ornaments.',
+    fields: [
+      { id: 'paperLanguage', label: 'Language on papers', type: 'select', key: 'shop.rules', sub: 'paperLanguage', fallback: DEFAULT_RULES.paperLanguage, options: [['BOTH', 'Hindi and English'], ['HI', 'Hindi'], ['EN', 'English']] },
+      { id: 'buyBackReverseDays', label: 'Days a buy-back can be undone', type: 'number', key: 'shop.rules', sub: 'buyBackReverseDays', fallback: DEFAULT_RULES.buyBackReverseDays, min: 0, max: 90, step: 1 },
+      { id: 'buyBackDeclarationHi', label: 'Seller’s declaration (Hindi)', type: 'textarea', key: 'shop.rules', sub: 'buyBackDeclarationHi', fallback: DEFAULT_RULES.buyBackDeclarationHi },
+      { id: 'buyBackDeclarationEn', label: 'Seller’s declaration (English)', type: 'textarea', key: 'shop.rules', sub: 'buyBackDeclarationEn', fallback: DEFAULT_RULES.buyBackDeclarationEn },
+    ],
+  },
+  {
     id: 'tax',
     title: 'Tax',
     blurb: 'GST on new bills.',

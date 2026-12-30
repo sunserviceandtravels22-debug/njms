@@ -1,5 +1,6 @@
 // Implements: FR-CRD-04 | Screen: S-40 | Doc: docs/plans/2026-12-29-part8-udhari-khata.md §4 B9, C1
 // Money received on one udhari: every receipt, with reversal and cheque results.
+import { PaperButton } from '@/components/papers/PaperButton';
 import React, { useState } from 'react';
 
 export interface Receipt {
@@ -73,6 +74,7 @@ export default function Receipts({ creditId, payments, onChanged }: { creditId: 
                   {Number(p.advancePaise) > 0 ? `, advance ${money(p.advancePaise)}` : ''}
                 </p>
               </div>
+              {!p.reversedAt && <PaperButton type="UDHARI_RECEIPT" recordId={p.id} className={button}>Receipt</PaperButton>}
               {!p.reversedAt && reversing !== p.id && (
                 <button type="button" className={button} onClick={() => { setReversing(p.id); setReason(''); }}>
                   Reverse

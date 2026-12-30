@@ -1,5 +1,7 @@
 'use client';
 
+import { PaperModal, type PaperRequest } from '@/components/papers/PaperModal';
+import { PaperButton } from '@/components/papers/PaperButton';
 import { RoomNote } from '@/components/customers/RoomNote';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
@@ -69,7 +71,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
     | 'SPECIAL_CLAIM'
   >('NONE');
   const [printDocType, setPrintDocType] = useState<GirviPrintDocType | null>(initialDoc ?? null);
-  const [printReceiptNo, setPrintReceiptNo] = useState<string | null>(null);
+  const [printReceiptNo] = useState<string | null>(null);
+  const [paper, setPaper] = useState<PaperRequest | null>(null);
   const [lastTopupInfo, setLastTopupInfo] = useState<any>(null);
   const [trancheKind, setTrancheKind] = useState<'TOPUP' | 'RENEWAL'>('TOPUP');
   const [trancheAmount, setTrancheAmount] = useState('');
@@ -212,8 +215,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
       if (json.ok) {
         setActiveModal('NONE');
         await fetchLoanDetail();
-        setPrintReceiptNo(json.data.receiptNo);
-        setPrintDocType('RELEASE_RECEIPT');
+        setPaper({ type: 'GIRVI_RELEASE', recordId: girviId });
         onRefresh();
       } else {
         alert(json.error || 'Redemption failed');
@@ -276,8 +278,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
         setPartPrincipal('');
         setPartInterest('');
         await fetchLoanDetail();
-        setPrintReceiptNo(json.data.receiptNo);
-        setPrintDocType('INTEREST_RECEIPT');
+        setPaper({ type: 'GIRVI_RECEIPT', recordId: `${girviId}|${json.data.receiptNo}` });
         onRefresh();
       } else {
         alert(json.error || 'Payment failed');
@@ -729,6 +730,11 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
             })()}
 
             <RoomNote customerId={data.customer?.id ?? data.customerId} />
+            {['ACTIVE', 'PARTIAL', 'OVERDUE'].includes(data.status) && (
+              <a href={`/girvi/buy-back?loanId=${girviId}`} className="inline-flex min-h-[44px] items-center text-sm text-link">
+                They want to sell these ornaments to you
+              </a>
+            )}
 
             {data.auction && (
               <section className="p-3.5 border border-hairline rounded-2xl text-sm space-y-1">
@@ -753,12 +759,14 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                   </button>
                 )}
                 {data.auction.surplusStatus === 'PAID' && <p className="text-success">✓ Surplus paid to the borrower</p>}
+                <PaperButton type="GIRVI_AUCTION" recordId={girviId}>Auction statement</PaperButton>
               </section>
             )}
 
             {Array.isArray(data.receipts) && data.receipts.length > 0 && (
               <section className="p-3.5 border border-hairline rounded-2xl text-sm">
                 <h3 className="font-medium text-ink">Receipts</h3>
+                {data.status === 'REDEEMED' && <PaperButton type="GIRVI_RELEASE" recordId={girviId}>Release receipt</PaperButton>}
                 <ul className="divide-y divide-hairline">
                   {data.receipts.map((r: any) => (
                     <li key={r.receiptNo} className="py-2 flex flex-wrap items-center justify-between gap-2">
@@ -774,9 +782,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                       </span>
                       {!r.reversed && (
                         <span className="flex gap-2">
-                          <button type="button" className="min-h-[44px] px-3 rounded-xl border border-hairline text-ink" onClick={() => { setPrintReceiptNo(r.receiptNo); setPrintDocType('INTEREST_RECEIPT'); }}>
-                            Print
-                          </button>
+                          <PaperButton type="GIRVI_RECEIPT" recordId={`${girviId}|${r.receiptNo}`}>Print</PaperButton>
                           {data.handoverState !== 'SETTLED' && (
                             <button type="button" className="min-h-[44px] px-3 rounded-xl border border-hairline text-danger" onClick={() => reverseReceipt(r.receiptNo)}>
                               Reverse
@@ -1821,6 +1827,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
             </div>
           </div>
         )}
+
+        {paper && <PaperModal request={paper} onClose={() => setPaper(null)} />}
 
         {printDocType && data && (
           <GirviPrintModal

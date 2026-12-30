@@ -1,6 +1,7 @@
 'use client';
 
-import { printDocument } from '@/lib/print';
+import { PaperModal } from '@/components/papers/PaperModal';
+import { PaperButton } from '@/components/papers/PaperButton';
 import { useShopInfo } from '@/lib/useShopInfo';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
@@ -82,6 +83,8 @@ const PURITY_PRESETS_SILVER = [
   { label: '60% Touch', ppt: 600 },
 ];
 
+const HOW_PAID: Record<string, string> = { CASH_PAYOUT: 'Paid out', SALE_EXCHANGE: 'On a new bill', KHATA_CREDIT: 'To their account', MELT_STOCK: 'Melting stock', BUY_BACK: 'Bought from a girvi', REVERSED: 'Taken back' };
+
 export default function OldGoldPage() {
   const shop = useShopInfo();
   const [activeTab, setActiveTab] = useState<'INTAKE' | 'HISTORY'>('INTAKE');
@@ -125,6 +128,22 @@ export default function OldGoldPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [completedVoucher, setCompletedVoucher] = useState<any | null>(null);
+  const [paperFor, setPaperFor] = useState<string | null>(null);
+
+  const undoBuyBack = async (voucherId: string, voucherNo: string) => {
+    const reason = window.prompt(`Why is ${voucherNo} being undone?`);
+    if (!reason?.trim()) return;
+    const pin = window.prompt('Owner PIN (leave empty if you are the owner)') || undefined;
+    const res = await fetch('/api/v1/girvi/buy-back', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ action: 'reverse', voucherId, reason, pin }),
+    });
+    const json = await res.json();
+    alert(json.message || json.error);
+    if (json.ok) window.location.reload();
+  };
 
   // History Tab States
   const [historyVouchers, setHistoryVouchers] = useState<any[]>([]);
@@ -991,13 +1010,23 @@ export default function OldGoldPage() {
                         </td>
                         <td className="py-3 px-4">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-2 border border-border">
-                            {v.disposition}
+                            {HOW_PAID[v.disposition] ?? v.disposition}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right font-black font-mono text-primary text-sm">
                           ₹{(Number(v.totalAgreedPaise) / 100).toLocaleString('en-IN')}
                         </td>
                         <td className="py-3 px-4 text-center">
+                          {v.disposition === 'BUY_BACK' ? (
+                            <>
+                              <PaperButton type="BUY_BACK" recordId={v.id}>Receipt</PaperButton>
+                              <button type="button" className="min-h-[44px] px-3 rounded-xl border border-hairline text-sm text-danger" onClick={() => undoBuyBack(v.id, v.voucherNo)}>
+                                Undo
+                              </button>
+                            </>
+                          ) : (
+                            v.disposition !== 'REVERSED' && <PaperButton type="OLD_METAL" recordId={v.id}>Voucher</PaperButton>
+                          )}
                           <button
                             onClick={() => setCompletedVoucher(v)}
                             className="p-1.5 rounded-lg bg-surface-2 hover:bg-border text-text transition-colors"
@@ -1017,6 +1046,7 @@ export default function OldGoldPage() {
       )}
 
       {/* Printable Receipt Modal */}
+      {paperFor && <PaperModal request={{ type: 'OLD_METAL', recordId: paperFor }} onClose={() => setPaperFor(null)} />}
       {completedVoucher && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
@@ -1064,12 +1094,12 @@ export default function OldGoldPage() {
                 {completedVoucher.customerPanAadhaar && (
                   <div className="flex justify-between">
                     <span className="text-text-muted">PAN/Aadhaar:</span>
-                    <span className="font-bold">{completedVoucher.customerPanAadhaar}</span>
+                    <span className="font-bold">••••{completedVoucher.customerPanAadhaar.slice(-4)}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
                   <span className="text-text-muted">Disposition:</span>
-                  <span className="font-bold">{completedVoucher.disposition}</span>
+                  <span className="font-bold">{HOW_PAID[completedVoucher.disposition] ?? completedVoucher.disposition}</span>
                 </div>
               </div>
 
@@ -1118,7 +1148,7 @@ export default function OldGoldPage() {
                 Close
               </button>
               <button
-                onClick={() => printDocument(completedVoucher?.voucherNo ?? 'Old metal voucher', 'A5')}
+                onClick={() => setPaperFor(completedVoucher.id)}
                 className="flex-1 py-2.5 bg-primary text-white rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-primary/90"
               >
                 <Printer className="w-4 h-4" />

@@ -1,5 +1,6 @@
 'use client';
 
+import { PaperButton } from '@/components/papers/PaperButton';
 import { PrintSlip, type Slip } from '@/components/common/PrintSlip';
 import React, { useState, useEffect } from 'react';
 import {
@@ -544,6 +545,9 @@ export default function CustomOrdersPage() {
                     >
                       Print slip
                     </button>
+                    {(order as any).advanceDepositRupees > 0 && <PaperButton type="ORDER_BOOKING" recordId={order.id} className="min-h-[44px] text-xs text-link">Advance receipt</PaperButton>}
+                    {activeJob && <PaperButton type="KARIGAR_ISSUE" recordId={activeJob.id} className="min-h-[44px] text-xs text-link">Metal issue slip</PaperButton>}
+                    {activeJob && activeJob.finishedGrossGrams !== null && <PaperButton type="KARIGAR_RECEIPT" recordId={activeJob.id} className="min-h-[44px] text-xs text-link">Karigar receipt</PaperButton>}
                     <span className="text-xs font-extrabold text-text">{order.ornamentTitle}</span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300">
                       {order.metal} {order.targetPurityPpt >= 916 ? '22K' : '18K'} • {order.targetGrossWeightGrams}g target

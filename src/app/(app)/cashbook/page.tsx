@@ -1,9 +1,9 @@
 'use client';
 // Implements: FR-CSH-01, FR-CSH-03 | Screen: S-50 | Doc: docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md §9
 // Cash and bank: what is where, what came and went, and why.
+import { PaperButton } from '@/components/papers/PaperButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { PrintSlip, type Slip } from '@/components/common/PrintSlip';
 import CashEntryForm, { type CashFormOptions, type Kind } from '@/components/cash/CashEntryForm';
 import Waiting from '@/components/cash/Waiting';
 import { todayInIndia, addDays, monthStart } from '@/domain/dates';
@@ -57,7 +57,6 @@ export default function CashbookPage() {
   const [version, setVersion] = useState(0);
   const [reversing, setReversing] = useState<string | null>(null);
   const [reason, setReason] = useState('');
-  const [slip, setSlip] = useState<Slip | null>(null);
   const [newAccount, setNewAccount] = useState<string | null>(null);
   const latest = useRef(0);
 
@@ -227,19 +226,7 @@ export default function CashbookPage() {
                     <div className="pt-2 space-y-2 text-xs text-muted">
                       {(l.category || l.utr || l.note) && <p className="break-words">{[l.category, l.utr && `UTR ${l.utr}`, l.note].filter(Boolean).join(' · ')}</p>}
                       <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className={button}
-                          onClick={() =>
-                            setSlip({
-                              title: l.direction === 'IN' ? 'Receipt' : 'Payment voucher',
-                              number: l.id.slice(-8).toUpperCase(),
-                              rows: [['Date', l.date], ['Amount', money(l.amountPaise)], ['For', l.title], ['Who', l.party || '-'], ['Paid by', l.mode], ['Note', l.note || '-']],
-                            })
-                          }
-                        >
-                          Print
-                        </button>
+                        {!l.link && <PaperButton type="CASH_VOUCHER" recordId={l.id} className={button}>Voucher</PaperButton>}
                         {l.link && <Link href={l.link} className={`${button} inline-flex items-center`}>Open the record</Link>}
                         {l.canReverse && canReverse && reversing !== l.id && (
                           <button type="button" className={`${button} text-danger`} onClick={() => { setReversing(l.id); setReason(''); }}>Reverse</button>
@@ -291,7 +278,6 @@ export default function CashbookPage() {
           }}
         />
       )}
-      {slip && <PrintSlip slip={slip} onClose={() => setSlip(null)} />}
     </div>
   );
 }

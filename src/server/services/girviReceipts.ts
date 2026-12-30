@@ -37,6 +37,8 @@ export interface GirviMoneyInput {
   note?: string;
   /** The customer pays ahead to get a packet back from a vendor; the loan closes later, at redemption */
   whileWithVendor?: boolean;
+  /** No money changes hands: the other side of the entry, e.g. 1008 old metal bought */
+  setOffAccount?: string;
 }
 
 export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
@@ -63,7 +65,7 @@ export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
   const note = `${receiptNo}${input.note?.trim() ? ` · ${input.note.trim()}` : ''}`.slice(0, 255);
   const pay = (flowKind: FlowKind, amountPaise: bigint) =>
     tx.payment.create({
-      data: { businessDate: date, refType: PayRefType.GIRVI, refId: loan.loanNo, direction: Direction.IN, flowKind, mode, amountPaise, note, createdById: userId },
+      data: { businessDate: date, refType: PayRefType.GIRVI, refId: loan.loanNo, direction: Direction.IN, flowKind, mode, amountPaise, note, createdById: userId, purpose: input.setOffAccount ? `SETOFF_${input.setOffAccount}` : null },
     });
   const principalRow = principalPaise > 0n ? await pay(FlowKind.GIRVI_PRINCIPAL_IN, principalPaise) : null;
   const interestRow = interestPaise > 0n ? await pay(FlowKind.GIRVI_INTEREST_IN, interestPaise) : null;
@@ -127,7 +129,7 @@ export async function receiveGirviMoney(tx: Tx, input: GirviMoneyInput) {
     narration: `Girvi receipt ${receiptNo} on ${loan.loanNo}`,
     createdById: userId,
     lines: [
-      { accountCode: glAccountForPayMode(mode), debitPaise: principalPaise + interestPaise, creditPaise: 0n },
+      { accountCode: input.setOffAccount ?? glAccountForPayMode(mode), debitPaise: principalPaise + interestPaise, creditPaise: 0n },
       ...(principalPaise > 0n ? [{ accountCode: '1006', debitPaise: 0n, creditPaise: principalPaise }] : []),
       ...(interestPaise > 0n ? [{ accountCode: '3003', debitPaise: 0n, creditPaise: interestPaise }] : []),
     ],
@@ -178,7 +180,8 @@ export async function reverseGirviReceipt(tx: Tx, input: { loanId: string; recei
         refId: row.refId,
         direction: Direction.OUT,
         flowKind: row.flowKind,
-        mode: input.refundMode ?? row.mode,
+        mode: row.mode === PayMode.CREDIT ? row.mode : (input.refundMode ?? row.mode),
+        purpose: row.purpose,
         amountPaise: row.amountPaise,
         fundAccountId: row.fundAccountId,
         reversedOfId: row.id,
@@ -246,7 +249,11 @@ export async function reverseGirviReceipt(tx: Tx, input: { loanId: string; recei
     lines: [
       ...(principal > 0n ? [{ accountCode: '1006', debitPaise: principal, creditPaise: 0n }] : []),
       ...(interest > 0n ? [{ accountCode: '3003', debitPaise: interest, creditPaise: 0n }] : []),
-      ...rows.map((r) => ({ accountCode: glAccountForPayMode(input.refundMode ?? r.mode), debitPaise: 0n, creditPaise: r.amountPaise })),
+      ...rows.map((r) => ({
+        accountCode: r.purpose?.startsWith('SETOFF_') ? r.purpose.slice(7) : glAccountForPayMode(input.refundMode ?? r.mode),
+        debitPaise: 0n,
+        creditPaise: r.amountPaise,
+      })),
     ],
   });
 

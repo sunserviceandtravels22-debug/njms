@@ -524,7 +524,7 @@ export function InvoiceViewerModal({ saleId, onClose }: InvoiceViewerModalProps)
               </div>
 
               <div className="text-center text-[9px] space-y-1 pt-1">
-                <p>BIS Hallmark Guaranteed • No Cash Refund</p>
+                {invoice.items.every((it) => it.huid && it.huid !== 'N/A') && <p>BIS hallmarked · HUID shown above</p>}
                 <p>*** Thank You Visit Again ***</p>
               </div>
             </div>
