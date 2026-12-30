@@ -5,7 +5,7 @@
 ## Part 10 (planned 30 Dec 2026, not started)
 
 Plan: `docs/plans/2026-12-30-part10-girvi-udhari-search-vendor-orders.md`, screens in `docs/plans/mockups/2026-12-30-part10.html`.
-Girvi, combined cover, vendor girvi, udhari, customer search, orders. Section 0 lists 15 open faults, mostly money ones; stage 10A fixes F1 to F14. Waiting for approval.
+Girvi, combined cover, vendor girvi, udhari, customer search, orders, dashboard alerts, stuck work, saved drafts. Section 0 lists 25 open faults; stage 10A fixes F1 to F14, F16, F17, F22, F23. Waiting for approval.
 
 ## Part 9 build (30 Dec 2026)
 

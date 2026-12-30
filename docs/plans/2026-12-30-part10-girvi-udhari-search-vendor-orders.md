@@ -1,10 +1,10 @@
-# Part 10 plan: girvi, combined cover, vendor girvi, udhari, customer search, orders
+# Part 10 plan: girvi, combined cover, vendor girvi, udhari, customer search, orders, alerts and drafts
 
 Date: 30 Dec 2026. **Plan only, no app code changed.** "Tried" means reproduced on a throwaway copy with made-up records. "Read" means seen in the code. "Live" means counted in your real records, without changing them.
 
 Screens: `mockups/2026-12-30-part10.html` (made-up figures).
 
-Contents: 0 faults to fix first · 1 girvi figures · 2 combined cover · 3 girvi screens · 4 new girvi form · 5 girvi money actions · 6 vendor girvi · 7 udhari · 8 customer search · 9 orders · 10 how modules connect · 11 data changes · 12 build order · 13 choices.
+Contents: 0 faults to fix first · 1 girvi figures · 2 combined cover · 3 girvi screens · 4 new girvi form · 5 girvi money actions · 6 vendor girvi · 7 udhari · 8 customer search · 9 orders · 10 dashboard, alerts and stuck work · 11 saved drafts · 12 how modules connect · 13 data changes · 14 build order · 15 choices.
 
 ---
 
@@ -29,6 +29,16 @@ These lose or misstate money, or hide records. They come before any new screen.
 | F13 | Search: a customer result opens the list, not the person; a girvi or order result opens the list and ignores which one; cash results come from an old unused table; `+91…`, spaced numbers and words in another order find nothing | Tried, Read | |
 | F14 | Vendor girvi form opens with a made-up vendor name, and vendors are typed as free text | Read, Live | 5 different names typed, 1 vendor saved |
 | F15 | No screen adds up one customer's girvi and udhari together. The calculation meant for it returns zero and is unused | Tried | 2 customers have 2 or more open girvi |
+| F16 | The server **releases all ornaments of a loan nobody has paid** if asked, from the dashboard queue or the ticket. The screens show the button only after payment, so nothing stops a wrong call | Tried | None found |
+| F17 | A released loan with no hand-over recorded says "Ornaments Handed Over" on its ticket and is missing from the hand-over queue. Search says "Ready for handover" even after hand-over | Read, Live | **2 released loans have no hand-over recorded: check their packets** |
+| F18 | Alerts never clear when the matter is settled: a fully paid udhari stayed open | Tried | 4 open, last refreshed 28 Dec |
+| F19 | "Acknowledge" makes an alert vanish from all three tabs | Tried | |
+| F20 | "Resolve" brings the alert back at the next check, and resolving it a second time fails | Tried | |
+| F21 | The bell and the Alerts page stop at 50 (62 were open in the test). Checks stop at 300 girvi and 200 udhari | Tried, Read | Not yet reached |
+| F22 | The "Stuck work" check **crashes every time** and the screen says nothing. Its rows never close and cannot be closed | Tried | 4 open rows |
+| F23 | Tray differences raise no alert and the new day close no longer shows open alerts: **both from my Part 9 change**. The cash-difference alert reads a table nothing writes, which was already so | Read | |
+| F24 | Staff logins see vendor-due alerts | Tried | |
+| F25 | Saved drafts cannot be opened from the drafts page, show code names, and an empty one is left behind after saving. "Clear all" does not ask. Drafts stay on one device and are not per person | Tried, Read | |
 
 ---
 
@@ -441,13 +451,139 @@ A customer row shows photo, name, relation, place, phone, **due now, open girvi,
 
 ---
 
-## 10. How the modules connect
+## 10. Dashboard, alerts and stuck work
 
-### 10.1 One customer account
+### 10.1 Why it fails today
+
+Four separate lists answer "what needs me?": the dashboard to-do, the hand-over queue, Alerts and Stuck work. Each has its own rules, its own "later", and its own numbers (on the same test data: to-do 62, alerts 62, stuck work 112). Alerts and Stuck work are refreshed only by a button or a scheduled job. Links open a module's front page, not the record.
+
+### 10.2 One list, worked out live
+
+- **One set of rules** reads the real records. Nothing about the matter is copied, so it cannot go stale.
+- Only what **a person does** is stored: later until a date, who is handling it, a note, the call outcome, a promise, dismissed with a reason.
+- An item **goes away by itself** when its cause is gone.
+- **Dashboard**: the summary. **Alerts**: the whole list. **Stuck work**: the same items that are past their time limit with no action. One source, three views.
+
+### 10.3 How urgent
+
+| Level | Meaning | Example |
+|---|---|---|
+| **Now** | Money or goods at risk | Girvi under water; packet short; books not balancing |
+| **Today** | Due or promised today | Udhari due; vendor interest; hand-back waiting |
+| **Soon** | Within your lead time | Girvi due in 30 days |
+| **Tidy** | Records to complete | No cost, no HUID, no phone |
+
+Order inside a level: amount at risk, then days late. Each item says why it is there.
+
+### 10.4 Every rule
+
+| Group | Raised when | Clears when |
+|---|---|---|
+| **Collect** | Udhari due today or late (1–7, 8–30, 31–90, over 90 days) | Paid or written off |
+| | Instalment missed; promise not kept | Paid, or new date agreed |
+| | Girvi due soon or past due | Paid, renewed or released |
+| | Girvi over limit or under water, per ticket and combined | Back inside the limit |
+| | Girvi interest unpaid for your chosen months | Interest paid |
+| | Cheque bounced; cheque to deposit; UPI not arrived after 2 days | Settled |
+| | Order ready and not collected | Delivered |
+| **Pay** | Vendor interest due; vendor lot due | Paid |
+| | Wholesaler payment or metal not covered | Settled |
+| | Karigar labour owed; auction surplus owed to a customer; advance to refund | Paid |
+| **Goods** | Girvi paid and not handed back | Handed back |
+| | Recall asked and not moving; packet back and not checked | Stage moves |
+| | Jangad, memo, karigar, refinery or hallmark batch late | Returned or settled |
+| | Tray difference to approve; piece missing; stock below zero | Approved or corrected |
+| **Shop** | Rate not set; day not opened; earlier day not closed | Done |
+| | Books do not balance; tamper check fails; backup old | Fixed |
+| | Shop address or GSTIN missing; repeated failed sign-ins | Done or seen |
+
+### 10.5 What happens next (follow-up steps)
+
+Each matter has steps with gaps you can change. The app shows the next step, records what happened and sets the next date.
+
+| Matter | Steps |
+|---|---|
+| Udhari late | Message on the day → call after 3 days → call and take a promise after 7 → visit after 30 → owner decides after 90 |
+| Girvi past due | Message → call at 7 days → first notice at 15 → second at 30 → final at 60 → owner: renew or auction |
+| Vendor recall | Ask → chase after 1 day → owner after 2 |
+| Order not collected | Message when ready → call after 7 days → owner after 30 |
+
+**Call outcomes:** paid · promised (date, amount) · asked for time · no answer · wrong number · disputes it. Each one sets when the item returns.
+
+### 10.6 Handling hundreds of entries
+
+- **Grouped first**: "Udhari late: 143 · ₹18,40,000". Open a group for its list, with search, filters (days late, amount, locality, who is handling, last contacted), sorting and pages.
+- **By customer**: one person, one card with all their matters, so one call covers them.
+- **One at a time**: a calling mode that shows one customer, Call and WhatsApp, record the outcome, next.
+- Select many: message, later, give to a staff member, print a round list.
+- Counts and totals come from the server; the screen never loads everything.
+- The bell counts only **Now** and **Today**.
+
+### 10.7 Dashboard
+
+On the Today tab: the five most urgent, then four group tiles (Collect, Pay, Goods, Shop) with counts and totals, then "See all". The long to-do list and the four hand-over columns become these.
+
+### 10.8 Cases
+
+| # | Case | What happens |
+|---|---|---|
+| A1 | Paid in full | Item gone |
+| A2 | Part paid | Amount updates; steps continue |
+| A3 | One customer, six matters | One card |
+| A4 | Put off, then gets worse | Comes back at once |
+| A5 | Dismissed with a reason | Stays away unless the figures change; listed under Dismissed |
+| A6 | Two people on the same one | Shows who is handling |
+| A7 | No phone number | Says so; button to add it |
+| A8 | Promised | Hidden until the date; then "promise not kept" |
+| A9 | Disputed | Held and shown to the owner |
+| A10 | Gold falls and many go over limit | One group with the total, reviewed together |
+| A11 | Record cancelled or merged | Item follows or goes |
+| A12 | Shop closed that day | Shown the next open day |
+| A13 | Staff login | Only the groups their role may see |
+| A14 | No internet | Last list, with its time |
+| A15 | A rule fails to run | Says which one, in red; never silently empty |
+| A16 | First day, long backlog | Review screen to set follow-up dates in bulk |
+| A17 | Done by mistake | Undo; history kept |
+
+---
+
+## 11. Saved drafts
+
+### 11.1 What it must do
+
+- Each draft in plain words: "New girvi · Sample Devi · 3 ornaments · ₹42,300 · 10 minutes ago".
+- **Continue** opens that form filled in. **Discard** can be undone.
+- Kept only once something is typed; removed when saved; never blank.
+- **Yours**: each login sees its own. **Follows you** from phone to computer, and works without internet until it can copy over.
+- Every long form has it: girvi, bill, udhari, order, customer, vendor lot, add many, cash entry, day count, settings.
+- A note on the form and a count on the menu: "2 unfinished".
+
+### 11.2 Cases
+
+| # | Case | What happens |
+|---|---|---|
+| S1 | Tab closed or phone off | Offered on return |
+| S2 | Two half-done girvi | Both listed |
+| S3 | Same draft open on two devices | Newest wins; the other is told |
+| S4 | The record changed meanwhile (piece sold, loan closed, rate changed) | Shows what changed before you continue |
+| S5 | Yesterday's drawer count | Ignored, not offered |
+| S6 | Old draft after an app update | Opens what still fits; says what did not |
+| S7 | Already saved on another device | Draft removed |
+| S8 | Old drafts | Expire after 30 days, with notice |
+| S9 | Shared phone | Cleared at sign-out if you choose |
+| S10 | Discarded by mistake | Undo |
+
+Bill estimates stay separate, under Billing.
+
+---
+
+## 12. How the modules connect
+
+### 12.1 One customer account
 
 One service answers "what does this customer owe and what do we hold for them": girvi tickets, combined cover, udhari, advance, metal held, orders, open bills, standing. Customer 360, search, pickers, billing, girvi, udhari, orders and dashboard all ask it. No screen adds these up itself.
 
-### 10.2 What each event updates
+### 12.2 What each event updates
 
 | Event | Cash and books | Customer account | Also |
 |---|---|---|---|
@@ -460,13 +596,13 @@ One service answers "what does this customer owe and what do we hold for them": 
 | Metal to or from karigar | Stock account | | Karigar account |
 | Any of these | | Search index | Activity log |
 
-### 10.3 Daily work
+### 12.3 Daily work
 
 Dashboard and day close take: girvi past due and over limit, vendor interest due, recalls, udhari promises, orders due, karigar metal outstanding.
 
 ---
 
-## 11. Data changes
+## 13. Data changes
 
 Additions only, so the version running keeps working while the database is updated.
 
@@ -480,29 +616,33 @@ Additions only, so the version running keeps working while the database is updat
 | Udhari instalments | 7 |
 | Customer search key kept up to date, with an index | 8 |
 | Order: karigar record, pieces, stages, versions, cost | 9 |
+| Follow-up state: later, handler, note, outcome, promise, dismissed; old alert and stuck-work tables retired | 10 |
+| Drafts: per person on the server | 11 |
 
 ---
 
-## 12. Build order
+## 14. Build order
 
 Each stage is shown to you and goes live only when you say so.
 
 | Stage | Contents | Done when |
 |---|---|---|
-| **10A** | F1 to F14 | Each tried case is an automatic test that now passes |
+| **10A** | F1 to F14, F16, F17, F22, F23 | Each tried case is an automatic test that now passes |
 | **10B** | Customer account service, combined cover, one meter | Worked examples match; every place in 2.5 shows the same figure |
-| **10C** | Large-list tools; girvi tabs and ticket | 1,000 made-up tickets stay quick on a phone |
-| **10D** | New girvi form and money actions | N1 to N27 and section 5 as tests |
-| **10E** | Vendor girvi | V1 to V25; vendor account matches the books |
-| **10F** | Udhari screens and functions | 7.2 and 7.4 |
-| **10G** | Search and one picker | The table in 8.2 as tests |
-| **10H** | Orders and karigar | O1 to O19; metal adds up |
+| **10C** | Large-list tools and saved drafts | 1,000 made-up rows stay quick on a phone; S1 to S10 |
+| **10D** | One list for dashboard, alerts and stuck work (F18 to F21, F24) | 10.4 rules and A1 to A17 as tests |
+| **10E** | Girvi tabs and ticket | The large-list tools on every girvi list |
+| **10F** | New girvi form and money actions | N1 to N27 and section 5 as tests |
+| **10G** | Vendor girvi | V1 to V25; vendor account matches the books |
+| **10H** | Udhari screens and functions | 7.2 and 7.4 |
+| **10I** | Search and one picker | The table in 8.2 as tests |
+| **10J** | Orders and karigar | O1 to O19; metal adds up |
 
 Still unbuilt from Part 9 (listed in `docs/00_PROGRESS.md`) stays separate unless you want it added.
 
 ---
 
-## 13. Choices for you (recommended first)
+## 15. Choices for you (recommended first)
 
 1. Combined cover: **used only where the customer has agreed, shown for information otherwise** / always used.
 2. Rate for leverage: **girvi rate if set, else market** / always market.
@@ -514,9 +654,15 @@ Still unbuilt from Part 9 (listed in `docs/00_PROGRESS.md`) stays separate unles
 8. The 1 delivered order and its job card: **I show you its bill and labour so you can correct them** / leave them.
 9. Order delivery: **through the billing screen** / a short delivery form.
 10. Customer standing visible to: **owner and manager** / everyone.
+11. Alerts and Stuck work: **one page with tabs** / two menu entries.
+12. Follow-up steps: **start with those in 10.5 and adjust in Settings** / you set them first.
+13. Drafts: **follow you between devices** / stay on the device.
+14. Shared phones: **clear drafts at sign-out** / keep them.
 
 ### Until these are fixed
 
 - Vendor girvi: check a lot's interest against the vendor's slip before closing it.
 - Take recall money as an ordinary girvi part payment, not inside the recall box.
 - Do not use "Deliver to sale" on an order; make the bill on the billing screen.
+- Do not rely on the bell, Alerts or Stuck work; the dashboard to-do list is worked out live.
+- Check the two released loans with no hand-over recorded against the packets in the locker.
