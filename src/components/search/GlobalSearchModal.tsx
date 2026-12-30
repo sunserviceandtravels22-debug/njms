@@ -24,6 +24,12 @@ interface SearchResult {
   subtitle: string;
   badge?: string | null;
   targetUrl: string;
+  // customers only
+  customerId?: string;
+  phone?: string | null;
+  due?: number;
+  openGirvi?: number;
+  lateDays?: number;
 }
 
 interface SearchData {
@@ -34,14 +40,17 @@ interface SearchData {
   vendorLots?: SearchResult[];
   orders?: SearchResult[];
   cashbook: SearchResult[];
+  udhari?: SearchResult[];
+  didYouMean?: { id: string; name: string; phone: string }[];
 }
 
-type TabKey = 'all' | 'customers' | 'girvi' | 'vendorLots' | 'sales' | 'inventory' | 'orders' | 'cashbook';
+type TabKey = 'all' | 'udhari' | 'customers' | 'girvi' | 'vendorLots' | 'sales' | 'inventory' | 'orders' | 'cashbook';
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'all', label: 'All', icon: <Search className="w-3.5 h-3.5" /> },
   { key: 'customers', label: 'Customers', icon: <Users className="w-3.5 h-3.5" /> },
   { key: 'girvi', label: 'Girvi', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+  { key: 'udhari', label: 'Udhari', icon: <Wallet className="w-3.5 h-3.5" /> },
   { key: 'vendorLots', label: 'Vendor Lots', icon: <Building2 className="w-3.5 h-3.5" /> },
   { key: 'sales', label: 'Bills', icon: <FileText className="w-3.5 h-3.5" /> },
   { key: 'inventory', label: 'Stock/HUID', icon: <Package className="w-3.5 h-3.5" /> },
@@ -51,6 +60,7 @@ const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
 
 const ENTITY_ICONS: Record<string, React.ReactNode> = {
   customers: <Users className="w-4 h-4 text-ink" />,
+  udhari: <Wallet className="w-4 h-4 text-ink" />,
   inventory: <Package className="w-4 h-4 text-success" />,
   sales: <FileText className="w-4 h-4 text-link" />,
   girvi: <ShieldCheck className="w-4 h-4 text-sig-coral" />,
@@ -117,6 +127,28 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
     return () => clearTimeout(timer);
   }, [query]);
 
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    try {
+      setRecent(JSON.parse(localStorage.getItem('search.recent') ?? '[]'));
+    } catch {
+      setRecent([]);
+    }
+  }, [open]);
+  const remember = () => {
+    if (query.trim().length < 2) return;
+    localStorage.setItem('search.recent', JSON.stringify([query.trim(), ...recent.filter((r) => r !== query.trim())].slice(0, 6)));
+  };
+  const walk = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const links = [...(e.currentTarget.querySelectorAll<HTMLElement>('[data-result]'))];
+    if (!links.length) return;
+    const at = links.indexOf(document.activeElement as HTMLElement);
+    links[Math.max(0, Math.min(links.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+  };
+
   // Keyboard shortcuts
   useEffect(() => {
     if (!open) return;
@@ -129,7 +161,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
 
   const getFilteredResults = useCallback((): { entity: string; items: SearchResult[] }[] => {
     if (!results) return [];
-    const allEntities = ['customers', 'girvi', 'vendorLots', 'sales', 'inventory', 'orders', 'cashbook'] as const;
+    const allEntities = ['customers', 'girvi', 'udhari', 'vendorLots', 'sales', 'inventory', 'orders', 'cashbook'] as const;
     if (activeTab === 'all') {
       return allEntities
         .map((e) => ({ entity: e, items: (results as any)[e] || [] }))
@@ -140,7 +172,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
   }, [results, activeTab]);
 
   const totalCount = results
-    ? Object.values(results).reduce((s, a) => s + a.length, 0)
+    ? Object.entries(results).reduce((s, [key, a]) => s + (key === 'didYouMean' ? 0 : a.length), 0)
     : 0;
 
   if (!open) return null;
@@ -155,6 +187,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
       <div
         className="bg-surface w-full max-w-2xl rounded-2xl border border-border shadow-2xl overflow-hidden animate-in slide-in-from-top-4 fade-in duration-200"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={walk}
       >
         {/* Search Input Row */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
@@ -227,6 +260,28 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
             </div>
           )}
 
+          {results?.didYouMean && results.didYouMean.length > 0 && (
+            <p className="px-4 py-2 text-sm text-text">
+              Did you mean{' '}
+              {results.didYouMean.map((c) => (
+                <button key={c.id} type="button" className="min-h-[44px] px-2 text-link" onClick={() => setQuery(c.name)}>
+                  {c.name}
+                </button>
+              ))}
+              ?
+            </p>
+          )}
+
+          {!query && recent.length > 0 && (
+            <div className="px-4 py-2 flex flex-wrap gap-2">
+              {recent.map((r) => (
+                <button key={r} type="button" className="min-h-[44px] px-3 rounded-lg border border-border text-sm text-text" onClick={() => setQuery(r)}>
+                  {r}
+                </button>
+              ))}
+            </div>
+          )}
+
           {query && query.length < 2 && (
             <div className="py-8 text-center text-xs text-text-muted">Type at least 2 characters...</div>
           )}
@@ -255,10 +310,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
               </div>
               <div className="space-y-0.5">
                 {items.map((item) => (
+                  <div key={item.id}>
                   <Link
-                    key={item.id}
+                    data-result
                     href={item.targetUrl}
-                    onClick={onClose}
+                    onClick={() => {
+                      remember();
+                      onClose();
+                    }}
                     className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl hover:bg-surface-2 transition-colors group"
                   >
                     <div className="min-w-0">
@@ -274,6 +333,36 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ open, onCl
                       <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
                     </div>
                   </Link>
+                  {entity === 'customers' && item.customerId && (
+                    <div className="px-3 pb-2 space-y-1">
+                      <p className="text-xs text-text-muted">
+                        {item.due ? `due ₹${Math.round(item.due).toLocaleString('en-IN')}` : 'nothing due'}
+                        {item.openGirvi ? ` · ${item.openGirvi} open girvi` : ''}
+                        {item.lateDays ? ` · ${item.lateDays} days late` : ''}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {(
+                          [
+                            ['New bill', '/sales/pos'],
+                            ['Take payment', `/credit?search=${encodeURIComponent(item.phone || item.title)}`],
+                            ['New girvi', '/girvi?new=1'],
+                            ['New order', '/orders/custom?new=1'],
+                          ] as const
+                        ).map(([label, href]) => (
+                          <Link key={label} href={href} onClick={onClose} className="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-border text-xs text-text">
+                            {label}
+                          </Link>
+                        ))}
+                        {item.phone && (
+                          <>
+                            <a href={`tel:${item.phone}`} className="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-border text-xs text-text">Call</a>
+                            <a href={`https://wa.me/91${item.phone.replace(/\D/g, '').slice(-10)}`} target="_blank" rel="noopener noreferrer" className="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-border text-xs text-text">WhatsApp</a>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  </div>
                 ))}
               </div>
             </div>

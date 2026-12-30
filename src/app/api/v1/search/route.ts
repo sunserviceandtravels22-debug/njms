@@ -3,7 +3,8 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
-import { parseQuery } from '@/domain/search/query';
+import { bestFirst, customerWhere, didYouMean } from '@/server/services/customerSearch';
+import { customerFigures } from '@/server/services/customerFigures';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,22 +19,15 @@ export async function GET(req: NextRequest) {
     if (!q || q.length < 2) {
       return NextResponse.json({
         ok: true,
-        data: { customers: [], inventory: [], sales: [], girvi: [], vendorLots: [], orders: [], cashbook: [] },
+        data: { customers: [], udhari: [], inventory: [], sales: [], girvi: [], vendorLots: [], orders: [], cashbook: [] },
       });
     }
 
-    // Every word must be found somewhere, in any order; a phone number is matched on its digits
-    const { words, phone } = parseQuery(q);
-    const person = phone
-      ? { phone: { contains: phone } }
-      : {
-          AND: words.map((w) => ({
-            OR: [{ name: { contains: w } }, { phone: { contains: w } }, { relationName: { contains: w } }, { city: { contains: w } }],
-          })),
-        };
+    // One matching for people, wherever they are searched from
+    const person = customerWhere(q);
 
     const [customers, inventory, sales, girvi, vendorLots, orders, cashbook] = await Promise.all([
-      db.customer.findMany({ where: person, take: 6 }),
+      db.customer.findMany({ where: person, take: 30 }).then((rows) => bestFirst(rows, q).slice(0, 6)),
       db.inventoryItem.findMany({
         where: {
           OR: [{ tagNo: { contains: q } }, { sku: { contains: q } }, { name: { contains: q } }, { huid: { contains: q } }],
@@ -80,6 +74,10 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
+    const udhari = await db.customerCredit.findMany({ where: { OR: [{ creditNo: { contains: q } }, { customer: person }] }, include: { customer: true }, orderBy: { agreementDate: 'desc' }, take: 5 });
+    const figures = await customerFigures(customers.map((c) => c.id));
+    const suggestions = customers.length ? [] : await didYouMean(q);
+
     // Check active repledge status for matching girvi loans
     const girviIds = girvi.map((g) => g.id);
     const activeRepledgeLinks = girviIds.length
@@ -96,6 +94,12 @@ export async function GET(req: NextRequest) {
       subtitle: `${c.phone} ${c.relationName ? `(${c.relationType}: ${c.relationName})` : ''}`,
       badge: c.tag,
       targetUrl: `/customers/${c.id}`,
+      customerId: c.id,
+      phone: c.phone,
+      due: figures.get(c.id)?.dueRupees ?? 0,
+      openGirvi: figures.get(c.id)?.openGirvi ?? 0,
+      lateDays: figures.get(c.id)?.overdueDays ?? 0,
+      lastVisit: figures.get(c.id)?.lastVisit ?? null,
     }));
 
     const formattedInventory = inventory.map((i) => ({
@@ -163,6 +167,14 @@ export async function GET(req: NextRequest) {
       ok: true,
       data: {
         customers: formattedCustomers,
+        didYouMean: suggestions.map((c) => ({ id: c.id, name: c.name, phone: c.phone })),
+        udhari: udhari.map((c) => ({
+          id: c.id,
+          title: `Udhari ${c.creditNo}`,
+          subtitle: `${c.customer.name} • ₹${paiseToRupees(c.outstandingPrincipalPaise).toLocaleString('en-IN')} due`,
+          badge: c.status,
+          targetUrl: `/credit?search=${encodeURIComponent(c.creditNo)}`,
+        })),
         inventory: formattedInventory,
         sales: formattedSales,
         girvi: formattedGirvi,

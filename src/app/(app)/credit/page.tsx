@@ -195,7 +195,9 @@ export default function CustomerKhata360Page() {
   };
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('new')) setNewModalOpen(true);
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('new')) setNewModalOpen(true);
+    if (params.get('search')) setSearch(params.get('search')!);
   }, []);
   const [newGraceDays, setNewGraceDays] = useState('7');
   const [newNotes, setNewNotes] = useState('');

@@ -1,4 +1,5 @@
 import { compareCustomers, CUSTOMER_SORTS, customerFigures, type CustomerSort } from '@/server/services/customerFigures';
+import { customerWhere } from '@/server/services/customerSearch';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
@@ -28,25 +29,15 @@ export async function GET(req: NextRequest) {
       whereClause.tag = tag;
     }
 
-    if (search) {
-      whereClause.OR = [
-        { name: { contains: search } },
-        { nameHindi: { contains: search } },
-        { phone: { contains: search } },
-        { altPhone: { contains: search } },
-        { relationName: { contains: search } },
-        { identityDocNumber: { contains: search } },
-        { city: { contains: search } },
-        { sales: { some: { invoiceNo: { contains: search } } } },
-        { girviLoans: { some: { loanNo: { contains: search } } } },
-      ];
-    }
+    // The same matching as every other customer search
+    if (search) Object.assign(whereClause, customerWhere(search));
 
     // Who owes money, and who is late
     const due = searchParams.get('due');
     if (due === 'DUES' || due === 'OVERDUE') {
       const late = due === 'OVERDUE' ? { lt: new Date() } : undefined;
       whereClause.AND = [
+        ...((whereClause.AND as any[]) ?? []),
         {
           OR: [
             { customerCredits: { some: { status: { in: ['OPEN', 'PARTIAL', 'OVERDUE'] }, outstandingPrincipalPaise: { gt: 0 }, ...(late ? { promiseDate: late } : {}) } } },

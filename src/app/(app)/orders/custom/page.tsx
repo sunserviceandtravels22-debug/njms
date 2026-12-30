@@ -1,5 +1,6 @@
 'use client';
 
+import { OrderBoard } from '@/components/orders/OrderBoard';
 import { DraftBanner } from '@/components/common/DraftBanner';
 import { useDraft } from '@/lib/useDraft';
 import { PaperButton } from '@/components/papers/PaperButton';
@@ -475,6 +476,8 @@ export default function CustomOrdersPage() {
           </button>
         </div>
       )}
+
+      <OrderBoard onChanged={fetchOrders} />
 
       {/* Workshop Pipeline Filter Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-border">

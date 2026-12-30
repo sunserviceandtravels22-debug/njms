@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { customerWhere } from '@/server/services/customerSearch';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { rankCandidateCustomers } from '@/lib/customer/resolve';
@@ -20,15 +21,7 @@ export async function GET(req: NextRequest) {
 
     // Query candidates from db
     const rawCandidates = await db.customer.findMany({
-      where: {
-        OR: [
-          { phone: { contains: q } },
-          { altPhone: { contains: q } },
-          { name: { contains: q } },
-          { nameHindi: { contains: q } },
-          { relationName: { contains: q } },
-        ],
-      },
+      where: customerWhere(q),
       include: {
         girviLoans: { where: { status: 'ACTIVE' }, select: { id: true, principalPaise: true } },
       },
