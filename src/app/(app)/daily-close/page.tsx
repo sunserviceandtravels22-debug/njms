@@ -17,7 +17,7 @@ interface Data {
   closed: { expectedPaise: string; countedPaise: string | null; differencePaise: string; by: string; afterCount: number; afterPaise: string } | null;
   unclosed: string[];
   money: { cashIn: string; cashOut: string; upiCardIn: string; bankIn: string; bankOut: string; chequesWaiting: number };
-  checks: { handovers: number; recalls: number; trays: number; traysWeighed: number };
+  checks: { openAlerts: number; handovers: number; recalls: number; trays: number; traysWeighed: number };
   history: { date: string; state: string; countedPaise: string | null; differencePaise: string | null; reason: string | null; closedBy: string; reopened: number }[];
 }
 
@@ -253,6 +253,10 @@ export default function DayPage() {
               <Link href="/inventory/metal-command" className={`${button} inline-flex items-center`}>Weigh trays</Link>
               <Line label="Girvi waiting to be handed back" value={String(data.checks.handovers)} />
               <Line label="Packets being recalled from vendors" value={String(data.checks.recalls)} />
+              <Line label="Open alerts" value={String(data.checks.openAlerts)} tone={data.checks.openAlerts > 0 ? 'bad' : 'good'} />
+              {data.checks.openAlerts > 0 && (
+                <Link href="/alerts" className={`${button} inline-flex items-center`}>See alerts</Link>
+              )}
               {(['stock', 'packets'] as const).map((key) => (
                 <label key={key} className="flex items-center gap-3 min-h-[48px] text-sm text-ink">
                   <input type="checkbox" className="h-5 w-5" checked={checks[key]} onChange={(e) => setChecks({ ...checks, [key]: e.target.checked })} />

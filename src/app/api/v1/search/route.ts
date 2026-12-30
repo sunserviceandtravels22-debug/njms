@@ -3,6 +3,7 @@ import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { paiseToRupees } from '@/domain/money';
 import { mgToGrams } from '@/domain/weight';
+import { parseQuery } from '@/domain/search/query';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,85 +22,60 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // Every word must be found somewhere, in any order; a phone number is matched on its digits
+    const { words, phone } = parseQuery(q);
+    const person = phone
+      ? { phone: { contains: phone } }
+      : {
+          AND: words.map((w) => ({
+            OR: [{ name: { contains: w } }, { phone: { contains: w } }, { relationName: { contains: w } }, { city: { contains: w } }],
+          })),
+        };
+
     const [customers, inventory, sales, girvi, vendorLots, orders, cashbook] = await Promise.all([
-      db.customer.findMany({
-        where: {
-          OR: [
-            { name: { contains: q } },
-            { phone: { contains: q } },
-            { relationName: { contains: q } },
-            { city: { contains: q } },
-          ],
-        },
-        take: 6,
-      }),
+      db.customer.findMany({ where: person, take: 6 }),
       db.inventoryItem.findMany({
         where: {
-          OR: [
-            { tagNo: { contains: q } },
-            { sku: { contains: q } },
-            { name: { contains: q } },
-            { huid: { contains: q } },
-          ],
+          OR: [{ tagNo: { contains: q } }, { sku: { contains: q } }, { name: { contains: q } }, { huid: { contains: q } }],
         },
         take: 6,
       }),
       db.sale.findMany({
-        where: {
-          OR: [
-            { invoiceNo: { contains: q } },
-            { customer: { name: { contains: q } } },
-            { customer: { phone: { contains: q } } },
-          ],
-        },
+        where: { OR: [{ invoiceNo: { contains: q } }, { customer: person }] },
         include: { customer: true },
+        orderBy: { date: 'desc' },
         take: 6,
       }),
       db.girviLoan.findMany({
         where: {
-          OR: [
-            { loanNo: { contains: q } },
-            { customer: { name: { contains: q } } },
-            { customer: { phone: { contains: q } } },
-            { items: { some: { ornamentType: { contains: q } } } },
-          ],
+          OR: [{ loanNo: { contains: q } }, { customer: person }, { items: { some: { ornamentType: { contains: q } } } }],
         },
         include: {
           customer: true,
           items: { include: { location: true } },
         },
+        orderBy: { date: 'desc' },
         take: 6,
       }),
       db.repledgeLoan.findMany({
         where: {
-          OR: [
-            { loanNo: { contains: q } },
-            { vendorRefNo: { contains: q } },
-            { packetSealNo: { contains: q } },
-          ],
+          OR: [{ loanNo: { contains: q } }, { vendorRefNo: { contains: q } }, { packetSealNo: { contains: q } }, { vendorId: { contains: q } }],
         },
         include: { links: true },
         take: 5,
       }),
       db.customOrder.findMany({
-        where: {
-          OR: [
-            { orderNo: { contains: q } },
-            { ornamentTitle: { contains: q } },
-            { customer: { name: { contains: q } } },
-          ],
-        },
+        where: { OR: [{ orderNo: { contains: q } }, { ornamentTitle: { contains: q } }, { customer: person }] },
         include: { customer: true },
         take: 5,
       }),
-      db.cashTxn.findMany({
+      // Cash and bank lines entered by hand
+      db.payment.findMany({
         where: {
-          OR: [
-            { txnNo: { contains: q } },
-            { labelText: { contains: q } },
-            { partyName: { contains: q } },
-          ],
+          refType: 'CASHBOOK',
+          OR: [{ party: { contains: q } }, { note: { contains: q } }, { utr: { contains: q } }, { chequeNo: { contains: q } }],
         },
+        orderBy: { businessDate: 'desc' },
         take: 5,
       }),
     ]);
@@ -119,7 +95,7 @@ export async function GET(req: NextRequest) {
       title: c.name,
       subtitle: `${c.phone} ${c.relationName ? `(${c.relationType}: ${c.relationName})` : ''}`,
       badge: c.tag,
-      targetUrl: `/customers?id=${c.id}`,
+      targetUrl: `/customers/${c.id}`,
     }));
 
     const formattedInventory = inventory.map((i) => ({
@@ -127,7 +103,7 @@ export async function GET(req: NextRequest) {
       title: `${i.name} (${i.metal})`,
       subtitle: `Tag: #${i.tagNo} • SKU: ${i.sku}${i.huid ? ` • HUID: ${i.huid}` : ''} • Net: ${mgToGrams(i.netWeightMg).toFixed(3)}g`,
       badge: i.status,
-      targetUrl: `/inventory?search=${encodeURIComponent(i.tagNo)}`,
+      targetUrl: `/inventory/${i.id}`,
     }));
 
     const formattedSales = sales.map((s) => ({
@@ -155,7 +131,7 @@ export async function GET(req: NextRequest) {
         title: `Girvi #${g.loanNo} • ${place}`,
         subtitle: `${g.customer?.name || 'Customer'} (${g.customer?.phone || ''}) • ₹${paiseToRupees(g.principalPaise).toLocaleString('en-IN')} • ${g.items.length} item(s)`,
         badge: g.status,
-        targetUrl: `/girvi?search=${encodeURIComponent(g.loanNo)}`,
+        targetUrl: `/girvi?search=${encodeURIComponent(g.loanNo)}&open=${g.id}`,
       };
     });
 
@@ -177,10 +153,10 @@ export async function GET(req: NextRequest) {
 
     const formattedCashbook = cashbook.map((c) => ({
       id: c.id,
-      title: `Txn #${c.txnNo} (${c.direction})`,
-      subtitle: `${c.labelText} • Party: ${c.partyName || 'N/A'} • ₹${paiseToRupees(c.amountPaise).toLocaleString('en-IN')}`,
+      title: `${c.direction === 'IN' ? 'Money in' : 'Money out'} ₹${paiseToRupees(c.amountPaise).toLocaleString('en-IN')}`,
+      subtitle: `${c.businessDate.toISOString().slice(0, 10).split('-').reverse().join('/')} • ${c.party || c.note || c.purpose || ''}`,
       badge: c.mode,
-      targetUrl: `/cashbook?search=${encodeURIComponent(c.txnNo)}`,
+      targetUrl: `/cashbook?search=${encodeURIComponent(c.party || c.note || '')}`,
     }));
 
     return NextResponse.json({

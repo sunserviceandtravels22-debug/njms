@@ -1,5 +1,6 @@
 'use client';
 
+import { VendorPayments } from '@/components/repledge/VendorPayments';
 import { VendorSlip } from '@/components/repledge/VendorSlip';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -115,6 +116,7 @@ export default function VendorGirviPage() {
   });
   const [submitting, setSubmitting] = useState(false);
   const [slipLoan, setSlipLoan] = useState<any>(null);
+  const [paymentsLoan, setPaymentsLoan] = useState<any>(null);
 
   // Settle Vendor Lot / Single Packet Modal
   const [settleTarget, setSettleTarget] = useState<any | null>(null);
@@ -163,7 +165,8 @@ export default function VendorGirviPage() {
   const fetchLoans = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/repledge?status=${statusFilter}`, { credentials: 'include' });
+      const wanted = searchParams.get('search') ?? '';
+      const res = await fetch(`/api/v1/repledge?status=${statusFilter}&limit=100&search=${encodeURIComponent(wanted)}`, { credentials: 'include' });
       const json = await res.json();
       if (json.ok) setLoans(json.data);
     } catch (err) {
@@ -638,6 +641,7 @@ export default function VendorGirviPage() {
                           <p className="text-xs font-medium text-ink">Interest owed to date: ₹{interestToDate.toLocaleString('en-IN')}</p>
                         )}
                         <button type="button" onClick={() => setSlipLoan(l)} className="min-h-[44px] text-xs text-link">Packet slip</button>
+                        <button type="button" onClick={() => setPaymentsLoan(l)} className="min-h-[44px] pl-4 text-xs text-link">Payments</button>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-sm text-text">{l.loanNo}</span>
                           <span className="px-2 py-0.5 text-[11px] rounded border border-border bg-surface-2 tabular-nums">
@@ -1233,6 +1237,16 @@ export default function VendorGirviPage() {
         </div>
       )}
       {slipLoan && <VendorSlip loan={slipLoan} onClose={() => setSlipLoan(null)} />}
+      {paymentsLoan && (
+        <VendorPayments
+          loan={paymentsLoan}
+          onClose={() => setPaymentsLoan(null)}
+          onChanged={() => {
+            fetchLoans();
+            fetchWaitingQueue();
+          }}
+        />
+      )}
     </div>
   );
 }

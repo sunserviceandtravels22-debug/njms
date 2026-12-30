@@ -91,6 +91,8 @@ export default function CustomOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [statusTab, setStatusTab] = useState<string>('ALL');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState({ total: 0, totalPages: 1 });
   const [actionMsg, setActionMsg] = useState<{ text: string; error?: boolean } | null>(null);
 
   // Modals State
@@ -150,12 +152,14 @@ export default function CustomOrdersPage() {
   const fetchOrders = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/orders/custom?status=${statusTab}&search=${encodeURIComponent(search)}`, {
+      const wanted = search || new URLSearchParams(window.location.search).get('search') || '';
+      const res = await fetch(`/api/v1/orders/custom?status=${statusTab}&page=${page}&search=${encodeURIComponent(wanted)}`, {
         credentials: 'include',
       });
       const data = await res.json();
       if (data.ok) {
         setOrders(data.orders || []);
+        if (data.pagination) setPages(data.pagination);
       }
     } catch (err) {
       console.error('Fetch custom orders error', err);
@@ -166,7 +170,12 @@ export default function CustomOrdersPage() {
 
   useEffect(() => {
     fetchOrders();
-  }, [statusTab]);
+  }, [statusTab, page]);
+
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('search');
+    if (wanted) setSearch(wanted);
+  }, []);
 
   // Customer search autocomplete
   useEffect(() => {
@@ -1118,6 +1127,19 @@ export default function CustomOrdersPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {pages.totalPages > 1 && (
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" className="min-h-[44px] px-4 rounded-xl border border-border text-sm text-text disabled:opacity-40" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          <span className="text-sm text-text-muted">
+            Page {page} of {pages.totalPages} · {pages.total} orders
+          </span>
+          <button type="button" className="min-h-[44px] px-4 rounded-xl border border-border text-sm text-text disabled:opacity-40" disabled={page >= pages.totalPages} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
         </div>
       )}
       {deliver && (

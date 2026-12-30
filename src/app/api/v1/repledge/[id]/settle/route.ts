@@ -167,7 +167,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
 
         // Mark all links as returned and update custody
         await tx.repledgeLink.updateMany({
-          where: { loanId: id },
+          where: { loanId: id, returnedOn: null },
           data: {
             status: 'RETURNED',
             returnedOn: setDate,
@@ -222,8 +222,9 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       });
 
       // 3. Post Cash Out ledger entry (Money paid to Financier)
+      const paymentIds: string[] = [];
       if (pPaid > BigInt(0)) {
-        await tx.payment.create({
+        const paid = await tx.payment.create({
           data: {
             businessDate: setDate,
             refType: PayRefType.REPLEDGE,
@@ -236,10 +237,11 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
             createdById: user.id,
           },
         });
+        paymentIds.push(paid.id);
       }
 
       if (iPaid > BigInt(0)) {
-        await tx.payment.create({
+        const paid = await tx.payment.create({
           data: {
             businessDate: setDate,
             refType: PayRefType.REPLEDGE,
@@ -252,7 +254,16 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
             createdById: user.id,
           },
         });
+        paymentIds.push(paid.id);
       }
+
+      // Kept so that a wrong entry can be taken back exactly
+      const returned = releaseLinkId
+        ? repledgeLoan.links.filter((l) => l.id === releaseLinkId && !l.returnedOn).map((l) => l.id)
+        : isFullySettled
+          ? repledgeLoan.links.filter((l) => !l.returnedOn).map((l) => l.id)
+          : [];
+      await tx.repledgeSettlement.update({ where: { id: st.id }, data: { paymentIds: { payments: paymentIds, links: returned }, status: 'PAID' } });
 
       const glLines: Array<{ accountCode: string; debitPaise: bigint; creditPaise: bigint }> = [];
       if (pPaid > 0n) glLines.push({ accountCode: '2005', debitPaise: pPaid, creditPaise: 0n });

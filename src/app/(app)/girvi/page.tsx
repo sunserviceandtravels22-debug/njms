@@ -333,8 +333,11 @@ export default function GirviPage() {
 
   // A search result or a link can ask for one loan
   useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get('search');
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get('search');
     if (wanted) setSearch(wanted);
+    const open = params.get('open');
+    if (open) setSelectedGirviId(open);
   }, []);
 
   // Listen to Dashboard / Header Ticker rate updates in real time

@@ -14,7 +14,8 @@
 import { db } from '@/server/db';
 import { getLiveDashboardRates } from '@/server/services/dailyRates';
 import { girviAccounts } from '@/server/services/girviAccount';
-import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
+import { heldValuePaise } from '@/server/services/girviPosition';
+import { todayInIndia } from '@/domain/dates';
 import { paiseToRupees } from '@/domain/money';
 
 // ─── SLA helpers ──────────────────────────────────────────────────────────────
@@ -40,6 +41,10 @@ function addHours(date: Date, hours: number): Date {
   return new Date(date.getTime() + hours * 60 * 60 * 1000);
 }
 
+/** What this run found, so rows whose cause has gone can be closed. */
+let found = new Set<string>();
+const rowKey = (type: string, id: string) => `${type}|${id}`;
+
 /** Create or skip (idempotent) an ExceptionRecord for an entity. */
 async function raiseException({
   shopId = 'main',
@@ -58,6 +63,12 @@ async function raiseException({
   slaDeadline: Date;
   nextAction?: string;
 }): Promise<void> {
+  found.add(rowKey(exceptionType, entityId));
+  // Closed by hand for this same matter: it stays closed until the date moves
+  const byHand = await (db as any).exceptionRecord.findFirst({
+    where: { entityType, entityId, exceptionType, closedEntityTerminalState: 'CLOSED_BY_HAND', slaDeadline },
+  });
+  if (byHand) return;
   // Check if already open — avoid duplicates
   const existing = await (db as any).exceptionRecord.findFirst({
     where: {
@@ -130,9 +141,10 @@ async function scanRefineryOverdue(slaDays: number): Promise<number> {
 async function scanJangadDefault(): Promise<number> {
   const overdueVouchers = await (db as any).jangadVoucher.findMany({
     where: {
-      status: 'OVERDUE',
+      status: { in: ['OPEN', 'PARTIALLY_SETTLED', 'OVERDUE'] },
+      returnDeadline: { lt: new Date(todayInIndia()) },
     },
-    select: { id: true, dueDate: true, vendorId: true },
+    select: { id: true, returnDeadline: true },
   });
 
   for (const v of overdueVouchers) {
@@ -141,8 +153,8 @@ async function scanJangadDefault(): Promise<number> {
       severity: 'P0',
       entityType: 'JangadVoucher',
       entityId: v.id,
-      slaDeadline: v.dueDate ?? new Date(), // already past due
-      nextAction: 'Issue formal notice, check FIR requirements, contact financier',
+      slaDeadline: v.returnDeadline,
+      nextAction: 'Goods on approval are past their return date: call the customer',
     });
   }
   return overdueVouchers.length;
@@ -179,6 +191,7 @@ async function scanRepledgeRecallBreach(slaHours: number): Promise<number> {
   const links = await (db as any).repledgeLink.findMany({
     where: {
       recallStatus: 'REQUESTED',
+      returnedOn: null,
       recallRequestedAt: { lt: cutoff },
     },
     select: { id: true, recallRequestedAt: true },
@@ -208,7 +221,7 @@ async function scanOrderCancelUnsettled(): Promise<number> {
   let count = 0;
   for (const order of orders) {
     const voucher = await (db as any).orderCancellationVoucher.findFirst({
-      where: { customOrderId: order.id },
+      where: { orderId: order.id },
     });
     if (!voucher) {
       await raiseException({
@@ -225,61 +238,19 @@ async function scanOrderCancelUnsettled(): Promise<number> {
   return count;
 }
 
-/** Gap 6 / Sprint 13: Repair tickets unclaimed past 30 days. */
-async function scanUnclaimedRepairTickets(): Promise<number> {
-  const cutoff30 = addDays(new Date(), -30);
-  const cutoff60 = addDays(new Date(), -60);
-  const cutoff90 = addDays(new Date(), -90);
-
-  const tickets = await (db as any).karigarJobCard.findMany({
-    where: {
-      status: 'COMPLETED',
-      updatedAt: { lt: cutoff30 },
-    },
-    select: { id: true, updatedAt: true },
-  });
-
-  for (const ticket of tickets) {
-    const ageDays = Math.floor(
-      (Date.now() - ticket.updatedAt.getTime()) / (1000 * 86400),
-    );
-
-    const severity = ageDays >= 90 ? 'P0' : 'P1';
-    const slaDeadline =
-      ageDays >= 90
-        ? addDays(ticket.updatedAt, 90)
-        : ageDays >= 60
-        ? addDays(ticket.updatedAt, 60)
-        : addDays(ticket.updatedAt, 30);
-
-    await raiseException({
-      exceptionType: 'UNCLAIMED_TICKET',
-      severity,
-      entityType: 'KarigarJobCard',
-      entityId: ticket.id,
-      slaDeadline,
-      nextAction:
-        ageDays >= 90
-          ? 'Owner approval required for salvage of unclaimed item'
-          : 'Send reminder notice to customer',
-    });
-  }
-  return tickets.length;
-}
-
 // ─── Main entry point ─────────────────────────────────────────────────────────
 
 /** Girvi Principal + Interest >= Live Metal Value (Danger Leverage) */
 async function scanGirviDangerAndOverdue(): Promise<{ danger: number; overdue: number }> {
   const now = new Date();
   const rates = await getLiveDashboardRates();
+  const today = new Date(todayInIndia());
   const activeGirvis = await db.girviLoan.findMany({
     where: { status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] } },
     include: {
       customer: { select: { name: true } },
       items: { where: { isReleased: false } },
     },
-    take: 300,
   });
 
   const accounts = await girviAccounts(activeGirvis, now);
@@ -290,12 +261,7 @@ async function scanGirviDangerAndOverdue(): Promise<{ danger: number; overdue: n
   for (const g of activeGirvis) {
     const totalOwedRupees = paiseToRupees(accounts.get(g.id)!.totalPayablePaise);
 
-    let liveMetalValueRupees = 0;
-    for (const item of g.items) {
-      const parsed = parsePurityToPctAndPpt(item.purity, item.metal as any);
-      const fineGrams = (item.netWeightMg / 1000) * (parsed.purityPct / 100);
-      liveMetalValueRupees += fineGrams * (item.metal === 'SILVER' ? rates.silver999PerGram : rates.gold24PerGram);
-    }
+    const liveMetalValueRupees = Number(heldValuePaise(g.items, rates)) / 100;
 
     if (liveMetalValueRupees > 0) {
       const leveragePct = Math.round((totalOwedRupees / liveMetalValueRupees) * 1000) / 10;
@@ -312,7 +278,7 @@ async function scanGirviDangerAndOverdue(): Promise<{ danger: number; overdue: n
       }
     }
 
-    if (g.dueDate && new Date(g.dueDate) < now) {
+    if (g.dueDate && new Date(g.dueDate) < today) {
       overdue++;
       const daysOver = Math.max(1, Math.floor((now.getTime() - new Date(g.dueDate).getTime()) / 86400000));
       await raiseException({
@@ -336,12 +302,10 @@ async function scanKhataAndMemoOverdue(): Promise<{ khataOverdue: number; memoIn
     db.customerCredit.findMany({
       where: { status: { in: ['OPEN', 'PARTIAL'] }, promiseDate: { lt: now } },
       include: { customer: { select: { name: true } } },
-      take: 150,
     }),
     db.memoIn.findMany({
       where: { status: 'OPEN', returnByDate: { lt: now } },
       include: { lines: { where: { status: { in: ['RECEIVED', 'ON_HOLD'] } } } },
-      take: 100,
     }),
   ]);
 
@@ -376,13 +340,24 @@ async function scanKhataAndMemoOverdue(): Promise<{ khataOverdue: number; memoIn
   return { khataOverdue, memoInOverdue };
 }
 
+const SCANNED_TYPES = [
+  'REFINERY_OVERDUE',
+  'JANGAD_DEFAULT',
+  'KARIGAR_OVERDUE',
+  'REPLEDGE_RECALL_BREACH',
+  'ORDER_CANCEL_UNSETTLED',
+  'GIRVI_DANGER_LEVERAGE',
+  'GIRVI_OVERDUE',
+  'KHATA_OVERDUE',
+  'MEMO_IN_OVERDUE',
+];
+
 export interface ScanResult {
   refineryOverdue: number;
   jangadDefault: number;
   karigarOverdue: number;
   repledgeRecallBreach: number;
   orderCancelUnsettled: number;
-  unclaimedTickets: number;
   girviDangerLeverage: number;
   girviOverdue: number;
   khataOverdue: number;
@@ -395,6 +370,7 @@ export interface ScanResult {
  * Each scanner is idempotent — safe to run multiple times per day.
  */
 export async function runExceptionScan(shopId = 'main'): Promise<ScanResult> {
+  found = new Set();
   const [slaDaysRefinery, slaDaysKarigar, slaHoursRepledge] = await Promise.all([
     getSlaValue('sla_refinery_lot_days', 15),
     getSlaValue('sla_karigar_jobcard_days', 60),
@@ -407,7 +383,6 @@ export async function runExceptionScan(shopId = 'main'): Promise<ScanResult> {
     karigarOverdue,
     repledgeRecallBreach,
     orderCancelUnsettled,
-    unclaimedTickets,
     girviRes,
     khataMemoRes,
   ] = await Promise.all([
@@ -416,10 +391,19 @@ export async function runExceptionScan(shopId = 'main'): Promise<ScanResult> {
     scanKarigarOverdue(slaDaysKarigar),
     scanRepledgeRecallBreach(slaHoursRepledge),
     scanOrderCancelUnsettled(),
-    scanUnclaimedRepairTickets(),
     scanGirviDangerAndOverdue(),
     scanKhataAndMemoOverdue(),
   ]);
+
+  // Whatever this run no longer finds has been dealt with
+  const open = await db.exceptionRecord.findMany({
+    where: { status: { in: ['OPEN', 'EXTENDED'] }, exceptionType: { in: SCANNED_TYPES } },
+    select: { id: true, exceptionType: true, entityId: true },
+  });
+  const gone = open.filter((r) => !found.has(rowKey(r.exceptionType, r.entityId))).map((r) => r.id);
+  if (gone.length) {
+    await db.exceptionRecord.updateMany({ where: { id: { in: gone } }, data: { status: 'CLOSED', closedAt: new Date(), closedEntityTerminalState: 'RESOLVED' } });
+  }
 
   return {
     refineryOverdue,
@@ -427,7 +411,6 @@ export async function runExceptionScan(shopId = 'main'): Promise<ScanResult> {
     karigarOverdue,
     repledgeRecallBreach,
     orderCancelUnsettled,
-    unclaimedTickets,
     girviDangerLeverage: girviRes.danger,
     girviOverdue: girviRes.overdue,
     khataOverdue: khataMemoRes.khataOverdue,

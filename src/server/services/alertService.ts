@@ -7,6 +7,8 @@ import { getLiveDashboardRates } from '@/server/services/dailyRates';
 import { girviAccounts } from '@/server/services/girviAccount';
 import { parsePurityToPctAndPpt } from '@/domain/girvi/girviValuation';
 import { paiseToRupees } from '@/domain/money';
+import { judge } from '@/domain/inventory/tray';
+import { tolerances } from '@/server/services/trays';
 import { buildDedupeKey, isAlertVisibleToRole, isSnoozeActive } from '@/domain/alertRules';
 
 export interface RaiseAlertParams {
@@ -172,7 +174,7 @@ const DEFAULT_UNIFIED_RULES = [
   { code: 'MEMO_IN_OVERDUE', module: 'MEMO_IN', kind: 'SCHEDULE', severity: 'WARN' },
   { code: 'CUSTOM_ORDER_DUE', module: 'ORDERS', kind: 'SCHEDULE', severity: 'WARN' },
   { code: 'CASHBOOK_VARIANCE', module: 'CASHBOOK', kind: 'THRESHOLD', severity: 'CRITICAL' },
-  { code: 'METAL_CLOSE_VARIANCE', module: 'INVENTORY', kind: 'THRESHOLD', severity: 'WARN' },
+  { code: 'TRAY_VARIANCE', module: 'INVENTORY', kind: 'THRESHOLD', severity: 'WARN' },
   { code: 'STOCK_NEGATIVE', module: 'INVENTORY', kind: 'THRESHOLD', severity: 'CRITICAL' },
 ] as const;
 
@@ -203,6 +205,14 @@ async function autoClearAlert(ruleCode: string, entityId: string) {
       rule: { code: ruleCode },
     },
     data: { status: 'RESOLVED', note: 'Auto-resolved cleanly on sync' },
+  });
+}
+
+/** Closes the alerts of one rule whose matter is no longer there. */
+async function clearOthers(ruleCode: string, stillTrue: string[]) {
+  await db.alertInstance.updateMany({
+    where: { entityId: { notIn: stillTrue }, status: { in: ['OPEN', 'ACK', 'SNOOZED'] }, rule: { code: ruleCode } },
+    data: { status: 'RESOLVED', note: 'Cleared: no longer true' },
   });
 }
 
@@ -432,51 +442,43 @@ export async function evaluateThresholds(): Promise<{ evaluated: number; raised:
   }
 
   // 6. Cashbook & Metal Close Variances
-  const negativeCashSnapshots = await db.dailyCashSnapshot.findMany({
-    where: {
-      OR: [{ closingPaise: { lt: 0n } }, { dayCloseStatus: 'VARIANCE' }],
-    },
-    orderBy: { date: 'desc' },
-    take: 30,
+  const shortDays = await db.businessDay.findMany({
+    where: { state: 'CLOSED', date: { gte: new Date(now.getTime() - 7 * 86400000) }, NOT: [{ differencePaise: 0n }, { differencePaise: null }] },
   });
-  for (const snap of negativeCashSnapshots) {
+  for (const day of shortDays) {
     evaluated++;
+    const date = day.date.toISOString().slice(0, 10);
+    const difference = paiseToRupees(day.differencePaise!);
     await raise({
       ruleCode: 'CASHBOOK_VARIANCE',
-      entityType: 'DailyCashSnapshot',
-      entityId: `${snap.date.toISOString().slice(0, 10)}_${snap.fundAccountId}`,
+      entityType: 'BusinessDay',
+      entityId: day.id,
       severity: 'CRITICAL',
-      payload: {
-        title: `Cashbook discrepancy on ${snap.date.toISOString().slice(0, 10)} (Closing: ₹${paiseToRupees(snap.closingPaise)})`,
-        date: snap.date.toISOString().slice(0, 10),
-        closingRupees: paiseToRupees(snap.closingPaise),
-        dayCloseStatus: snap.dayCloseStatus,
-      },
+      payload: { title: `Cash on ${date} was ₹${Math.abs(difference).toLocaleString('en-IN')} ${difference < 0 ? 'short' : 'extra'}`, date, differenceRupees: difference },
     });
     raisedCount++;
   }
+  await clearOthers('CASHBOOK_VARIANCE', shortDays.map((d) => d.id));
 
-  const metalVariances = await db.metalCloseLine.findMany({
-    where: { varianceApproved: false, NOT: { varianceMg: 0 } },
-    take: 50,
-  });
-  for (const mv of metalVariances) {
-    if (!mv.varianceMg) continue;
+  // The latest weighing of each tray, until it matches or is approved
+  const [counts, tray] = await Promise.all([
+    db.trayCount.findMany({ orderBy: { createdAt: 'desc' }, distinct: ['trayId'], include: { tray: true } }),
+    tolerances(),
+  ]);
+  const off = counts.filter((c) => c.status === 'COUNTED' && judge(c.scaleMg, c.expectedMg, tray[c.tray.metal as 'GOLD' | 'SILVER']).verdict !== 'MATCHES');
+  for (const c of off) {
     evaluated++;
+    const grams = (c.scaleMg - c.expectedMg) / 1000;
     await raise({
-      ruleCode: 'METAL_CLOSE_VARIANCE',
-      entityType: 'MetalCloseLine',
-      entityId: mv.id,
-      severity: Math.abs(mv.varianceMg) >= 1000 ? 'CRITICAL' : 'WARN',
-      payload: {
-        title: `Metal Close variance (${(mv.varianceMg / 1000).toFixed(3)} g) needs approval`,
-        metal: mv.metal,
-        varianceGrams: Math.round((mv.varianceMg / 1000) * 1000) / 1000,
-        asOf: todayStr,
-      },
+      ruleCode: 'TRAY_VARIANCE',
+      entityType: 'TrayCount',
+      entityId: c.id,
+      severity: Math.abs(grams) >= 1 ? 'CRITICAL' : 'WARN',
+      payload: { title: `${c.tray.name} weighed ${Math.abs(grams).toFixed(3)} g ${grams < 0 ? 'less' : 'more'} than it should`, varianceGrams: grams },
     });
     raisedCount++;
   }
+  await clearOthers('TRAY_VARIANCE', off.map((c) => c.id));
 
   // 7. Negative stock items (STOCK_NEGATIVE)
   const negativeItems = await db.inventoryItem.findMany({

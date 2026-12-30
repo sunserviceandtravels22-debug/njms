@@ -21,6 +21,8 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') || 'ALL';
     const customerId = searchParams.get('customerId') || undefined;
     const search = searchParams.get('search')?.trim() || '';
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const limit = 50;
 
     const whereClause: any = {};
     if (status !== 'ALL') whereClause.status = status;
@@ -49,8 +51,10 @@ export async function GET(req: NextRequest) {
         },
       },
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      skip: (page - 1) * limit,
+      take: limit,
     });
+    const total = await db.customOrder.count({ where: whereClause });
 
     const formatted = orders.map((o) => ({
       id: o.id,
@@ -110,7 +114,7 @@ export async function GET(req: NextRequest) {
       })),
     }));
 
-    return NextResponse.json({ ok: true, orders: formatted });
+    return NextResponse.json({ ok: true, orders: formatted, pagination: { page, total, totalPages: Math.max(1, Math.ceil(total / limit)) } });
   } catch (error: any) {
     console.error('Fetch custom orders error:', error);
     return NextResponse.json({ ok: false, error: 'Failed to fetch custom orders' }, { status: 500 });

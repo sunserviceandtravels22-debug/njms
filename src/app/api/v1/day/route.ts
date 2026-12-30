@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
         bankOut: total(['BANK', 'UPI', 'CARD'], 'OUT').toString(),
         chequesWaiting: cheques,
       },
-      checks: { handovers, recalls, trays, traysWeighed: counted.length },
+      checks: { handovers, recalls, trays, traysWeighed: counted.length, openAlerts: await db.alertInstance.count({ where: { status: { in: ['OPEN', 'ACK'] } } }) },
       history: history.map((h) => ({
         date: h.date.toISOString().slice(0, 10),
         state: h.state,

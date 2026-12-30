@@ -89,10 +89,26 @@ export default function ExceptionConsolePage() {
 
   useEffect(() => { fetchExceptions(); }, []);
 
+  const closeRow = async (id: string) => {
+    const reason = window.prompt("Why is this being closed?");
+    if (!reason?.trim()) return;
+    const res = await fetch("/api/v1/exceptions", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, reason }),
+    });
+    const json = await res.json();
+    if (!json.ok) alert(json.error);
+    fetchExceptions();
+  };
+
   const handleScan = async () => {
     setScanning(true);
     try {
-      await fetch("/api/v1/exceptions/scan", { method: "POST", credentials: "include" });
+      const res = await fetch("/api/v1/exceptions/scan", { method: "POST", credentials: "include" });
+      const json = await res.json().catch(() => ({ ok: false }));
+      if (!json.ok) alert(`The check did not finish: ${json.error || "try again"}`);
       await fetchExceptions();
     } finally {
       setScanning(false);
@@ -249,6 +265,9 @@ export default function ExceptionConsolePage() {
                         </span>
                       </div>
 
+                      <button type="button" className="float-right min-h-[44px] px-3 rounded-lg border border-border text-xs text-text" onClick={() => closeRow(ex.id)}>
+                        Close
+                      </button>
                       {ex.nextAction && (
                         <p className="text-xs text-text-muted mt-1 leading-relaxed">
                           → {ex.nextAction}

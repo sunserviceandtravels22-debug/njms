@@ -56,11 +56,13 @@ export default function CustomersPage() {
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; driveUrl?: string; name: string } | null>(null);
 
   const [sort, setSort] = useState('recent');
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState({ total: 0, totalPages: 1 });
 
   const fetchCustomers = async () => {
     setLoading(true);
     try {
-      let url = `/api/v1/customers?limit=50`;
+      let url = `/api/v1/customers?limit=50&page=${page}`;
       if (search) url += `&search=${encodeURIComponent(search)}`;
       if (activeTag !== 'ALL') url += `&tag=${activeTag}`;
       if (due) url += `&due=${due}`;
@@ -70,6 +72,7 @@ export default function CustomersPage() {
       const json = await res.json();
       if (json.ok) {
         setCustomers(json.data);
+        if (json.pagination) setPages(json.pagination);
       }
     } catch (err) {
       console.error('Fetch customers error:', err);
@@ -83,7 +86,10 @@ export default function CustomersPage() {
       fetchCustomers();
     }, 300);
     return () => clearTimeout(timer);
-  }, [search, activeTag, due, sort]);
+  }, [search, activeTag, due, sort, page]);
+
+  // A new search or filter starts again at the first page
+  useEffect(() => setPage(1), [search, activeTag, due, sort]);
 
   const renderTagBadge = (tag: string) => {
     switch (tag) {
@@ -392,6 +398,20 @@ export default function CustomersPage() {
         onSuccess={() => fetchCustomers()}
         title={editCustomer ? 'Edit Customer Profile' : 'Add New Customer'}
       />
+
+      {pages.totalPages > 1 && (
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" className="min-h-[44px] px-4 rounded-xl border border-hairline text-sm text-ink disabled:opacity-40" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          <span className="text-sm text-muted">
+            Page {page} of {pages.totalPages} · {pages.total} customers
+          </span>
+          <button type="button" className="min-h-[44px] px-4 rounded-xl border border-hairline text-sm text-ink disabled:opacity-40" disabled={page >= pages.totalPages} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        </div>
+      )}
 
       {/* Customer 360 Consolidated History Modal */}
       {active360CustomerId && (

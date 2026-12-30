@@ -44,6 +44,10 @@ export default function CashbookPage() {
   const [pot, setPot] = useState('');
   const [direction, setDirection] = useState('');
   const [search, setSearch] = useState('');
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('search');
+    if (wanted) setSearch(wanted);
+  }, []);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Data | null>(null);
   const [pages, setPages] = useState(1);
