@@ -1,5 +1,6 @@
 'use client';
 
+import { PlaceSelect } from '@/components/places/PlaceSelect';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Check, Sparkles, AlertCircle } from 'lucide-react';
@@ -19,6 +20,7 @@ export default function InventoryIngestionPage() {
   const [labourCharges, setLabourCharges] = useState('');
   const [purchasePrice, setPurchasePrice] = useState('');
   const [supplierName, setSupplierName] = useState('');
+  const [placeId, setPlaceId] = useState('');
   const [notes, setNotes] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(todayInIndia());
 
@@ -101,6 +103,7 @@ export default function InventoryIngestionPage() {
           huid: barcode || undefined,
           source,
           paymentMode: payMode,
+          placeId: placeId || null,
         }),
       });
 
@@ -333,6 +336,11 @@ export default function InventoryIngestionPage() {
               placeholder="Source name..."
               className="w-full p-3 bg-surface-2 border border-border rounded-xl text-xs font-bold text-text outline-none focus:border-primary"
             />
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-text-muted block mb-1.5 uppercase">Kept in</label>
+            <PlaceSelect value={placeId} onChange={setPlaceId} />
           </div>
 
           {/* Transaction Date */}

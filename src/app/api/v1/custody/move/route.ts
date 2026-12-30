@@ -4,6 +4,7 @@ import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { guard } from '@/server/guard';
+import { PlaceError, putThings } from '@/server/services/places';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,18 +31,24 @@ async function handlePOST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Destination storage location not found' }, { status: 404 });
     }
 
-    const movement = await db.custodyMovement.create({
-      data: {
-        girviId,
-        itemIds: Array.isArray(itemIds) ? itemIds : [itemIds],
-        fromLocationId: fromLocationId || null,
-        toLocationId,
-        movedAt: new Date(),
-        businessDate: new Date(todayInIndia()),
-        reasonCode,
-        byUserId: user.id,
-        note: note?.trim() || null,
-      },
+    const ids: string[] = (Array.isArray(itemIds) ? itemIds : [itemIds]).filter(Boolean);
+    const movement = await db.$transaction(async (tx) => {
+      const chosen = ids.length ? ids : (await tx.girviItem.findMany({ where: { girviLoanId: girviId, isReleased: false }, select: { id: true } })).map((i) => i.id);
+      // The ornaments' own record moves, with the same checks as anywhere else
+      await putThings(tx, { toId: toLocationId, girviItemIds: chosen, userId: user.id });
+      return tx.custodyMovement.create({
+        data: {
+          girviId,
+          itemIds: chosen,
+          fromLocationId: fromLocationId || null,
+          toLocationId,
+          movedAt: new Date(),
+          businessDate: new Date(todayInIndia()),
+          reasonCode,
+          byUserId: user.id,
+          note: note?.trim() || null,
+        },
+      });
     });
 
     await writeAuditLog({
@@ -65,6 +72,7 @@ async function handlePOST(req: NextRequest) {
       },
     });
   } catch (error: any) {
+    if (error instanceof PlaceError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
     console.error('Custody move error:', error);
     return NextResponse.json({ ok: false, error: error.message || 'Failed to move custody items' }, { status: 500 });
   }

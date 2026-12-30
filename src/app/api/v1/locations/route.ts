@@ -4,6 +4,8 @@ import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
 import { LocationType } from '@prisma/client';
 import { guard } from '@/server/guard';
+import { address, treeOf } from '@/domain/places/places';
+import { IN_KEEPING } from '@/server/services/places';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,20 +21,23 @@ export async function GET(req: NextRequest) {
       orderBy: { sortOrder: 'asc' },
     });
 
-    const movements = await db.custodyMovement.findMany({
-      orderBy: { movedAt: 'desc' },
-    });
-
-    // Map item locations from latest movement per girvi item
+    // What is in each place now, not every move ever made
+    const [girvi, stock] = await Promise.all([
+      db.girviItem.groupBy({ by: ['locationId'], where: { isReleased: false, girviLoan: { handoverState: { not: 'SETTLED' } } }, _count: { _all: true } }),
+      db.inventoryItem.groupBy({ by: ['placeId'], where: { status: { in: IN_KEEPING } }, _count: { _all: true } }),
+    ]);
+    const tree = treeOf(locations);
     const locationCounts = new Map<string, number>();
-    for (const m of movements) {
-      const current = locationCounts.get(m.toLocationId) || 0;
-      locationCounts.set(m.toLocationId, current + (Array.isArray(m.itemIds) ? m.itemIds.length : 1));
-    }
+    for (const g of girvi) if (g.locationId) locationCounts.set(g.locationId, g._count._all);
+    for (const i of stock) if (i.placeId) locationCounts.set(i.placeId, (locationCounts.get(i.placeId) ?? 0) + i._count._all);
 
     const formatted = locations.map((loc) => ({
       id: loc.id,
       name: loc.name,
+      // The whole address, for choosing: "Tijori 1 › Daraj 2"
+      path: address(tree, loc.id),
+      purpose: loc.purpose,
+      code: loc.code,
       type: loc.type,
       active: loc.active,
       address: loc.address || null,

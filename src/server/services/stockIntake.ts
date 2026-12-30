@@ -7,6 +7,7 @@ import { todayInIndia } from '@/domain/dates';
 import { isLotCategory, shopRulesFrom } from '@/domain/settings/shopRules';
 import { postEntry } from '@/server/services/accounting';
 import { syncStock } from '@/server/services/stockLedger';
+import { putThings } from '@/server/services/places';
 
 type Tx = Prisma.TransactionClient;
 
@@ -40,6 +41,7 @@ export interface IntakeInput {
   userId: string;
   refType: string;
   batchId: string;
+  placeId?: string | null; // the dabba or tray they went into
 }
 
 export async function takeIntoStock(tx: Tx, input: IntakeInput) {
@@ -100,6 +102,9 @@ export async function takeIntoStock(tx: Tx, input: IntakeInput) {
   const paid = costed.reduce((n, i) => n + i.costPaise!, 0n);
   if (input.source === 'PAID' && paid > 0n) {
     await stockCash(tx, { direction: Direction.OUT, mode, amountPaise: paid, refId: input.batchId, userId: input.userId, note: `${costed.length} piece(s) bought for stock` });
+  }
+  if (input.placeId) {
+    await putThings(tx, { toId: input.placeId, itemIds: items.map((i) => i.id), userId: input.userId, how: 'INTAKE', setHome: true });
   }
   return items;
 }

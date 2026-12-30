@@ -17,7 +17,7 @@ interface Data {
   closed: { expectedPaise: string; countedPaise: string | null; differencePaise: string; by: string; afterCount: number; afterPaise: string } | null;
   unclosed: string[];
   money: { cashIn: string; cashOut: string; upiCardIn: string; bankIn: string; bankOut: string; chequesWaiting: number };
-  checks: { openAlerts: number; handovers: number; recalls: number; trays: number; traysWeighed: number };
+  checks: { openAlerts: number; stillOut: string[]; handovers: number; recalls: number; trays: number; traysWeighed: number };
   history: { date: string; state: string; countedPaise: string | null; differencePaise: string | null; reason: string | null; closedBy: string; reopened: number }[];
 }
 
@@ -251,6 +251,10 @@ export default function DayPage() {
                 <p className="text-xs text-muted">No trays set up yet.</p>
               )}
               <Link href="/inventory/metal-command" className={`${button} inline-flex items-center`}>Weigh trays</Link>
+              {data.checks.stillOut.length > 0 && (
+                <p className="text-sm text-danger">Not put back: {data.checks.stillOut.join(', ')}</p>
+              )}
+              <Link href="/places" className={`${button} inline-flex items-center`}>Places and dabbas</Link>
               <Line label="Girvi waiting to be handed back" value={String(data.checks.handovers)} />
               <Line label="Packets being recalled from vendors" value={String(data.checks.recalls)} />
               <Line label="Open alerts" value={String(data.checks.openAlerts)} tone={data.checks.openAlerts > 0 ? 'bad' : 'good'} />

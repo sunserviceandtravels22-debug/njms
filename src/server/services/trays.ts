@@ -1,4 +1,6 @@
 // Implements: FR-INV-14 | Screen: S-224 | Doc: docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md §8
+import { placeTree } from '@/server/services/places';
+import { shouldWeigh, within } from '@/domain/places/places';
 import { ItemStatus, type Metal, type Prisma } from '@prisma/client';
 import { db } from '@/server/db';
 import { assignToTrays, expectedMg, type TrayDef } from '@/domain/inventory/tray';
@@ -29,12 +31,24 @@ export async function trayState(client: Client = db) {
     client.inventoryItem.findMany({
       // Everything physically on the premises and on display
       where: { status: { in: [ItemStatus.IN_STOCK, ItemStatus.ON_HOLD, ItemStatus.ON_TRAY, ItemStatus.RESERVED_ORDER] } },
-      select: { id: true, tagNo: true, name: true, metal: true, category: true, purityPpt: true, grossWeightMg: true, ownership: true, quantity: true },
+      select: { id: true, tagNo: true, name: true, metal: true, category: true, purityPpt: true, grossWeightMg: true, ownership: true, quantity: true, placeId: true },
       orderBy: { tagNo: 'asc' },
     }),
   ]);
+  const tree = await placeTree(client);
   const defs: TrayDef[] = trays.map((t) => ({ id: t.id, metal: t.metal, categories: categoriesOf(t.categories), purityPpt: t.purityPpt, tareMg: t.tareMg }));
-  const { inTray, loose } = assignToTrays(defs, items);
+  // Pieces with a recorded place are where the record says; only the rest are guessed by category
+  const { inTray, loose } = assignToTrays(defs.filter((_, i) => !trays[i].placeId), items.filter((i) => !i.placeId));
+  trays.forEach((tray, index) => {
+    if (!tray.placeId || !tree.has(tray.placeId)) return;
+    const inside = new Set(within(tree, tray.placeId));
+    inTray.set(
+      tray.id,
+      items.filter((i) => i.placeId && inside.has(i.placeId)),
+    );
+    // The boxes and pouches inside weigh something too
+    defs[index].tareMg = shouldWeigh(tree, tray.placeId, []);
+  });
   return { trays, defs, inTray, loose };
 }
 

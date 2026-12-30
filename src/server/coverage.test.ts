@@ -30,8 +30,8 @@ describe('every saving route', () => {
 
 describe('every change to stock', () => {
   it('writes to the stock movement ledger', () => {
-    // These change prices or status only, never what is in stock
-    const exempt = ['bhao-katna/route.ts', 'jangad/route.ts', 'reconcile/route.ts', 'postingRules.ts', 'stockLedger.ts'];
+    // These change prices, status or where a piece is kept, never what is in stock
+    const exempt = ['services/places.ts', 'bhao-katna/route.ts', 'jangad/route.ts', 'reconcile/route.ts', 'postingRules.ts', 'stockLedger.ts'];
     const missing = [path.join(src, 'app', 'api'), path.join(src, 'server')]
       .flatMap(files)
       .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))

@@ -55,7 +55,7 @@ async function handlePOST(req: NextRequest) {
     const batchId = `ADD-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
     const items = await db.$transaction(
       async (tx) => {
-        const made = await takeIntoStock(tx, { pieces, source: source.key as SourceKey, mode: body.mode, userId: user.id, refType: 'BULK_ENTRY', batchId });
+        const made = await takeIntoStock(tx, { pieces, source: source.key as SourceKey, mode: body.mode, userId: user.id, refType: 'BULK_ENTRY', batchId, placeId: body.placeId });
         await writeLog({
           tx,
           userId: user.id,

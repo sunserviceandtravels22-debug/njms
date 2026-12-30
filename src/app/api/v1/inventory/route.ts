@@ -12,6 +12,8 @@ import { guard } from '@/server/guard';
 import { canSeeCost } from '@/server/permissions';
 import { checkPiece, sourceByKey } from '@/domain/inventory/intake';
 import { takeIntoStock } from '@/server/services/stockIntake';
+import { placeTree } from '@/server/services/places';
+import { address } from '@/domain/places/places';
 import { costRequired } from '@/server/services/stockRules';
 
 export const dynamic = 'force-dynamic';
@@ -72,8 +74,11 @@ export async function GET(req: NextRequest) {
       db.inventoryItem.count({ where: whereClause }),
     ]);
 
+    const tree = await placeTree(db);
     const formatted = items.map((item) => ({
       id: item.id,
+      // Where to fetch it from
+      place: item.placeId && tree.has(item.placeId) ? address(tree, item.placeId) : null,
       tagNo: item.tagNo,
       sku: item.sku,
       name: item.name,
@@ -260,6 +265,7 @@ async function handlePOST(req: NextRequest) {
         source,
         mode: body.paymentMode,
         userId: user.id,
+        placeId: body.placeId || null,
         refType: 'INVENTORY',
         batchId: `ONE-${Date.now()}`,
       });

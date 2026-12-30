@@ -603,6 +603,8 @@ model InventoryItem {
   photoUrl         String?       @db.VarChar(255)
   createdById      String
   createdAt        DateTime      @default(now())
+  placeId          String?       @db.VarChar(40) // where it was last put
+  homePlaceId      String?       @db.VarChar(40) // where it belongs
   // ── D12-INX-01 extensions (Sprint 5) ──
   itemClass        ItemClass     @default(METAL_JEWELLERY)
   trackingMode     TrackingMode  @default(UNIQUE)
@@ -628,6 +630,7 @@ model InventoryItem {
   jangadItems      JangadItem[]
 
   @@index([tagNo])
+  @@index([placeId])
   @@index([status, metal])
   @@index([ownership, status])
   @@index([itemClass, status])
@@ -981,9 +984,37 @@ model StorageLocation {
   active         Boolean      @default(true)
   sortOrder      Int          @default(0)
   createdAt      DateTime     @default(now())
+  // ── Places inside places (Part 10d) ──
+  parentId       String?      @db.VarChar(40)
+  kind           String       @default("OTHER") @db.VarChar(12) // KAMRA, TIJORI, DARAJ, DABBA, TRAY, ...
+  code           String?      @unique @db.VarChar(24) // printed on the label; never reused
+  colour         String?      @db.VarChar(20)
+  sealNo         String?      @db.VarChar(30)
+  purpose        String       @default("BOTH") @db.VarChar(5) // STOCK | GIRVI | BOTH
+  holdsMetal     String?      @db.VarChar(6)
+  capacity       Int?
+  emptyWeightMg  Int          @default(0)
+  dailyOut       Boolean      @default(false) // brought out at day open, put back at close
   girviItems     GirviItem[]
 
   @@index([type, active])
+  @@index([parentId])
+}
+
+// Every move of a piece, a packet or a container. Never edited.
+model PlaceMove {
+  id       String   @id @default(cuid())
+  kind     String   @db.VarChar(6) // ITEM | GIRVI | PLACE
+  entityId String   @db.VarChar(40)
+  fromId   String?  @db.VarChar(40)
+  toId     String?  @db.VarChar(40)
+  how      String   @db.VarChar(12) // INTAKE | MOVE | COUNT | FOUND
+  byUserId String   @db.VarChar(40)
+  note     String?  @db.VarChar(255)
+  at       DateTime @default(now())
+
+  @@index([entityId, at])
+  @@index([toId, at])
 }
 
 model CustodyMovement {
@@ -2600,6 +2631,7 @@ model Tray {
   tareMg     Int         @default(0)
   active     Boolean     @default(true)
   createdAt  DateTime    @default(now())
+  placeId    String?     @unique @db.VarChar(40) // a tray or dabba weighed by what is really in it
   counts     TrayCount[]
 }
 

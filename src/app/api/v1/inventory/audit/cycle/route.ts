@@ -3,8 +3,13 @@ import { db } from '@/server/db';
 import { getSessionUser } from '@/server/auth';
 import { writeLog } from '@/server/services/activityLog';
 import { guard } from '@/server/guard';
+import { placeTree } from '@/server/services/places';
+import { within } from '@/domain/places/places';
 
 export const dynamic = 'force-dynamic';
+
+const inPlace = async (locationId: string | null | undefined) =>
+  locationId ? { placeId: { in: within(await placeTree(db), locationId) } } : {};
 
 export async function GET() {
   try {
@@ -43,12 +48,8 @@ async function handlePOST(req: NextRequest) {
       const count = await db.stockCycleAudit.count();
       const auditNo = `AUD-${year}-${String(count + 1).padStart(4, '0')}`;
 
-      // Expected tags in this location/tray
-      const expectedCount = await db.inventoryItem.count({
-        where: {
-          status: 'IN_STOCK',
-        },
-      });
+      // Counting one place expects only what is recorded in it
+      const expectedCount = await db.inventoryItem.count({ where: { status: 'IN_STOCK', ...(await inPlace(locationId)) } });
 
       const audit = await db.stockCycleAudit.create({
         data: {
@@ -138,7 +139,7 @@ async function handlePOST(req: NextRequest) {
 
       const counted = await db.stockCycleLine.findMany({ where: { auditId, status: 'VERIFIED' }, select: { inventoryItemId: true } });
       const notSeen = await db.inventoryItem.findMany({
-        where: { status: 'IN_STOCK', id: { notIn: counted.map((c) => c.inventoryItemId!).filter(Boolean) } },
+        where: { status: 'IN_STOCK', id: { notIn: counted.map((c) => c.inventoryItemId!).filter(Boolean) }, ...(await inPlace(audit.locationId)) },
         select: { id: true, tagNo: true, name: true, netWeightMg: true },
         orderBy: { tagNo: 'asc' },
       });

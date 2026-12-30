@@ -1,6 +1,7 @@
 'use client';
 // Implements: FR-INV-02 | Screen: S-22 | Doc: docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md §7
 // Add many pieces: say the shared details once, then enter each piece by its weight.
+import { PlaceSelect } from '@/components/places/PlaceSelect';
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { DraftBanner } from '@/components/ui/DraftBanner';
@@ -31,6 +32,7 @@ const emptyPiece = { name: '', grossGrams: '', stoneGrams: '', huid: '', costRup
 
 export default function AddManyPage() {
   const [shared, setShared] = useState<Shared>(BLANK);
+  const [placeId, setPlaceId] = useState('');
   const [piece, setPiece] = useState(emptyPiece);
   const [rows, setRows] = useState<Row[]>([]);
   const [errors, setErrors] = useState<Record<number, string>>({});
@@ -108,7 +110,7 @@ export default function AddManyPage() {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key.current },
-        body: JSON.stringify({ source: shared.source, mode: shared.mode, items: rows }),
+        body: JSON.stringify({ source: shared.source, mode: shared.mode, items: rows, placeId: placeId || null }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -187,6 +189,10 @@ export default function AddManyPage() {
               <option key={s.key} value={s.key}>{s.label}</option>
             ))}
           </select>
+        </label>
+        <label className={label}>
+          <span>Kept in</span>
+          <PlaceSelect value={placeId} onChange={setPlaceId} className={field} />
         </label>
         <p className="text-xs text-muted">
           Goods from a wholesaler or on memo are entered under <Link href="/wholesalers" className="text-link">Wholesalers</Link>, so their account is updated.

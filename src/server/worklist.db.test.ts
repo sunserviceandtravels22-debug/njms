@@ -86,7 +86,8 @@ describe.skipIf(!enabled)('reversal, stuck work, alerts and search', () => {
     const tray = await db.tray.create({ data: { name: `T-${Date.now()}`, metal: 'GOLD', categories: '[]', tareMg: 0 } as any });
     const count = (scaleMg: number) =>
       db.trayCount.create({ data: { trayId: tray.id, businessDate: new Date(ago(0)), scaleMg, expectedMg: 50_000, tareMg: 0, pieces: 5, itemIds: '[]', createdById: who.user.id } });
-    const open = () => db.alertInstance.count({ where: { status: 'OPEN', rule: { code: 'TRAY_VARIANCE' } } });
+    const open = async () =>
+      db.alertInstance.count({ where: { status: 'OPEN', rule: { code: 'TRAY_VARIANCE' }, entityId: { in: (await db.trayCount.findMany({ where: { trayId: tray.id } })).map((c) => c.id) } } });
     await count(45_000);
     await evaluateThresholds();
     expect(await open()).toBe(1);

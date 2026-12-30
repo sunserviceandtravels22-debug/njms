@@ -45,6 +45,7 @@ import { WEIGHT_TOLERANCE_MG } from '@/domain/inventory/stockState';
 
 interface CartItem extends SarafaSaleItemInput {
   stockCostPaise?: string | null; // sent only to those who may see cost
+  place?: string | null; // where to fetch it from; never printed on the bill
   clientItemId: string;
   piecesSold?: number;
   availablePieces?: number;
@@ -421,6 +422,7 @@ export default function PosSaleTerminalPage() {
         inventoryItemId: stockItem.id,
         stockCostPaise: stockItem.costPaise ?? null,
         tagNo: stockItem.tagNo,
+        place: stockItem.place ?? null,
         name: stockItem.name || `${stockItem.category || 'Jewelry Item'} (${stockItem.tagNo})`,
         metal: stockItem.metal,
         purityPpt: stockItem.purityPpt || (isGold ? 916 : 925),
@@ -735,6 +737,7 @@ export default function PosSaleTerminalPage() {
                     <div>
                       <strong className="font-bold text-text">{s.name}</strong> •{' '}
                       <span className="font-mono text-primary font-bold">{s.tagNo}</span>
+                      {s.place && <span className="block text-[11px] text-text-muted">{s.place}</span>}
                       <div className="text-[10px] text-text-muted">
                         Pieces: <strong>{s.quantity || 1} pcs</strong> • Total Net: {(s.netWeightGrams || 0).toFixed(3)} g • Purity: {s.purityPpt || 916}
                       </div>
@@ -790,7 +793,7 @@ export default function PosSaleTerminalPage() {
                     />
                     {it.tagNo && (
                       <span className="text-[10px] font-bold px-2 py-0.5 bg-teal-50 text-teal-800 border border-teal-200 rounded-full">
-                        🏷️ {it.tagNo}{it.availablePieces && it.availablePieces > 1 ? ` · Stock ${it.availablePieces} pcs` : ''}
+                        🏷️ {it.tagNo}{it.availablePieces && it.availablePieces > 1 ? ` · Stock ${it.availablePieces} pcs` : ''}{it.place ? ` · ${it.place}` : ''}
                       </span>
                     )}
                     {it.availablePieces && it.availablePieces > 1 && (

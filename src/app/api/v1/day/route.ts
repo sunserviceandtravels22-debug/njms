@@ -7,6 +7,7 @@ import { todayInIndia } from '@/domain/dates';
 import { guard } from '@/server/guard';
 import { PinGate } from '@/server/auth/pinGate';
 import { cashInHandPaise } from '@/server/services/dayClose';
+import { placesOverview } from '@/server/services/places';
 import { afterCloseCash, closeDay, DayError, dayRow, dayRules, openDay, reopenDay, safeJson, unclosedDays } from '@/server/services/days';
 
 export const dynamic = 'force-dynamic';
@@ -33,10 +34,22 @@ export async function GET(req: NextRequest) {
     db.payment.count({ where: { chequeStatus: 'PENDING' } }),
     db.girviLoan.count({ where: { handoverState: { in: ['PAID_AWAITING_RELEASE', 'READY_TO_HAND_OVER'] } } }),
     db.repledgeLink.count({ where: { recallStatus: { in: ['REQUESTED', 'REPAYING', 'IN_TRANSIT'] }, returnedOn: null } }),
-    db.tray.count({ where: { active: true } }),
+    // Dabbas weighed now and then are not part of the daily round
+    db.tray.count({ where: { active: true, placeId: null } }),
     db.trayCount.findMany({ where: { businessDate: date }, distinct: ['trayId'], select: { trayId: true } }),
     db.businessDay.findMany({ orderBy: { date: 'desc' }, take: 30 }),
   ]);
+  const overview = await placesOverview(db);
+  const shown = new Set(['SHOWCASE', 'COUNTER']);
+  const byId = new Map(overview.places.map((p) => [p.id, p]));
+  const isOut = (id: string | null): boolean => {
+    const p = id ? byId.get(id) : undefined;
+    return p ? shown.has(p.kind) || isOut(p.parentId) : false;
+  };
+  const stillOut = [
+    ...overview.places.filter((p) => p.dailyOut && isOut(p.parentId)).map((p) => `${p.code ?? ''} ${p.name}`.trim()),
+    ...overview.basket.map((b) => `${b.tagNo} (shown basket)`),
+  ];
   const users = await db.user.findMany({ where: { id: { in: history.flatMap((h) => [h.openedById, h.closedById]).filter(Boolean) as string[] } }, select: { id: true, name: true } });
   const name = (id: string | null) => users.find((u) => u.id === id)?.name ?? '';
 
@@ -67,7 +80,7 @@ export async function GET(req: NextRequest) {
         bankOut: total(['BANK', 'UPI', 'CARD'], 'OUT').toString(),
         chequesWaiting: cheques,
       },
-      checks: { handovers, recalls, trays, traysWeighed: counted.length, openAlerts: await db.alertInstance.count({ where: { status: { in: ['OPEN', 'ACK'] } } }) },
+      checks: { handovers, recalls, trays, traysWeighed: counted.length, stillOut, openAlerts: await db.alertInstance.count({ where: { status: { in: ['OPEN', 'ACK'] } } }) },
       history: history.map((h) => ({
         date: h.date.toISOString().slice(0, 10),
         state: h.state,
