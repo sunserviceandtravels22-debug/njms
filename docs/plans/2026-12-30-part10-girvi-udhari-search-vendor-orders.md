@@ -84,6 +84,8 @@ Leverage  67,828 ÷ 76,944                          88.2%   (limit 65%, over by 
 
 ## 2. Combined cover: all of one customer's girvi together
 
+**Updated:** udhari is now counted inside the combined meter. The full sum, the answer "can we lend more?" and every case are in **`2026-12-30-part10c-customer-360-lending-room.md`**, which applies where the two differ.
+
 ### 2.1 How it is worked out
 
 Add all values and all dues, then divide. **Averaging the percentages is wrong:**
@@ -96,7 +98,7 @@ Add all values and all dues, then divide. **Averaging the percentages is wrong:*
 
 At a 65% limit, combined room = ₹78,000 − ₹58,000 = **₹20,000**. Ticket by ticket it would be ₹25,000 on A while B stays over.
 
-The combined view also shows: average interest rate weighted by principal, interest running per month, the earliest due date, tickets over limit, ornaments with a vendor, and udhari beside it.
+The combined view also shows: average interest rate weighted by principal, interest running per month, the earliest due date, tickets over limit, ornaments with a vendor, and udhari.
 
 ### 2.2 Giving more money against it
 
@@ -107,7 +109,7 @@ Type the amount wanted. The app shows where it can go and what each choice does 
 3. **Against combined room, with no new ornaments**: only if the customer has agreed to combined cover (2.3).
 4. **Set off udhari**: part of the new money clears old udhari. One screen, two ledger lines, one receipt.
 
-Most you can give = Limit × (held value + new ornaments' value) − all dues (− late udhari, if you switch that on). It is a warning, never a block, as now.
+Most you can give = Limit × (held value + new ornaments' value) − all dues, udhari included. It is a warning, never a block, as now.
 
 ### 2.3 Customer's agreement
 
@@ -134,7 +136,7 @@ Without a signed agreement you may not be able to keep one ticket's ornaments fo
 
 | Place | Shows |
 |---|---|
-| Customer 360 | Meter, room, per-ticket bars, udhari beside it |
+| Customer 360 | Meter with udhari counted, room, per-ticket bars |
 | Girvi list | One row per customer |
 | Girvi ticket | "This customer: 3 tickets, combined 48%" |
 | New girvi form | Room available before you type |
@@ -632,7 +634,7 @@ Each stage is shown to you and goes live only when you say so.
 | Stage | Contents | Done when |
 |---|---|---|
 | **10A** | F1 to F14, F16, F17, F22, F23, F26, F27 | Each tried case is an automatic test that now passes |
-| **10B** | Customer account service, combined cover, one meter | Worked examples match; every place in 2.5 shows the same figure |
+| **10B** | Customer account service, combined cover, one meter, "can we lend more?" (part 10c) | Worked examples match; every place in 2.5 shows the same figure |
 | **10K** | All bills and receipts (part 10b) | No shop-only field on a customer copy |
 | **10L** | Buying back pledged ornaments (part 10b, section 6) | B1 to B12 as tests |
 | **10C** | Large-list tools and saved drafts | 1,000 made-up rows stay quick on a phone; S1 to S10 |
@@ -652,7 +654,7 @@ Still unbuilt from Part 9 (listed in `docs/00_PROGRESS.md`) stays separate unles
 
 1. Combined cover: **used only where the customer has agreed, shown for information otherwise** / always used.
 2. Rate for leverage: **girvi rate if set, else market** / always market.
-3. Udhari: **shown beside the girvi meter** / also counted against it.
+3. Udhari: **counted inside the combined meter** (decided: you asked for this).
 4. Top-up with no new ornaments, against combined room: **allowed with agreement** / never.
 5. One payment over many tickets: **oldest overdue first** / all interest first / highest rate first.
 6. Vendor lot closes: **only when principal and interest are settled** / on principal.
