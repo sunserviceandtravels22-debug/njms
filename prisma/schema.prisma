@@ -522,6 +522,8 @@ model Customer {
   searchKey           String?      @db.VarChar(200)
   tag                 CustomerTag  @default(STANDARD)
   creditLimitPaise    BigInt       @default(0)
+  lendLimitBp         Int? // own lending limit for a trusted customer
+  lendLimitReason     String?      @db.VarChar(255)
   notes               String?      @db.Text
   createdById         String
   createdAt           DateTime     @default(now())

@@ -5,6 +5,7 @@ export interface ShopRules {
   girviSilverRatePct: number;
   girviInterestMode: 'COMPOUND_YEARLY' | 'COMPOUND_HALF_YEARLY' | 'COMPOUND_MONTHLY' | 'SIMPLE';
   girviLtvPct: number; // suggested loan as a share of metal value
+  girviSilverLtvPct: number; // the same for silver; follows gold until set
   vendorRatePct: number;
   vendorSharePct: number; // suggested vendor amount as a share of the customer loan
   udhariDueDays: number;
@@ -24,6 +25,7 @@ export const DEFAULT_RULES: ShopRules = {
   girviSilverRatePct: 1.5,
   girviInterestMode: 'COMPOUND_YEARLY',
   girviLtvPct: 65,
+  girviSilverLtvPct: 65,
   vendorRatePct: 1.25,
   vendorSharePct: 75,
   udhariDueDays: 30,
@@ -53,6 +55,7 @@ export function shopRulesFrom(settings: Record<string, unknown>): ShopRules {
     girviRatePct: bp('girvi.goldInterestBp', DEFAULT_RULES.girviRatePct),
     girviSilverRatePct: bp('girvi.silverInterestBp', DEFAULT_RULES.girviSilverRatePct),
     girviLtvPct: bp('girvi.ltvLimitBp', DEFAULT_RULES.girviLtvPct),
+    girviSilverLtvPct: bp('girvi.silverLtvLimitBp', bp('girvi.ltvLimitBp', DEFAULT_RULES.girviLtvPct)),
     girviInterestMode: MODES.includes(saved.girviInterestMode as never) ? saved.girviInterestMode! : DEFAULT_RULES.girviInterestMode,
     vendorRatePct: positive(saved.vendorRatePct, DEFAULT_RULES.vendorRatePct),
     vendorSharePct: positive(saved.vendorSharePct, DEFAULT_RULES.vendorSharePct),

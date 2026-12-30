@@ -1,5 +1,6 @@
 'use client';
 
+import { RoomNote } from '@/components/customers/RoomNote';
 import { addDays, todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -954,6 +955,7 @@ export default function CustomerKhata360Page() {
                 onSelectCustomer={setNewCustomer}
                 title="Customer (Phone optional)"
               />
+              <RoomNote customerId={newCustomer?.id} lendingPaise={Math.round((parseFloat(newPrincipal) || 0) * 100)} />
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>

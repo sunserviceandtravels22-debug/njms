@@ -1,5 +1,6 @@
 'use client';
 
+import { RoomNote } from '@/components/customers/RoomNote';
 import { printDocument } from '@/lib/print';
 import { todayInIndia } from '@/domain/dates';
 import React, { useRef, useState, useEffect } from 'react';
@@ -1371,6 +1372,8 @@ export default function PosSaleTerminalPage() {
             </div>
 
             {/* Promissory Credit Terms (Auto-expands if balance > 0; Interest defaults to OFF & fully customizable) */}
+            {tenderSplit.promissoryCreditPaise > 0n && <RoomNote customerId={selectedCustomer?.id} lendingPaise={Number(tenderSplit.promissoryCreditPaise)} />}
+
             {tenderSplit.promissoryCreditPaise > 0n && (
               <div className="p-4 bg-rose-50/70 border border-rose-200 rounded-xl space-y-3 text-xs text-rose-950">
                 <div className="flex items-center justify-between">

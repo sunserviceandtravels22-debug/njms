@@ -32,6 +32,7 @@ describe.skipIf(!enabled)('reversal, stuck work, alerts and search', () => {
       customerId,
       principalRupees: 9000,
       interestRatePerMonthPct: 2,
+      aboveRoomReason: 'test',
       interestMode: 'SIMPLE',
       loanDate: ago(40),
       items: [{ ornamentType: 'Payal', metal: 'SILVER', purity: '925', grossWeightGrams: 100 }],

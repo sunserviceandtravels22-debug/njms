@@ -116,6 +116,7 @@ export const SECTIONS: Section[] = [
         options: [['COMPOUND_YEARLY', 'Yearly compound'], ['COMPOUND_HALF_YEARLY', '6-month compound'], ['COMPOUND_MONTHLY', 'Monthly compound'], ['SIMPLE', 'Simple']],
       }),
       { id: 'ltvLimitBp', label: 'Warn when lending more than this % of metal value', type: 'number', key: 'girvi.ltvLimitBp', fallback: DEFAULT_RULES.girviLtvPct, min: 0, max: 100, step: 1, scale: 100 },
+      { id: 'silverLtvLimitBp', label: 'The same for silver', type: 'number', key: 'girvi.silverLtvLimitBp', fallback: DEFAULT_RULES.girviSilverLtvPct, min: 0, max: 100, step: 1, scale: 100 },
     ],
   },
   {

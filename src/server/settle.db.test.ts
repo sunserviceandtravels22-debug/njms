@@ -36,6 +36,7 @@ describe.skipIf(!enabled)('auction, delivery and karigar pay', () => {
       customerId,
       principalRupees: 10_000,
       interestRatePerMonthPct: 2,
+      aboveRoomReason: 'test',
       interestMode: 'SIMPLE',
       loanDate: ago(400),
       items: [{ ornamentType: 'Bangle', metal: 'GOLD', purity: '22K', grossWeightGrams: 10 }],

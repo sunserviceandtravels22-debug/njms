@@ -201,7 +201,7 @@ describe.skipIf(!enabled)('money and stock flows', () => {
 
   it('girvi part payment charges the reduced principal from that day', async () => {
     const { POST: open } = await import('@/app/api/v1/girvi/route');
-    ok(await call(open, { customerId, principalRupees: 50000, interestRatePerMonthPct: 2, interestMode: 'SIMPLE', loanDate: daysAgo(179), items: [{ name: 'Chain', metal: 'GOLD', purity: '22K', grossWeightGrams: 20 }] }));
+    ok(await call(open, { customerId, principalRupees: 50000, aboveRoomReason: 'test', interestRatePerMonthPct: 2, interestMode: 'SIMPLE', loanDate: daysAgo(179), items: [{ name: 'Chain', metal: 'GOLD', purity: '22K', grossWeightGrams: 20 }] }));
     const loan = await db.girviLoan.findFirstOrThrow({ where: { customerId }, orderBy: { createdAt: 'desc' } });
     const { POST: pay } = await import('@/app/api/v1/girvi/[id]/part-payment/route');
     ok(await call(pay, { totalPaidRupees: 10000, paymentDate: daysAgo(90) }, { id: loan.id }));

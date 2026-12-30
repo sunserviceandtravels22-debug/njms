@@ -29,6 +29,7 @@ describe.skipIf(!enabled)('vendor girvi money', () => {
       customerId,
       principalRupees: rupees,
       interestRatePerMonthPct: 2,
+      aboveRoomReason: 'test',
       interestMode: 'SIMPLE',
       loanDate: ago(90),
       items: [{ ornamentType: 'Ring', metal: 'GOLD', purity: '22K', grossWeightGrams: 6 }],

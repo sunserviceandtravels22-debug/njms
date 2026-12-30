@@ -1,5 +1,6 @@
 'use client';
 
+import { RoomNote } from '@/components/customers/RoomNote';
 import { LeverageMeter } from '@/components/girvi/LeverageMeter';
 import type { Band } from '@/domain/girvi/leverage';
 import { todayInIndia } from '@/domain/dates';
@@ -469,8 +470,8 @@ export default function GirviPage() {
   };
 
   /* ── Submit ─────────────────────────────────── */
-  const handleCreateSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateSubmit = async (e?: React.FormEvent, above?: { aboveRoomReason: string; ownerPin?: string }) => {
+    e?.preventDefault();
     if (!selectedCustomer) { alert('Please select or register a customer first'); return; }
 
     const pAmt = parseFloat(principalInput);
@@ -499,6 +500,7 @@ export default function GirviPage() {
             identityDocNumber: selectedCustomer.identityDocNumber,
           },
           principalRupees: pAmt,
+          ...above,
           interestRatePerMonthPct: parseFloat(interestPct) || 1.5,
           loanDate: loanDateInput,
           dueDate: dueDateInput || undefined,
@@ -525,6 +527,14 @@ export default function GirviPage() {
       });
 
       const json = await res.json();
+      if (json.code === 'ABOVE_ROOM') {
+        const reason = window.prompt(json.error);
+        if (reason?.trim()) {
+          const ownerPin = window.prompt('Owner PIN (leave empty if you are the owner)') || undefined;
+          await handleCreateSubmit(undefined, { aboveRoomReason: reason.trim(), ownerPin });
+        }
+        return;
+      }
       if (!json.ok) { alert(json.error || 'Failed to create Girvi loan'); return; }
 
       setIsAddOpen(false);
@@ -920,6 +930,12 @@ export default function GirviPage() {
                   onSelectCustomer={setSelectedCustomer}
                   title="Search by Name / Phone / Father's Name / ID"
                   required
+                />
+                <RoomNote
+                  customerId={selectedCustomer?.id}
+                  newGoldValuePaise={Math.round(rowCalcs.filter((r) => r.row.metal !== 'SILVER').reduce((n, r) => n + r.effectiveValuation, 0) * 100)}
+                  newSilverValuePaise={Math.round(rowCalcs.filter((r) => r.row.metal === 'SILVER').reduce((n, r) => n + r.effectiveValuation, 0) * 100)}
+                  lendingPaise={Math.round((parseFloat(principalInput) || 0) * 100)}
                 />
               </div>
 

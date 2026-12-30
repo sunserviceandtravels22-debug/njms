@@ -1,5 +1,6 @@
 'use client';
 // Implements: FR-CUS-08 | Screen: S-21 | Doc: docs/plans/2026-12-29-reconstruction-plan.md §29
+import { LendingCard } from '@/components/customers/LendingCard';
 import { HistoryLink } from '@/components/common/HistoryLink';
 import { printDocument } from '@/lib/print';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -91,6 +92,8 @@ export default function CustomerPage({ params }: { params: { id: string } }) {
           )}
         </div>
       </header>
+
+      <LendingCard customerId={params.id} />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
         {[

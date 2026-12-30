@@ -1,5 +1,6 @@
 'use client';
 
+import { RoomNote } from '@/components/customers/RoomNote';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect } from 'react';
 import {
@@ -726,6 +727,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                 </div>
               );
             })()}
+
+            <RoomNote customerId={data.customer?.id ?? data.customerId} />
 
             {data.auction && (
               <section className="p-3.5 border border-hairline rounded-2xl text-sm space-y-1">

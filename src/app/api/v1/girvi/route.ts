@@ -1,4 +1,6 @@
 import { todayInIndia } from '@/domain/dates';
+import { customerPosition } from '@/server/services/customerPosition';
+import { PinGate } from '@/server/auth/pinGate';
 import { NextRequest, NextResponse } from 'next/server';
 import { girviAccounts } from '@/server/services/girviAccount';
 import { getSessionUser } from '@/server/auth';
@@ -291,6 +293,38 @@ async function handlePOST(req: NextRequest) {
     }
 
 
+    // The room is the customer's whole position, with these ornaments included
+    const pieces = (items as any[]).map((it) => ({
+      metal: it.metal === 'SILVER' ? 'SILVER' : 'GOLD',
+      purity: String(it.purity || `${it.purityPct || 91.6}%`),
+      grossWeightMg: gramsToMg(parseFloat(it.grossWeightGrams) || 0),
+      stoneWeightMg: gramsToMg(parseFloat(it.stoneWeightGrams) || 0),
+      isReleased: false,
+    }));
+    const { rates: girviRates } = await girviRatesAndLimit();
+    const lending = (await customerPosition(resolvedCustomerId, {
+      newGoldValuePaise: Number(heldValuePaise(pieces.filter((i) => i.metal === 'GOLD'), girviRates)),
+      newSilverValuePaise: Number(heldValuePaise(pieces.filter((i) => i.metal === 'SILVER'), girviRates)),
+    }))!;
+    const overPaise = Number(principalPaise) - lending.roomPaise;
+    const aboveRoomReason = String(body.aboveRoomReason || '').trim();
+    if (overPaise > 0 && lending.valuePaise > 0) {
+      if (!aboveRoomReason) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: 'ABOVE_ROOM',
+            error: `This is ₹${Math.round(overPaise / 100).toLocaleString('en-IN')} more than this customer's room. To lend it anyway, say why.`,
+          },
+          { status: 409 },
+        );
+      }
+      if (user.role !== 'OWNER') {
+        const pin = await PinGate.authorize({ currentUser: user as any, requiredTier: 'OWNER', pin: body.ownerPin });
+        if (!pin.authorized) return NextResponse.json({ ok: false, code: 'ABOVE_ROOM', error: pin.error || 'The owner PIN is needed to lend above the room' }, { status: 403 });
+      }
+    }
+
     let generatedLoanNo = customLoanNo?.toString().trim();
     if (generatedLoanNo) {
       const dup = await db.girviLoan.findUnique({ where: { loanNo: generatedLoanNo } });
@@ -519,6 +553,10 @@ async function handlePOST(req: NextRequest) {
           loanNo: newLoan.loanNo,
           principalRupees: pRupees,
           packetSealNo: packetSealNo || null,
+          // The figures as they were told at the counter
+          owedBeforeRupees: lending.owedPaise / 100,
+          roomRupees: lending.roomPaise / 100,
+          aboveRoomReason: overPaise > 0 ? aboveRoomReason || null : null,
         },
         userId: user.id,
         tx,

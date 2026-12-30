@@ -29,6 +29,7 @@ describe.skipIf(!enabled)('girvi money and hand-over', () => {
       customerId,
       principalRupees: rupees,
       interestRatePerMonthPct: 2,
+      aboveRoomReason: 'test',
       interestMode: 'SIMPLE',
       loanDate: ago(days),
       items: [{ ornamentType: 'Chain', metal: 'GOLD', purity: '22K', grossWeightGrams: 10 }],
@@ -111,4 +112,30 @@ describe.skipIf(!enabled)('girvi money and hand-over', () => {
     expect((await call(handover.POST, { action: 'DELIVER_TO_CUSTOMER' }, { id })).ok).toBe(true);
     expect((await reverse(id, again.data.receiptNo)).error).toContain('handed back');
   });
+  it('answers whether a customer can be lent more, girvi and udhari together', async () => {
+    const person = await db.customer.create({ data: { name: 'Room Test', phone: '9000000015', city: 'Test', relationType: 'FATHER', createdById: who.user.id } });
+    const { POST } = await import('@/app/api/v1/girvi/route');
+    const body = {
+      customerId: person.id,
+      principalRupees: 20_000,
+      interestRatePerMonthPct: 2,
+      interestMode: 'SIMPLE',
+      items: [{ ornamentType: 'Har', metal: 'GOLD', purity: '22K', grossWeightGrams: 10 }],
+    };
+    expect((await call(POST, body)).ok).toBe(true);
+
+    const position = await import('@/app/api/v1/customers/[id]/position/route');
+    const at = async () => (await call(position.GET, undefined, { id: person.id })).data;
+    const before = await at();
+    // the first month's interest is owed from the start; no ID on file
+    expect([before.owedPaise, before.answer.kind]).toEqual([2_040_000, 'YES_AFTER']);
+    expect(before.roomPaise).toBe(before.ceilingPaise - 2_040_000);
+
+    const above = { ...body, principalRupees: 90_000, items: [{ ornamentType: 'Ring', metal: 'GOLD', purity: '22K', grossWeightGrams: 2 }] };
+    expect((await call(POST, above)).code).toBe('ABOVE_ROOM');
+    expect((await call(POST, { ...above, aboveRoomReason: 'old customer' })).ok).toBe(true);
+    const after = await at();
+    expect([after.answer.kind, after.tickets.length]).toEqual(['OVER', 2]);
+  });
+
 });

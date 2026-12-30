@@ -102,6 +102,7 @@ describe.skipIf(!enabled)('places and dabbas', () => {
       customerId: customer.id,
       principalRupees: 500,
       interestRatePerMonthPct: 2,
+      aboveRoomReason: 'test',
       items: [{ ornamentType: 'Kada', metal: 'SILVER', purity: '925', grossWeightGrams: 50 }],
     });
     expect(made.ok, made.error).toBe(true);
