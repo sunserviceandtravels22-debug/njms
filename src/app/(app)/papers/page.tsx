@@ -33,7 +33,7 @@ export default function PapersPage() {
     <div className="max-w-3xl mx-auto space-y-3 pb-24">
       <h1 className="text-xl font-medium text-ink">Papers</h1>
       <div className="flex flex-wrap gap-2">
-        <input className={`${field} flex-1 min-w-[12rem]`} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Number, name or ticket" aria-label="Search papers" />
+        <input className={`${field} grow basis-48`} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Number, name or ticket" aria-label="Search papers" />
         <select className={field} value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Kind of paper">
           <option value="">Every kind</option>
           {Object.entries(PAPERS).map(([key, p]) => (

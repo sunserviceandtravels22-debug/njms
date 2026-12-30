@@ -2,10 +2,37 @@
 **Legend:** ☐ not started · ◐ in progress · ✔ done and tested · ⚠ blocked/drift
 **Rule:** update this file in the same change as the code. Never mark ✔ without tests and a commit reference.
 
-## Part 10 (planned 30 Dec 2026, not started)
+## Part 10 build (30 Dec 2026)
 
-Plan: `docs/plans/2026-12-30-part10-girvi-udhari-search-vendor-orders.md`, screens in `docs/plans/mockups/2026-12-30-part10.html`.
-Girvi, combined cover, vendor girvi, udhari, customer search, orders, dashboard alerts, stuck work, saved drafts. Bills, receipts and buy-back are in `docs/plans/2026-12-30-part10b-documents-and-counter-steps.md`. Customer 360 lending room (udhari counted) is in `docs/plans/2026-12-30-part10c-customer-360-lending-room.md`. Where each piece is kept is in `docs/plans/2026-12-30-part10d-stock-places.md`. Section 0 lists 29 open faults; stage 10A fixes F1 to F14, F16, F17, F22, F23, F26, F27. Waiting for approval.
+Plans: `docs/plans/2026-12-30-part10*.md`. Built and merged into `main` on this machine. **Not pushed, and the live database is not migrated.**
+Tests: 231 unit, 97 database, typecheck and production build pass; main screens measured at 360, 768, 1024 and 1440 px on made-up records. The six new migrations were rehearsed on a local copy of the 30 Dec backup (the only schema difference left is the old JewelleryTaxonomy index).
+
+| Stage | Built | Commit |
+|---|---|---|
+| 10A faults: girvi, vendor girvi, auction, delivery, karigar, receipts, search, stuck work (F1-F14, F16, F17, F22, F23, F26, F27) | yes | 5797cf4, ee9358c, 524cd21, 174bd21 |
+| 10M places and dabbas (F28, F29) | yes, core | 9c4ed51 |
+| 10B can we lend more | yes | c9edcf5 |
+| 10K papers, 10L buy-back | yes, core papers | cd85846 |
+| 10D one work list, 10C drafts | yes | 55da128 |
+| 10E girvi tabs, 10F new girvi form | yes | b33467d |
+| 10G vendor girvi, 10H udhari | yes, core | 1af2bd4 |
+| 10I search, 10J orders | yes, core | 40c9225 |
+
+Before going live: back up, `npx prisma migrate deploy` (20270107 to 20270112), then push `main`.
+
+Not built from the plans:
+- Places: camera scanning (a USB or Bluetooth scanner or typing works), dabba photos, lid slip, offline scan queue, fetch list sorted by place, "sold from" on a bill, day-open list of dabbas to bring out, a "To check" place for returns.
+- Lending: kept figure per customer for long lists, exposure report, "room you could lend" on the dashboard, jangad counted switch.
+- Papers: overdue notices, lost-ticket and nominee declarations, estimates, sales return and cancel notes, repair slips, refinery and memo return challans, account statements as numbered papers; sales bills keep their old layouts; language is shop-wide; WhatsApp sends text only.
+- Buy-back: B1, B2, B7, B11 and the refusals are tests; the other cases are not.
+- Large lists: saved views and column choice are on girvi only; bulk select is on the work list only.
+- Work list: print a round list, give to another staff member, bulk date setting for an old backlog, offline copy.
+- Drafts: one per form (not two half-done girvi), no "what changed" before continuing, not cleared at sign-out, none for customer and settings forms.
+- Girvi: the ticket is sections, not tabs; no one payment across several tickets, no merging tickets, no renewal pre-fill, no ornament photos, ID cannot be made compulsory.
+- Vendor girvi: more money on the same lot, moving or renewing a lot, a rate change from a date, vendor selling packets, ticking a statement; recall details stay in the activity log.
+- Udhari: set-off against advance or metal held.
+- Search and orders: the pickers share one matching but are still separate components; the four-step order form, delivery through the billing screen, several pieces or part delivery per order, repair short form.
+- 01_PRD, 02_DESIGN and 03_TECH are not updated for Part 10.
 
 ## Part 9 build (30 Dec 2026)
 

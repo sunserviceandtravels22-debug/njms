@@ -88,7 +88,7 @@ export function UdhariBoard({ onChanged }: { onChanged?: () => void }) {
       </div>
       {tab && (
         <div className="flex flex-wrap gap-2">
-          <input className={`${field} flex-1 min-w-[10rem]`} placeholder="Name, phone or locality" aria-label="Search udhari" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <input className={`${field} grow basis-40`} placeholder="Name, phone or locality" aria-label="Search udhari" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
           {tab === 'collect' && ready && (
             <select className={field} value={locality} onChange={(e) => { setLocality(e.target.value); setPage(1); }} aria-label="Locality">
               <option value="">Every locality</option>

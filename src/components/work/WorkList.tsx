@@ -191,7 +191,7 @@ export function WorkList() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <input className={`${field} flex-1 min-w-[10rem]`} placeholder="Name, phone or number" aria-label="Search the list" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+        <input className={`${field} grow basis-40`} placeholder="Name, phone or number" aria-label="Search the list" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         <select className={field} value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
           <option value="">Most urgent</option>
           <option value="amount">Largest amount</option>

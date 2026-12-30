@@ -149,7 +149,7 @@ export function GirviBoard({ onOpen, version }: { onOpen: (id: string) => void; 
 
       {tab !== 'todo' && (
         <div className="flex flex-wrap gap-2">
-          <input className={`${field} flex-1 min-w-[12rem]`} value={filters.search} onChange={(e) => set({ search: e.target.value })} placeholder="Name, phone, girvi number or ornament" aria-label="Search girvi" />
+          <input className={`${field} grow basis-48`} value={filters.search} onChange={(e) => set({ search: e.target.value })} placeholder="Name, phone, girvi number or ornament" aria-label="Search girvi" />
           {listTab && (
             <>
               <select className={field} value={filters.status} onChange={(e) => set({ status: e.target.value })} aria-label="Status">
