@@ -3,11 +3,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { db } from '@/server/db';
 import { safeJsonResponse } from '@/lib/json';
-import { Direction, PayRefType, FlowKind, PayMode, GirviStatus, Role } from '@prisma/client';
+import { Direction, PayRefType, FlowKind, GirviStatus, Role } from '@prisma/client';
 import { PinGate } from '@/server/auth/pinGate';
 import { GlPostingService } from '@/server/services/glPosting';
 import { writeLog } from '@/server/services/activityLog';
 import { guard } from '@/server/guard';
+import { girviAccount } from '@/server/services/girviAccount';
+import { findActiveVendorHolds, glAccountForPayMode } from '@/server/services/girviCompliance';
+import { payModeOf } from '@/server/services/girviReceipts';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +26,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       buyerName,
       auctionDate,
       pin,
+      paymentMode = 'CASH',
     } = body;
 
     // Dual-control Owner PIN gate check
@@ -48,8 +52,18 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     if (loan.status === GirviStatus.REDEEMED) return NextResponse.json({ ok: false, error: 'Loan is already redeemed' }, { status: 400 });
     if (loan.status === GirviStatus.FORFEITED) return NextResponse.json({ ok: false, error: 'Loan has already been auctioned/forfeited' }, { status: 400 });
 
-    const grossMg = loan.items.reduce((acc, it) => acc + (it.grossWeightMg || 0), 0);
-    const netMg = loan.items.reduce((acc, it) => acc + (it.netWeightMg || 0), 0);
+    const holds = await findActiveVendorHolds(loan.id);
+    if (holds.length) {
+      return NextResponse.json({ ok: false, error: `The ornaments are with a vendor (${holds.map((h) => h.repledgeLoanNo).join(', ')}). Get the packet back before auctioning.` }, { status: 409 });
+    }
+    const soldOn = String(auctionDate || todayInIndia()).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(soldOn) || soldOn > todayInIndia()) {
+      return NextResponse.json({ ok: false, error: 'Enter the date of the auction' }, { status: 400 });
+    }
+    const held = loan.items.filter((it) => !it.isReleased);
+
+    const grossMg = held.reduce((acc, it) => acc + (it.grossWeightMg || 0), 0);
+    const netMg = held.reduce((acc, it) => acc + (it.netWeightMg || 0), 0);
 
     const recovered = BigInt(recoveredPaise || 0);
     if (recovered <= 0n) {
@@ -59,8 +73,8 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const principal = loan.principalPaise;
     const noticeCost = BigInt(noticeCostPaise || 0);
 
-    // Compute accrued interest or use standard 0
-    const interest = 0n;
+    // Interest is owed up to the day of the auction, like any other settlement
+    const interest = (await girviAccount(loan, new Date(soldOn))).interestDuePaise;
     const totalDue = principal + interest + noticeCost;
 
     const surplus = recovered > totalDue ? recovered - totalDue : 0n;
@@ -77,7 +91,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         data: {
           liquidationNo,
           loanId: loan.id,
-          auctionDate: auctionDate ? new Date(auctionDate) : new Date(),
+          auctionDate: new Date(soldOn),
           grossWeightMg: grossMg,
           netWeightMg: netMg,
           recoveredPaise: recovered,
@@ -109,57 +123,39 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
         data: { status: GirviStatus.FORFEITED },
       });
 
-      // Post recovered funds to Cashbook
-      await tx.payment.create({
-        data: {
-          businessDate: new Date(todayInIndia()),
-          refType: PayRefType.GIRVI,
-          refId: loan.loanNo,
-          direction: Direction.IN,
-          flowKind: FlowKind.GIRVI_PRINCIPAL_IN,
-          mode: PayMode.CASH,
-          amountPaise: recovered,
-          createdById: user.id,
-        },
-      });
-
-      // Post double-entry GL journal
-      // Debit: Cash in Hand (1001) = recovered
-      // Credit: Girvi Principal Receivable (1006) = principal
-      // Credit: Girvi Interest Income (3003) = interest (if > 0)
-      // Credit: Shop Operating Expenses Recovery (4006) = noticeCost (if > 0)
-      // Credit: Surplus Payable to Borrowers (2008) = surplus (if > 0)
-      // Debit: Discounts & Write-Offs (4002) = deficit (if > 0)
-      try {
-        const glLines = [
-          { accountCode: '1001', debitPaise: recovered, creditPaise: 0n },
-          { accountCode: '1006', debitPaise: 0n, creditPaise: principal },
-        ];
-
-        if (interest > 0n) {
-          glLines.push({ accountCode: '3003', debitPaise: 0n, creditPaise: interest });
-        }
-        if (noticeCost > 0n) {
-          glLines.push({ accountCode: '4006', debitPaise: 0n, creditPaise: noticeCost });
-        }
-        if (surplus > 0n) {
-          glLines.push({ accountCode: '2008', debitPaise: 0n, creditPaise: surplus });
-        }
-        if (deficit > 0n) {
-          glLines.push({ accountCode: '4002', debitPaise: deficit, creditPaise: 0n });
-        }
-
-        await GlPostingService.postJournalEntry(tx, {
-          journalDate: new Date(todayInIndia()),
-          refType: 'GIRVI_LIQUIDATION',
-          refId: liq.liquidationNo,
-          narration: `Auction liquidation of Girvi Loan #${loan.loanNo} - Buyer: ${buyerName || 'Open Market'}`,
-          createdById: user.id,
-          lines: glLines,
+      // The money received pays costs first, then interest, then principal; the rest is the borrower's
+      const mode = payModeOf(paymentMode);
+      const least = (x: bigint, y: bigint) => (x < y ? x : y);
+      const costPart = least(recovered, noticeCost);
+      const interestPart = least(recovered - costPart, interest);
+      const principalPart = least(recovered - costPart - interestPart, principal);
+      const otherPart = recovered - interestPart - principalPart;
+      for (const [flowKind, amountPaise, note] of [
+        [FlowKind.GIRVI_PRINCIPAL_IN, principalPart, 'Auction'],
+        [FlowKind.GIRVI_INTEREST_IN, interestPart, 'Auction'],
+        [FlowKind.OTHER_INCOME, otherPart, 'Auction costs and surplus held for the borrower'],
+      ] as const) {
+        if (amountPaise <= 0n) continue;
+        await tx.payment.create({
+          data: { businessDate: new Date(soldOn), refType: PayRefType.GIRVI, refId: loan.loanNo, direction: Direction.IN, flowKind, mode, amountPaise, note: `${liquidationNo} · ${note}`, createdById: user.id },
         });
-      } catch (glErr) {
-        console.warn('GL Posting for Girvi Liquidation skipped or warned:', glErr);
       }
+
+      await GlPostingService.postJournalEntry(tx, {
+        journalDate: new Date(soldOn),
+        refType: 'GIRVI_LIQUIDATION',
+        refId: liq.liquidationNo,
+        narration: `Auction of girvi ${loan.loanNo} to ${buyerName || 'open market'}`,
+        createdById: user.id,
+        lines: [
+          { accountCode: glAccountForPayMode(mode), debitPaise: recovered, creditPaise: 0n },
+          { accountCode: '4002', debitPaise: deficit, creditPaise: 0n },
+          { accountCode: '1006', debitPaise: 0n, creditPaise: principal },
+          { accountCode: '3003', debitPaise: 0n, creditPaise: interest },
+          { accountCode: '4006', debitPaise: 0n, creditPaise: noticeCost },
+          { accountCode: '2008', debitPaise: 0n, creditPaise: surplus },
+        ].filter((line) => line.debitPaise > 0n || line.creditPaise > 0n),
+      });
 
       await writeLog({
         module: 'GIRVI',
@@ -172,6 +168,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
           customerName: loan.customer?.name,
           recoveredPaise: recovered.toString(),
           principalPaise: principal.toString(),
+          interestPaise: interest.toString(),
           surplusPaise: surplus.toString(),
           deficitPaise: deficit.toString(),
           buyerName,

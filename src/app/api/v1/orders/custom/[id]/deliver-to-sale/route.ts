@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/server/auth';
 import { writeAuditLog } from '@/server/audit';
 import { db } from '@/server/db';
-import { SaleStatus, PayRefType, FlowKind, Direction, PayMode } from '@prisma/client';
+import { SaleStatus, PayRefType, FlowKind, Direction } from '@prisma/client';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 import { glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
@@ -10,6 +10,8 @@ import { splitInclusiveGst } from '@/domain/sales/inclusiveGst';
 import { ensureAdvancePosted } from '@/server/services/orderAccounting';
 import { businessToday } from '@/server/services/saleReversal';
 import { guard } from '@/server/guard';
+import { getLiveDashboardRates } from '@/server/services/dailyRates';
+import { payModeOf } from '@/server/services/girviReceipts';
 import { nextInvoiceNo } from '@/server/services/numbers';
 
 export const dynamic = 'force-dynamic';
@@ -51,9 +53,10 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const {
       finalPriceRupees,
       balancePaidRupees = 0,
-      paymentMode = 'CASH',
-      notes,
+      paymentMode: rawMode = 'CASH',
+      onCredit = false,
     } = body;
+    const paymentMode = payModeOf(rawMode);
 
     const jobCard = order.jobCards[0];
     const grossMg = jobCard?.finishedGrossMg ?? order.targetGrossWeightMg;
@@ -68,6 +71,21 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       totalPaise = rupeesToPaise(parseFloat(finalPriceRupees));
     }
 
+    if (totalPaise <= 0n) {
+      return NextResponse.json({ ok: false, error: 'Set the price of this order before delivering it' }, { status: 400 });
+    }
+
+    // The rate fixed at booking, else today's: never a made-up figure
+    let ratePaise = order.lockedRatePaisePerGram;
+    if (!ratePaise) {
+      const rates = await getLiveDashboardRates();
+      const perGram = order.metal === 'SILVER' ? (rates.silver999PerGram * order.targetPurityPpt) / 999 : (rates.gold24PerGram * order.targetPurityPpt) / 999;
+      if (!rates.hasDbRates || !(perGram > 0)) {
+        return NextResponse.json({ ok: false, error: "Enter today's metal rate first" }, { status: 400 });
+      }
+      ratePaise = rupeesToPaise(Math.round(perGram * 100) / 100);
+    }
+
     const advancePaise = order.advanceDepositPaise;
     const balancePaidPaise = rupeesToPaise(parseFloat(balancePaidRupees || '0'));
     const advanceUsedPaise = advancePaise < totalPaise ? advancePaise : totalPaise;
@@ -76,6 +94,17 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     }
     const totalPaidPaise = advanceUsedPaise + balancePaidPaise;
     const promissoryPaise = totalPaise - totalPaidPaise;
+    // Nothing goes on udhari without someone choosing it
+    if (promissoryPaise > 0n && onCredit !== true) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'BALANCE_UNPAID',
+          error: `₹${paiseToRupees(promissoryPaise).toLocaleString('en-IN')} is still unpaid. Take it now, or choose to put it on udhari.`,
+        },
+        { status: 409 },
+      );
+    }
 
     const now = new Date();
     const idempotencyKey = `CUSTOM_ORDER_DELIVER_${order.id}_${Date.now()}`;
@@ -116,7 +145,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
       });
 
       // 2. Create Sale Item
-      const itemRatePaise = order.lockedRatePaisePerGram ?? 687000n;
+      const itemRatePaise = ratePaise!;
       const metalValPaise = (BigInt(netMg) * itemRatePaise) / 1000n;
       await tx.saleItem.create({
         data: {
@@ -134,6 +163,8 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
           makingValuePaise: order.customAgreedMakingRatePaise,
           wastagePercent: order.customAgreedWastagePercent,
           totalPaise: totalPaise,
+          costPaise: metalValPaise,
+          costIsEstimate: true,
         },
       });
 
@@ -146,7 +177,7 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
             refId: invoiceNo,
             direction: Direction.IN,
             flowKind: FlowKind.SALE_RECEIPT,
-            mode: paymentMode as PayMode,
+            mode: paymentMode,
             amountPaise: balancePaidPaise,
             createdById: user.id,
           },

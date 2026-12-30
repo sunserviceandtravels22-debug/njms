@@ -6,6 +6,7 @@ import { Direction } from '@prisma/client';
 import { gramsToMg } from '@/domain/weight';
 import { rupeesToPaise } from '@/domain/money';
 import { guard } from '@/server/guard';
+import { CashError, recordEntry } from '@/server/services/cashEntries';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,8 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
       finishedNetWeightGrams,
       scrapReturnedGrams = 0,
       laborPaidRupees = 0,
+      paymentMode = 'CASH',
+      confirmed = false,
     } = body;
 
     const finishedGrossG = parseFloat(finishedGrossWeightGrams || '0');
@@ -103,6 +106,20 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
         },
       });
 
+      if (laborPaidPaise > 0n) {
+        await recordEntry(tx, {
+          userId: user.id,
+          role: user.role as 'OWNER',
+          direction: 'OUT',
+          mode: String(paymentMode).toUpperCase(),
+          amountPaise: laborPaidPaise,
+          purpose: 'KARIGAR',
+          party: jobCard.karigarVendorId,
+          note: `Labour for order ${order.orderNo}, job card ${jobCard.cardNo}`,
+          confirmed: confirmed === true,
+        });
+      }
+
       // 3. Update Order status to READY_IN_SHOP
       await tx.customOrder.update({
         where: { id: order.id },
@@ -141,6 +158,9 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
       },
     });
   } catch (error: any) {
+    if (error instanceof CashError) {
+      return NextResponse.json({ ok: false, error: error.message, code: error.confirm ? 'CONFIRM' : undefined }, { status: error.status });
+    }
     console.error('Reconcile karigar error:', error);
     return NextResponse.json(
       { ok: false, error: error.message || 'Failed to reconcile Karigar Hisab' },
@@ -149,4 +169,4 @@ async function handlePUT(req: NextRequest, { params }: { params: { id: string } 
   }
 }
 
-export const PUT = guard('STOCK_WRITE', handlePUT);
+export const PUT = guard('STOCK_WRITE', handlePUT, { once: true });

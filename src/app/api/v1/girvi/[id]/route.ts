@@ -198,6 +198,21 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         loanNo: loan.loanNo,
         handoverState: loan.handoverState,
         receipts: await girviReceipts(loan.loanNo),
+        auction: await db.girviLiquidationEvent.findUnique({ where: { loanId: loan.id }, include: { surplus: true } }).then((a) =>
+          a
+            ? {
+                liquidationNo: a.liquidationNo,
+                date: a.auctionDate.toISOString().slice(0, 10),
+                recoveredRupees: Number(a.recoveredPaise) / 100,
+                principalRupees: Number(a.principalPaise) / 100,
+                interestRupees: Number(a.interestPaise) / 100,
+                costRupees: Number(a.noticeCostPaise) / 100,
+                surplusRupees: Number(a.surplusPaise) / 100,
+                shortRupees: Number(a.deficitPaise) / 100,
+                surplusStatus: a.surplus?.status ?? null,
+              }
+            : null,
+        ),
         position: {
           leveragePct: position.leveragePct,
           lentPct: position.lentPct,

@@ -136,6 +136,8 @@ export default function CustomOrdersPage() {
   const [scrapReturned, setScrapReturned] = useState('');
   const [laborPaid, setLaborPaid] = useState('');
   const [isSubmittingReconcile, setIsSubmittingReconcile] = useState(false);
+  const [laborMode, setLaborMode] = useState('CASH');
+  const [deliver, setDeliver] = useState<{ order: CustomOrderData; price: string; received: string; mode: string; onCredit: boolean; error: string; busy: boolean } | null>(null);
 
   // Call Log Modal
   const [callLogCustomer, setCallLogCustomer] = useState<any | null>(null);
@@ -282,7 +284,7 @@ export default function CustomOrdersPage() {
   };
 
   // Handle Reconcile Hisab
-  const handleReconcileHisab = async () => {
+  const handleReconcileHisab = async (confirmed?: boolean) => {
     if (!reconcileOrder) return;
     if (!finishedGross || parseFloat(finishedGross) <= 0) {
       alert('Please enter finished ornament gross weight.');
@@ -300,6 +302,8 @@ export default function CustomOrdersPage() {
           finishedNetWeightGrams: parseFloat(finishedNet || finishedGross),
           scrapReturnedGrams: parseFloat(scrapReturned || '0'),
           laborPaidRupees: parseFloat(laborPaid || '0'),
+          paymentMode: laborMode,
+          confirmed: confirmed === true,
         }),
       });
 
@@ -308,6 +312,8 @@ export default function CustomOrdersPage() {
         setReconcileOrder(null);
         setActionMsg({ text: data.message });
         fetchOrders();
+      } else if (data.code === 'CONFIRM') {
+        if (window.confirm(data.error)) await handleReconcileHisab(true);
       } else {
         alert(data.error || 'Reconciliation failed');
       }
@@ -318,27 +324,37 @@ export default function CustomOrdersPage() {
     }
   };
 
-  // 1-Click Deliver to Sale
-  const handleDeliverToSale = async (order: CustomOrderData) => {
-    if (!confirm(`Deliver ${order.orderNo} to ${order.customer.name} and convert to POS Tax Invoice?`)) return;
+  // Delivery: the money is asked for, and udhari only by choice
+  const handleDeliverToSale = (order: CustomOrderData) => {
+    const price = order.customAgreedQuotedPriceRupees || order.systemCalculatedEstimateRupees;
+    setDeliver({ order, price: String(price || ''), received: String(Math.max(0, price - order.advanceDepositRupees) || ''), mode: 'CASH', onCredit: false, error: '', busy: false });
+  };
 
+  const submitDelivery = async () => {
+    if (!deliver) return;
+    setDeliver({ ...deliver, busy: true, error: '' });
     try {
-      const res = await fetch(`/api/v1/orders/custom/${order.id}/deliver-to-sale`, {
+      const res = await fetch(`/api/v1/orders/custom/${deliver.order.id}/deliver-to-sale`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          finalPriceRupees: deliver.price,
+          balancePaidRupees: deliver.received || '0',
+          paymentMode: deliver.mode,
+          onCredit: deliver.onCredit,
+        }),
       });
-
       const data = await res.json();
       if (data.ok) {
+        setDeliver(null);
         setActionMsg({ text: data.message });
         fetchOrders();
       } else {
-        alert(data.error || 'Delivery failed');
+        setDeliver({ ...deliver, busy: false, error: data.error || 'Delivery failed' });
       }
     } catch (e: any) {
-      alert(e.message);
+      setDeliver({ ...deliver, busy: false, error: e.message });
     }
   };
 
@@ -1011,6 +1027,11 @@ export default function CustomOrdersPage() {
                   placeholder="0"
                   className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-xs font-mono text-text focus:outline-none focus:border-amber-500 mt-1"
                 />
+                <select value={laborMode} onChange={(e) => setLaborMode(e.target.value)} aria-label="Labour paid by" className="mt-1 w-full min-h-[44px] px-3 bg-surface-2 border border-border rounded-lg text-base text-text">
+                  <option value="CASH">Labour paid in cash</option>
+                  <option value="UPI">Labour paid by UPI</option>
+                  <option value="BANK">Labour paid from bank</option>
+                </select>
               </div>
             </div>
 
@@ -1019,7 +1040,7 @@ export default function CustomOrdersPage() {
                 Cancel
               </button>
               <button
-                onClick={handleReconcileHisab}
+                onClick={() => handleReconcileHisab()}
                 disabled={isSubmittingReconcile}
                 className="px-5 py-2 bg-emerald-600 text-white font-bold text-xs rounded-xl hover:bg-emerald-700 disabled:opacity-50"
               >
@@ -1094,6 +1115,51 @@ export default function CustomOrdersPage() {
                 className="px-5 py-2 bg-primary text-white font-bold text-xs rounded-xl hover:bg-primary/90 disabled:opacity-50"
               >
                 {isSubmittingCall ? 'Saving...' : 'Save Call Outcome'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {deliver && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setDeliver(null)}>
+          <div className="bg-surface border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-4 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-text">
+              Deliver {deliver.order.orderNo} to {deliver.order.customer.name}
+            </h3>
+            <label className="block text-sm text-text-muted">
+              Price of the order (₹)
+              <input type="number" inputMode="decimal" min="0" value={deliver.price} onChange={(e) => setDeliver({ ...deliver, price: e.target.value })} className="mt-1 w-full min-h-[44px] px-3 bg-surface-2 border border-border rounded-lg text-base text-text" />
+            </label>
+            <p className="text-sm text-text-muted">Advance already paid: ₹{deliver.order.advanceDepositRupees.toLocaleString('en-IN')}</p>
+            <label className="block text-sm text-text-muted">
+              Received now (₹)
+              <input type="number" inputMode="decimal" min="0" value={deliver.received} onChange={(e) => setDeliver({ ...deliver, received: e.target.value })} className="mt-1 w-full min-h-[44px] px-3 bg-surface-2 border border-border rounded-lg text-base text-text" />
+            </label>
+            <label className="block text-sm text-text-muted">
+              Paid by
+              <select value={deliver.mode} onChange={(e) => setDeliver({ ...deliver, mode: e.target.value })} className="mt-1 w-full min-h-[44px] px-3 bg-surface-2 border border-border rounded-lg text-base text-text">
+                <option value="CASH">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="CARD">Card</option>
+                <option value="BANK">Bank</option>
+              </select>
+            </label>
+            {(() => {
+              const left = Math.round(((parseFloat(deliver.price) || 0) - deliver.order.advanceDepositRupees - (parseFloat(deliver.received) || 0)) * 100) / 100;
+              return left > 0 ? (
+                <label className="flex items-center gap-2 min-h-[44px] text-sm text-text">
+                  <input type="checkbox" className="w-5 h-5" checked={deliver.onCredit} onChange={(e) => setDeliver({ ...deliver, onCredit: e.target.checked })} />
+                  Put the remaining ₹{left.toLocaleString('en-IN')} on udhari
+                </label>
+              ) : null;
+            })()}
+            {deliver.error && <p className="text-sm text-danger">{deliver.error}</p>}
+            <div className="flex gap-2 pb-[env(safe-area-inset-bottom)]">
+              <button type="button" className="flex-1 min-h-[44px] rounded-xl border border-border text-text" onClick={() => setDeliver(null)}>
+                Cancel
+              </button>
+              <button type="button" disabled={deliver.busy} className="flex-1 min-h-[44px] rounded-xl bg-primary text-white font-bold disabled:opacity-50" onClick={submitDelivery}>
+                {deliver.busy ? 'Saving…' : 'Deliver & bill'}
               </button>
             </div>
           </div>

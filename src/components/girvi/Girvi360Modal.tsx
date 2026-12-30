@@ -242,6 +242,20 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
     }
   };
 
+  const paySurplus = async () => {
+    const paymentMode = window.confirm('Paying in cash? Press Cancel if it goes from the bank.') ? 'CASH' : 'BANK';
+    if (!window.confirm(`Record ₹${data.auction.surplusRupees.toLocaleString('en-IN')} paid by ${paymentMode.toLowerCase()} to ${data.customer?.name}?`)) return;
+    const res = await fetch(`/api/v1/girvi/${girviId}/surplus`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ paymentMode }),
+    });
+    const json = await res.json();
+    alert(json.message || json.error);
+    if (json.ok) fetchLoanDetail();
+  };
+
   const handlePartPaymentSubmit = async () => {
     setSubmitting(true);
     try {
@@ -712,6 +726,32 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                 </div>
               );
             })()}
+
+            {data.auction && (
+              <section className="p-3.5 border border-hairline rounded-2xl text-sm space-y-1">
+                <h3 className="font-medium text-ink">
+                  Auction {data.auction.liquidationNo} · {data.auction.date.split('-').reverse().join('/')}
+                </h3>
+                {[
+                  ['Fetched', data.auction.recoveredRupees],
+                  ['Principal', data.auction.principalRupees],
+                  ['Interest', data.auction.interestRupees],
+                  ['Costs', data.auction.costRupees],
+                  [data.auction.shortRupees > 0 ? 'Short' : 'Owed to the borrower', data.auction.shortRupees > 0 ? data.auction.shortRupees : data.auction.surplusRupees],
+                ].map(([label, amount]) => (
+                  <p key={String(label)} className="flex justify-between gap-2 text-muted">
+                    <span>{label}</span>
+                    <span className="text-ink">₹{Number(amount).toLocaleString('en-IN')}</span>
+                  </p>
+                ))}
+                {data.auction.surplusStatus === 'UNCLAIMED' && (
+                  <button type="button" className="w-full min-h-[44px] rounded-xl bg-ink text-white" onClick={paySurplus}>
+                    Pay ₹{data.auction.surplusRupees.toLocaleString('en-IN')} to the borrower
+                  </button>
+                )}
+                {data.auction.surplusStatus === 'PAID' && <p className="text-success">✓ Surplus paid to the borrower</p>}
+              </section>
+            )}
 
             {Array.isArray(data.receipts) && data.receipts.length > 0 && (
               <section className="p-3.5 border border-hairline rounded-2xl text-sm">
