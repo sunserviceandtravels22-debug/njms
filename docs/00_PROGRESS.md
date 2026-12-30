@@ -2,6 +2,11 @@
 **Legend:** ☐ not started · ◐ in progress · ✔ done and tested · ⚠ blocked/drift
 **Rule:** update this file in the same change as the code. Never mark ✔ without tests and a commit reference.
 
+## Part 10 (planned 30 Dec 2026, not started)
+
+Plan: `docs/plans/2026-12-30-part10-girvi-udhari-search-vendor-orders.md`, screens in `docs/plans/mockups/2026-12-30-part10.html`.
+Girvi, combined cover, vendor girvi, udhari, customer search, orders. Section 0 lists 15 open faults, mostly money ones; stage 10A fixes F1 to F14. Waiting for approval.
+
 ## Part 9 build (30 Dec 2026)
 
 Plan: `docs/plans/2026-12-29-part9-day-menu-settings-dashboard-profit.md`. Live database migrated and `main` pushed (3157648) on 30 Dec 2026; the owner confirmed the new dashboard on the live site.
