@@ -26,6 +26,8 @@ import { girviRatesAndLimit, heldValuePaise } from '@/server/services/girviPosit
 import { girviReceipts } from '@/server/services/girviReceiptList';
 import { leverage } from '@/domain/girvi/leverage';
 
+import { accountLines, ticketSuggestions, valueWorking } from '@/server/services/girviTicket';
+
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
@@ -198,6 +200,11 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         loanNo: loan.loanNo,
         handoverState: loan.handoverState,
         receipts: await girviReceipts(loan.loanNo),
+        account: await accountLines(loan),
+        working: valueWorking(loan.items, girviRates),
+        suggestions: stillOpen
+          ? await ticketSuggestions({ loan, principalPaise: account.principalOpenPaise, interestPaise: account.interestDuePaise, valuePaise: position.valuePaise, limitPct })
+          : [],
         auction: await db.girviLiquidationEvent.findUnique({ where: { loanId: loan.id }, include: { surplus: true } }).then((a) =>
           a
             ? {

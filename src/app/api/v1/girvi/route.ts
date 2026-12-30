@@ -17,6 +17,7 @@ import { GlPostingService } from '@/server/services/glPosting';
 import { girviRatesAndLimit, heldValuePaise } from '@/server/services/girviPosition';
 import { leverage } from '@/domain/girvi/leverage';
 import { writeLog } from '@/server/services/activityLog';
+import { receiveGirviMoney } from '@/server/services/girviReceipts';
 import { guard } from '@/server/guard';
 
 export const dynamic = 'force-dynamic';
@@ -223,7 +224,19 @@ async function handlePOST(req: NextRequest) {
       items = [],
       defaultLocationId,
       notes,
+      interestNowRupees = 0,
+      chargeRupees = 0,
+      openingRecord = false,
+      nomineeName,
+      nomineePhone,
+      presenter,
+      guardian,
     } = body;
+    const interestNow = rupeesToPaise(Math.max(0, parseFloat(interestNowRupees) || 0));
+    const charge = rupeesToPaise(Math.max(0, parseFloat(chargeRupees) || 0));
+    // Zero interest is allowed and stays zero
+    const givenRate = parseFloat(interestRatePerMonthPct);
+    const ratePct = Number.isFinite(givenRate) && givenRate >= 0 ? givenRate : 1.5;
 
     const pRupees = parseFloat(principalRupees);
     if (!pRupees || pRupees <= 0) {
@@ -293,6 +306,27 @@ async function handlePOST(req: NextRequest) {
     }
 
 
+    if (openingRecord && user.role !== 'OWNER' && user.role !== 'MANAGER') {
+      return NextResponse.json({ ok: false, error: 'Only the owner or a manager can record an old ticket' }, { status: 403 });
+    }
+    const person = await db.customer.findUnique({ where: { id: resolvedCustomerId }, select: { tag: true, name: true } });
+    if (person?.tag === 'BLOCKED' && user.role !== 'OWNER') {
+      const pin = await PinGate.authorize({ currentUser: user as any, requiredTier: 'OWNER', pin: body.ownerPin });
+      if (!pin.authorized) return NextResponse.json({ ok: false, code: 'OWNER_PIN', error: `${person.name} is blocked. Enter the owner PIN to lend.` }, { status: 403 });
+    }
+
+    // The same hallmarked piece cannot be pledged twice
+    const huids = (items as any[]).map((i) => String(i.huid || '').trim()).filter(Boolean);
+    if (huids.length) {
+      const held = await db.girviItem.findFirst({ where: { huid: { in: huids }, isReleased: false, girviLoan: { status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] } } }, include: { girviLoan: true } });
+      if (held) return NextResponse.json({ ok: false, error: `HUID ${held.huid} is already held on ${held.girviLoan.loanNo}` }, { status: 409 });
+    }
+    const seal = String(packetSealNo || '').trim();
+    if (seal) {
+      const used = await db.girviLoan.findFirst({ where: { status: { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] }, notes: { contains: `Seal: ${seal} |` } } });
+      if (used) return NextResponse.json({ ok: false, error: `Seal ${seal} is already on ${used.loanNo}` }, { status: 409 });
+    }
+
     // The room is the customer's whole position, with these ornaments included
     const pieces = (items as any[]).map((it) => ({
       metal: it.metal === 'SILVER' ? 'SILVER' : 'GOLD',
@@ -356,6 +390,10 @@ async function handlePOST(req: NextRequest) {
     if (packetSealNo?.trim()) metaParts.push(`Seal: ${packetSealNo.trim()}`);
     if (allocationOrder) metaParts.push(`Alloc: ${allocationOrder}`);
     metaParts.push(`RepledgeConsent: ${repledgeConsent ? 'YES' : 'NO'}`);
+    if (nomineeName?.trim()) metaParts.push(`Nominee: ${nomineeName.trim()} ${String(nomineePhone || '').trim()}`.trim());
+    if (presenter?.trim()) metaParts.push(`Brought by: ${presenter.trim()}`);
+    if (guardian?.trim()) metaParts.push(`Guardian: ${guardian.trim()}`);
+    if (openingRecord) metaParts.push('Opening record');
     const combinedNotes = [notes?.trim(), metaParts.length ? `[${metaParts.join(' | ')}]` : null]
       .filter(Boolean)
       .join(' ');
@@ -369,7 +407,7 @@ async function handlePOST(req: NextRequest) {
           date: lDate,
           dueDate: resolvedDueDate,
           principalPaise,
-          interestRatePerMonthPct: parseFloat(interestRatePerMonthPct) || 1.5,
+          interestRatePerMonthPct: ratePct,
           interestMode: (interestMode || 'COMPOUND_YEARLY').toString(),
           partialMonthRule: (partialMonthRule || 'PRORATA_DAYS').toString(),
           minMonths: parseInt(minMonths, 10) || 1,
@@ -390,7 +428,7 @@ async function handlePOST(req: NextRequest) {
           kind: 'ORIGINAL',
           principalOpenPaise: principalPaise,
           interestType: normMode.includes('COMPOUND') ? 'COMPOUND' : 'SIMPLE',
-          ratePerMonthPct: parseFloat(interestRatePerMonthPct) || 1.5,
+          ratePerMonthPct: ratePct,
           compounding:
             normMode === 'COMPOUND_HALF_YEARLY'
               ? 'HALF_YEARLY'
@@ -480,6 +518,7 @@ async function handlePOST(req: NextRequest) {
             netWeightMg: netMg,
             valuationPaise,
             currentMarketValuePaise,
+            huid: String(item.huid || '').trim().slice(0, 30) || null,
             locationId: item.locationId || targetLocationId,
           },
         });
@@ -504,7 +543,7 @@ async function handlePOST(req: NextRequest) {
           },
         ];
 
-      for (const sp of paySplits) {
+      for (const sp of openingRecord ? [] : paySplits) {
         await tx.payment.create({
           data: {
             businessDate: lDate,
@@ -527,13 +566,47 @@ async function handlePOST(req: NextRequest) {
         createdById: user.id,
         lines: [
           { accountCode: '1006', debitPaise: principalPaise, creditPaise: 0n },
-          ...paySplits.map((sp) => ({
-            accountCode: glAccountForPayMode(sp.mode),
-            debitPaise: 0n,
-            creditPaise: sp.amountPaise,
-          })),
+          // Money already given out before the app: it comes from the opening balance, not today's drawer
+          ...(openingRecord
+            ? [{ accountCode: '2501', debitPaise: 0n, creditPaise: principalPaise }]
+            : paySplits.map((sp) => ({
+                accountCode: glAccountForPayMode(sp.mode),
+                debitPaise: 0n,
+                creditPaise: sp.amountPaise,
+              }))),
         ],
       });
+
+      // Interest taken in advance, and any charge, at the same counter
+      const counterMode = paySplits[0]?.mode ?? PayMode.CASH;
+      if (interestNow > 0n) {
+        await receiveGirviMoney(tx, {
+          loan: newLoan,
+          principalPaise: 0n,
+          interestPaise: interestNow,
+          interestDuePaise: interestNow,
+          mode: counterMode,
+          date: lDate,
+          userId: user.id,
+          note: 'Interest taken with the loan',
+        });
+      }
+      if (charge > 0n) {
+        await tx.payment.create({
+          data: { businessDate: lDate, refType: PayRefType.GIRVI, refId: newLoan.loanNo, direction: Direction.IN, flowKind: FlowKind.OTHER_INCOME, mode: counterMode, amountPaise: charge, note: 'Girvi charge', createdById: user.id },
+        });
+        await GlPostingService.postJournalEntry(tx, {
+          journalDate: lDate,
+          refType: 'GIRVI_CHARGE',
+          refId: newLoan.loanNo,
+          narration: `Charge on girvi ${newLoan.loanNo}`,
+          createdById: user.id,
+          lines: [
+            { accountCode: glAccountForPayMode(counterMode), debitPaise: charge, creditPaise: 0n },
+            { accountCode: '3005', debitPaise: 0n, creditPaise: charge },
+          ],
+        });
+      }
 
       // 4. Central 5-Ledger Protocol Posting (HELD_FOR_OTHERS)
       await PostingRules.postGirviOpen(tx, {

@@ -242,6 +242,11 @@ async function handlePOST(req: NextRequest) {
       );
     }
 
+    const refused = girviLoans.filter((g) => g.notes?.includes('RepledgeConsent: NO'));
+    if (refused.length > 0) {
+      return NextResponse.json({ ok: false, error: `The customer did not agree to a financier for ${refused.map((g) => g.loanNo).join(', ')}` }, { status: 409 });
+    }
+
     // Prevent double re-pledging any packet currently with a vendor
     if (girviIdsToLink.length > 0) {
       const existingActive = await db.repledgeLink.findMany({

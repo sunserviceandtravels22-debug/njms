@@ -138,4 +138,64 @@ describe.skipIf(!enabled)('girvi money and hand-over', () => {
     expect([after.answer.kind, after.tickets.length]).toEqual(['OVER', 2]);
   });
 
+  const ticket = (extra: Record<string, unknown> = {}) => ({
+    customerId,
+    principalRupees: 1000,
+    aboveRoomReason: 'test',
+    interestRatePerMonthPct: 2,
+    interestMode: 'SIMPLE',
+    items: [{ ornamentType: 'Ring', metal: 'GOLD', purity: '22K', grossWeightGrams: 3 }],
+    ...extra,
+  });
+  const create = async (extra: Record<string, unknown> = {}) => call((await import('@/app/api/v1/girvi/route')).POST, ticket(extra));
+  const cashRows = (loanNo: string) => db.payment.findMany({ where: { refId: loanNo, mode: 'CASH' } });
+
+  it('records an old ticket without money leaving, keeps zero interest zero, and takes interest and a charge', async () => {
+    const old = await create({ openingRecord: true, interestRatePerMonthPct: 0, loanDate: ago(400) });
+    expect(old.ok, old.error).toBe(true);
+    const oldLoan = await db.girviLoan.findUniqueOrThrow({ where: { id: old.data.id } });
+    expect(await cashRows(oldLoan.loanNo)).toHaveLength(0);
+    expect(Number(oldLoan.interestRatePerMonthPct)).toBe(0);
+    expect(await balance('2501', oldLoan.loanNo)).toBe(-1000);
+
+    const paidNow = await create({ interestNowRupees: 40, chargeRupees: 25 });
+    expect(paidNow.ok, paidNow.error).toBe(true);
+    const rows = await cashRows((await db.girviLoan.findUniqueOrThrow({ where: { id: paidNow.data.id } })).loanNo);
+    expect(rows.map((r) => [r.direction, Number(r.amountPaise) / 100]).sort()).toEqual([['IN', 25], ['IN', 40], ['OUT', 1000]]);
+  });
+
+  it('refuses the same HUID or seal twice', async () => {
+    const piece = { items: [{ ornamentType: 'Kada', metal: 'GOLD', purity: '22K', grossWeightGrams: 8, huid: 'AB12CD' }], packetSealNo: 'S-77' };
+    expect((await create(piece)).ok).toBe(true);
+    expect((await create(piece)).error).toContain('HUID AB12CD');
+    expect((await create({ packetSealNo: 'S-77' })).error).toContain('Seal S-77');
+  });
+
+  it('cancels a wrong ticket, giving back the money and the books', async () => {
+    const made = await create({ chargeRupees: 10 });
+    const loanNo = (await db.girviLoan.findUniqueOrThrow({ where: { id: made.data.id } })).loanNo;
+    const cancel = (await import('@/app/api/v1/girvi/[id]/cancel/route')).POST;
+    expect((await call(cancel, { reason: '' }, { id: made.data.id })).status).toBe(400);
+    const done = await call(cancel, { reason: 'wrong customer' }, { id: made.data.id });
+    expect(done.ok, done.error).toBe(true);
+    expect((await detail(made.data.id)).status).toBe('CANCELLED');
+    const net = (await cashRows(loanNo)).reduce((n, p) => n + (p.direction === 'IN' ? 1 : -1) * Number(p.amountPaise), 0);
+    expect([net, await balance('1006', loanNo), await balance('1001', loanNo)]).toEqual([0, 0, 0]);
+  });
+
+  it('lists by ticket, customer, ornament and money, with totals over everything filtered', async () => {
+    const board = (await import('@/app/api/v1/girvi/board/route')).GET;
+    const get = async (query: string) => (await call(board, undefined, undefined, query)).data;
+    const tickets = await get('?tab=tickets&search=girvi+test');
+    expect(tickets.totals.tickets).toBe(tickets.total);
+    const people = await get('?tab=customers&search=9000000011');
+    expect(people.rows).toHaveLength(1);
+    expect(people.rows[0].due).toBeGreaterThan(0);
+    expect((await get('?tab=ornaments&search=kada')).rows[0].name).toBe('Kada');
+    const money = await get('?tab=money');
+    expect(money.totals.out).toBeGreaterThan(0);
+    const d = await detail(tickets.rows.find((t: any) => t.open).id);
+    expect([d.account.length > 0, d.working.length > 0]).toEqual([true, true]);
+  });
+
 });

@@ -297,6 +297,7 @@ enum GirviStatus {
   OVERDUE
   REDEEMED
   FORFEITED
+  CANCELLED // entered wrongly and undone
 }
 
 enum SaleStatus {
@@ -746,6 +747,7 @@ model GirviItem {
   stoneWeightMg           Int              @default(0)
   netWeightMg             Int
   valuationPaise          BigInt
+  huid                    String?          @db.VarChar(30)
   isReleased              Boolean          @default(false)
   releasedAt              DateTime?
   releasedBatchId         String?          @db.VarChar(40)

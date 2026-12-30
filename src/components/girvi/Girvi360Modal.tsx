@@ -245,6 +245,24 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
     }
   };
 
+  const cancelTicket = async () => {
+    const reason = window.prompt(`Cancel ${data.loanNo}? Money and books are reversed and the ornaments go back. Why?`);
+    if (!reason?.trim()) return;
+    const pin = window.prompt('Owner PIN (only needed after the day of the ticket)') || undefined;
+    const res = await fetch(`/api/v1/girvi/${girviId}/cancel`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ reason, pin }),
+    });
+    const json = await res.json();
+    alert(json.message || json.error);
+    if (json.ok) {
+      await fetchLoanDetail();
+      onRefresh();
+    }
+  };
+
   const paySurplus = async () => {
     const paymentMode = window.confirm('Paying in cash? Press Cancel if it goes from the bank.') ? 'CASH' : 'BANK';
     if (!window.confirm(`Record ₹${data.auction.surplusRupees.toLocaleString('en-IN')} paid by ${paymentMode.toLowerCase()} to ${data.customer?.name}?`)) return;
@@ -725,15 +743,58 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                       roomRupees={data.position.roomRupees}
                     />
                   )}
+                  {data.position && data.working && (
+                    <details className="text-xs text-muted">
+                      <summary className="min-h-[44px] flex items-center text-link cursor-pointer">How this is worked out</summary>
+                      {data.working.map((line: string) => (
+                        <p key={line}>{line}</p>
+                      ))}
+                      <p>Value ₹{Number(data.position.valueRupees).toLocaleString('en-IN')}</p>
+                      <p>
+                        Principal ₹{Number(data.principalRupees).toLocaleString('en-IN')} + interest ₹{Number(data.estimatedInterestRupees).toLocaleString('en-IN')} = due ₹{Number(data.position.dueRupees).toLocaleString('en-IN')}
+                      </p>
+                      <p>
+                        {Number(data.position.dueRupees).toLocaleString('en-IN')} ÷ {Number(data.position.valueRupees).toLocaleString('en-IN')} = {data.position.leveragePct ?? '–'}% (limit {data.position.limitPct}%)
+                      </p>
+                    </details>
+                  )}
                 </div>
               );
             })()}
 
             <RoomNote customerId={data.customer?.id ?? data.customerId} />
+            {data.suggestions?.length > 0 && (
+              <ul className="rounded-xl border border-hairline p-3 text-sm text-ink list-disc pl-6">
+                {data.suggestions.map((line: string) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            )}
+            {data.account?.length > 0 && (
+              <details className="rounded-xl border border-hairline px-3 text-sm">
+                <summary className="min-h-[44px] flex items-center font-medium text-ink cursor-pointer">Account, line by line</summary>
+                <ul className="divide-y divide-hairline">
+                  {data.account.map((l: any, i: number) => (
+                    <li key={i} className="py-2">
+                      <p className="flex justify-between gap-3 text-ink">
+                        <span className="min-w-0 break-words">{l.date.split('-').reverse().join('/')} · {l.what}</span>
+                        <span className="shrink-0">₹{l.rupees.toLocaleString('en-IN')}</span>
+                      </p>
+                      <p className="text-xs text-muted">after it: principal ₹{l.principalAfter.toLocaleString('en-IN')} · interest ₹{l.interestAfter.toLocaleString('en-IN')}</p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {['ACTIVE', 'PARTIAL', 'OVERDUE'].includes(data.status) && (
               <a href={`/girvi/buy-back?loanId=${girviId}`} className="inline-flex min-h-[44px] items-center text-sm text-link">
                 They want to sell these ornaments to you
               </a>
+            )}
+            {data.status === 'ACTIVE' && (
+              <button type="button" className="block min-h-[44px] text-sm text-danger" onClick={cancelTicket}>
+                This ticket was entered wrongly: cancel it
+              </button>
             )}
 
             {data.auction && (
@@ -978,8 +1039,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              {data.status === 'FORFEITED' ? (
-                <span className="text-xs font-medium text-muted px-3 py-1.5">Auctioned</span>
+              {data.status === 'FORFEITED' || data.status === 'CANCELLED' ? (
+                <span className="text-xs font-medium text-muted px-3 py-1.5">{data.status === 'CANCELLED' ? 'Cancelled' : 'Auctioned'}</span>
               ) : data.status !== 'REDEEMED' ? (
                 data.isRepledged ? (
                   <Link
