@@ -4,7 +4,7 @@ Date: 30 Dec 2026. **Plan only, no app code changed.** "Tried" means reproduced 
 
 Screens: `mockups/2026-12-30-part10.html` (made-up figures).
 
-Bills, receipts, counter steps and buying back pledged ornaments are in **`2026-12-30-part10b-documents-and-counter-steps.md`**.
+Bills, receipts, counter steps and buying back pledged ornaments are in **`2026-12-30-part10b-documents-and-counter-steps.md`**. Where each piece is kept is in **`2026-12-30-part10d-stock-places.md`**.
 
 Contents: 0 faults to fix first · 1 girvi figures · 2 combined cover · 3 girvi screens · 4 new girvi form · 5 girvi money actions · 6 vendor girvi · 7 udhari · 8 customer search · 9 orders · 10 dashboard, alerts and stuck work · 11 saved drafts · 12 how modules connect · 13 data changes · 14 build order · 15 choices.
 
@@ -43,6 +43,8 @@ These lose or misstate money, or hide records. They come before any new screen.
 | F25 | Saved drafts cannot be opened from the drafts page, show code names, and an empty one is left behind after saving. "Clear all" does not ask. Drafts stay on one device and are not per person | Tried, Read | |
 | F26 | The girvi ticket given to the customer prints the value of every ornament | Read | Every ticket printed |
 | F27 | No receipt for girvi interest or part payments, and none offered after a new loan. More paper faults: part 10b, section 1 | Read | |
+| F28 | Shop stock has no recorded place; a stock count expects every piece whatever place you chose | Read | 1 stock record in hand |
+| F29 | Nothing moves a girvi ornament; the move function leaves its place unchanged, and place totals add every past move | Read | 15 ornaments held, 2 with no place |
 
 ---
 
@@ -634,6 +636,7 @@ Each stage is shown to you and goes live only when you say so.
 | Stage | Contents | Done when |
 |---|---|---|
 | **10A** | F1 to F14, F16, F17, F22, F23, F26, F27 | Each tried case is an automatic test that now passes |
+| **10M** | Places for stock and girvi (part 10d); fixes F28, F29 | P1 to P28 as tests |
 | **10B** | Customer account service, combined cover, one meter, "can we lend more?" (part 10c) | Worked examples match; every place in 2.5 shows the same figure |
 | **10K** | All bills and receipts (part 10b) | No shop-only field on a customer copy |
 | **10L** | Buying back pledged ornaments (part 10b, section 6) | B1 to B12 as tests |

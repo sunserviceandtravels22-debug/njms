@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!-- Implements: FR-INV | Screen: S-224 | Doc: docs/plans/2026-12-30-part10d-stock-places.md -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part 10d places (made-up data)</title>
+<style>
+  :root{--ink:#181d26;--muted:#5b616c;--line:#ddd;--soft:#f6f7f9;--red:#a82800;--amber:#8a5b00;--green:#0a6b2d}
+  *{box-sizing:border-box}
+  body{margin:0;background:#eceef1;color:var(--ink);font:14px/1.45 Inter,system-ui,'Segoe UI',sans-serif}
+  header{padding:16px}h1{font-size:20px;margin:0}header p{margin:4px 0 0;color:var(--muted)}
+  main{display:flex;flex-wrap:wrap;gap:20px;padding:0 16px 32px;align-items:flex-start}
+  figure{margin:0;width:min(360px,100%)}figcaption{font-weight:600;margin:0 0 6px}
+  .phone{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .box{border:1px solid var(--line);border-radius:12px;padding:10px}.soft{background:var(--soft);border:0}
+  .row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .small{font-size:12px;color:var(--muted)}.big{font-size:24px;font-weight:600}
+  .btns{display:flex;flex-wrap:wrap;gap:6px}
+  .btn{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:14px;display:inline-flex;align-items:center}
+  .btn.main{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .field{border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 12px;display:flex;align-items:center;justify-content:space-between}
+  .scan{border:2px dashed var(--ink);border-radius:12px;padding:16px;text-align:center}
+  .bad{color:var(--red)}.ok{color:var(--green)}.warn{color:var(--amber)}
+  .tree{margin:0;padding-left:16px}.tree li{padding:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Where is each piece?</h1>
+  <p>Made-up data. A piece sits in a tray; the tray sits in a place; moving the tray moves everything in it.</p>
+</header>
+<main>
+
+<figure>
+  <figcaption>1. Places</figcaption>
+  <div class="phone">
+    <div class="field"><span class="small">Find a tag, HUID or place…</span></div>
+    <div class="row small"><span>312 pieces · 3 not placed · 6 outside</span></div>
+    <div class="box">
+      <strong>Showroom</strong>
+      <ul class="tree">
+        <li>Showcase 1<ul class="tree"><li><div class="row"><span>S1-T3 Rings 22K</span><b>38 / 40</b></div></li><li><div class="row"><span>S1-T4 Tops</span><b>52 / 60</b></div></li></ul></li>
+        <li>Counter<ul class="tree"><li><div class="row"><span class="warn">Shown to customer</span><b>4</b></div></li></ul></li>
+      </ul>
+    </div>
+    <div class="box"><strong>Strong room</strong><ul class="tree"><li><div class="row"><span>Safe A · 6 trays</span><b>190</b></div></li><li><div class="row"><span>Girvi locker L2 · 14 slots</span><b>15</b></div></li></ul></div>
+    <div class="box soft"><div class="row"><span>Outside: karigar 3 · approval 2 · vendor 1</span></div></div>
+    <div class="btns"><span class="btn main">Put here</span><span class="btn">Count a place</span><span class="btn">Print labels</span></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>2. Placing while adding stock</figcaption>
+  <div class="phone">
+    <strong>Add many</strong>
+    <div class="box soft"><div class="small">Set once for all</div><div class="row"><span>Ring · 22K · from Wholesaler A</span></div></div>
+    <div class="field"><span>Put in</span><b>S1-T3 Rings 22K ▾</b></div>
+    <div class="small">Suggested from your rule · room for 2 more, then S1-T5</div>
+    <div class="box"><div class="row"><span>1. 4.250 g · HUID A1B2C3</span><b>S1-T3</b></div><div class="row"><span>2. 3.910 g</span><b>S1-T3</b></div><div class="row"><span>3. 5.120 g</span><b class="warn">S1-T5</b></div></div>
+    <div class="scan">Scan a tray label to change where the next pieces go</div>
+    <div class="btns"><span class="btn main">Add 3 and print tags</span><span class="btn">Place later</span></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>3. Find a piece</figcaption>
+  <div class="phone">
+    <div class="row"><strong>NJ-000123 · Ring 22K</strong><span class="small">4.250 g</span></div>
+    <div class="box">
+      <div class="big">S1-T3 · Showcase 1</div>
+      <div class="small">since 10:05 today · placed by Ravi · home: S1-T3</div>
+    </div>
+    <div class="btns"><span class="btn main">Move</span><span class="btn">Bill it</span><span class="btn">Not there</span></div>
+    <div class="small">History</div>
+    <div class="box">
+      <div class="row"><span>Today 10:05 · tray brought out</span><span class="small">Safe A → S1</span></div>
+      <div class="row"><span>29 Dec 20:40 · day close</span><span class="small">S1 → Safe A</span></div>
+      <div class="row"><span>27 Dec · shown, returned</span><span class="small">Ravi</span></div>
+      <div class="row"><span>20 Dec · added</span><span class="small">from Wholesaler A</span></div>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>4. Put here (scan the place, then pieces)</figcaption>
+  <div class="phone">
+    <div class="box"><div class="small">Putting into</div><div class="big">S1-T4 Tops</div></div>
+    <div class="scan"><strong>Scan pieces now</strong><div class="small">Scanner, camera or type the code</div></div>
+    <div class="box">
+      <div class="row"><span class="ok">✓ NJ-000201</span><span class="small">was S1-T3</span></div>
+      <div class="row"><span class="ok">✓ NJ-000204</span><span class="small">was not placed</span></div>
+      <div class="row"><span class="warn">● NJ-000090 is silver</span><span class="small">keep?</span></div>
+    </div>
+    <div class="btns"><span class="btn main">Done · 3 moved</span><span class="btn">Undo last</span></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>5. Day close: trays back</figcaption>
+  <div class="phone">
+    <div class="small">Step 3 of 4 · Stock</div>
+    <strong>Trays back in the safe: 7 of 8</strong>
+    <div class="box">
+      <div class="row"><span class="ok">✓ S1-T3</span><span class="small">38 pieces · weight matches</span></div>
+      <div class="row"><span class="ok">✓ S1-T4</span><span class="small">52 pieces</span></div>
+      <div class="row"><span class="bad">▲ S2-T1 not scanned</span><span class="small">24 pieces</span></div>
+    </div>
+    <div class="box soft"><div class="row"><span>Shown basket still open</span><b class="bad">1</b></div><div class="small">NJ-000310 · taken out 17:20 by Ravi</div></div>
+    <div class="btns"><span class="btn main">Scan S2-T1</span><span class="btn">Owner decides</span></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption>6. Tray label</figcaption>
+  <div class="phone">
+    <div class="box" style="display:flex;gap:12px;align-items:center">
+      <div style="width:84px;height:84px;background:repeating-conic-gradient(#181d26 0 25%,#fff 0 50%) 0 0/14px 14px;border:4px solid #fff;outline:1px solid #181d26" aria-label="QR code"></div>
+      <div><div class="big">S1-T3</div><div>Rings 22K</div><div class="small">Showcase 1 · holds 40</div></div>
+    </div>
+    <div class="small">Stuck on the tray. Item tags stay as they are now.</div>
+  </div>
+</figure>
+
+</main>
+</body>
+</html>
