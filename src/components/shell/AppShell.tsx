@@ -20,6 +20,7 @@ import { menuFor, placeOf, type UserRole } from './menu';
 interface AppShellProps {
   userRole?: string;
   userName?: string;
+  userId?: string;
   userLang?: 'en' | 'hi';
   children: React.ReactNode;
 }
@@ -27,6 +28,7 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({
   userRole = 'OWNER',
   userName = 'Shop Owner',
+  userId,
   userLang = 'en',
   children,
 }) => {
@@ -36,6 +38,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
+
+  // Forms keep drafts under the login that typed them; set before any form reads it
+  if (userId && typeof window !== 'undefined') localStorage.setItem('njms.uid', userId);
 
   const normalizedRole = (userRole?.toUpperCase() as UserRole) || 'OWNER';
 

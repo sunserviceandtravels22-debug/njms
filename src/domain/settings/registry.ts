@@ -78,6 +78,17 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'followup',
+    title: 'Follow-up',
+    blurb: 'When matters appear on the work list and when the next step is due.',
+    fields: [
+      { id: 'girviDueSoonDays', label: 'Show a girvi this many days before its date', type: 'number', key: 'shop.rules', sub: 'girviDueSoonDays', fallback: DEFAULT_RULES.girviDueSoonDays, min: 0, max: 180, step: 1 },
+      { id: 'girviUnpaidMonths', label: 'Raise a girvi with no interest for this many months', type: 'number', key: 'shop.rules', sub: 'girviUnpaidMonths', fallback: DEFAULT_RULES.girviUnpaidMonths, min: 1, max: 36, step: 1 },
+      { id: 'udhariStepDays', label: 'Udhari: days late for call, promise, visit, owner', type: 'list', key: 'shop.rules', sub: 'udhariStepDays', fallback: DEFAULT_RULES.udhariStepDays.map(String), help: 'Four numbers, e.g. 3, 7, 30, 90' },
+      { id: 'girviStepDays', label: 'Girvi: days past date for call, notice 1, 2, final, owner', type: 'list', key: 'shop.rules', sub: 'girviStepDays', fallback: DEFAULT_RULES.girviStepDays.map(String), help: 'Five numbers, e.g. 7, 15, 30, 60, 90' },
+    ],
+  },
+  {
     id: 'papers',
     title: 'Bills and receipts',
     blurb: 'The language on papers, and buying back pledged ornaments.',

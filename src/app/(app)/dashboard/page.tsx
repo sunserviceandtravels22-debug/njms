@@ -5,8 +5,8 @@ import { totalWeight } from '@/domain/weight';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { DeliveryQueueWidget } from '@/components/dashboard/DeliveryQueueWidget';
-import { Position, TodoList, useTodo } from '@/components/dashboard/TodayPanels';
+import { WorkSummary } from '@/components/work/WorkSummary';
+import { Position, useTodo } from '@/components/dashboard/TodayPanels';
 import { Amount } from '@/components/ui/Amount';
 
 type Tab = 'today' | 'money' | 'business';
@@ -118,8 +118,7 @@ function Today({ data, error, load }: ReturnType<typeof useTab>) {
         <Tile label="Udhari to collect" paise={data.toCollectPaise} note={`${data.toCollectCount} due or late`} href="/credit" />
       </div>
 
-      <TodoList todo={todo} />
-      <DeliveryQueueWidget />
+      <WorkSummary />
     </div>
   );
 }

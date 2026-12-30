@@ -1,5 +1,7 @@
 'use client';
 
+import { DraftBanner } from '@/components/common/DraftBanner';
+import { useDraft } from '@/lib/useDraft';
 import { VendorPayments } from '@/components/repledge/VendorPayments';
 import { VendorSlip } from '@/components/repledge/VendorSlip';
 import { todayInIndia } from '@/domain/dates';
@@ -110,6 +112,16 @@ export default function VendorGirviPage() {
   const [vendorRate, setVendorRate] = useState('1.25');
   const [vendorPayMode, setVendorPayMode] = useState<'BANK' | 'CASH' | 'UPI'>('BANK');
   const [vendorAmount, setVendorAmount] = useState('');
+  const draft = useDraft('vendor-lot', 'new', { vendor: vendorName, rate: vendorRate, amount: vendorAmount, girviIds: [...selectedGirviIds] });
+
+  const restoreDraft = () => {
+    const d = draft.draftData;
+    if (!d) return;
+    setVendorName(d.vendor);
+    setVendorRate(d.rate);
+    setVendorAmount(d.amount);
+    setSelectedGirviIds(new Set(d.girviIds));
+  };
   useShopRules((r) => {
     setVendorRate(String(r.vendorRatePct));
     setSubNewRatePercent(String(r.vendorRatePct));
@@ -188,6 +200,10 @@ export default function VendorGirviPage() {
       setQueueLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (searchParams.get('new')) setIsWizardOpen(true);
+  }, []);
 
   useEffect(() => {
     fetchLoans();
@@ -321,6 +337,7 @@ export default function VendorGirviPage() {
         setIsWizardOpen(false);
         setSelectedGirviIds(new Set());
         setVendorAmount('');
+        draft.discardDraft();
         setSearchQuery('');
         fetchLoans();
         fetchWaitingQueue();
@@ -1076,6 +1093,7 @@ export default function VendorGirviPage() {
               <h3 className="text-sm font-semibold text-text">Send Girvi Packets to Vendor (Section 179 Protected)</h3>
               <button onClick={() => setIsWizardOpen(false)}><X className="w-4 h-4" /></button>
             </div>
+            <DraftBanner show={draft.hasDraft && !vendorAmount && selectedGirviIds.size === 0} at={draft.draftTimestamp} onContinue={restoreDraft} onDiscard={draft.discardDraft} />
             <div className="space-y-3">
               <TradePartnerSelector
                 partnerType="GIRVI_VENDOR"

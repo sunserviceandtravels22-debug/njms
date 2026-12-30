@@ -1003,6 +1003,24 @@ model StorageLocation {
   @@index([parentId])
 }
 
+// Only what a person does about a matter on the work list; the matter itself is read live.
+model WorkNote {
+  key                  String    @id @db.VarChar(90) // rule:record
+  snoozeUntil          DateTime? @db.Date
+  snoozeRank           Int? // how urgent it was when put off
+  dismissedAt          DateTime?
+  dismissReason        String?   @db.VarChar(255)
+  dismissedAmountPaise BigInt?
+  handlerId            String?   @db.VarChar(40)
+  note                 String?   @db.VarChar(255)
+  outcome              String?   @db.VarChar(20)
+  promiseDate          DateTime? @db.Date
+  promisePaise         BigInt?
+  lastContactAt        DateTime?
+  updatedById          String    @db.VarChar(40)
+  updatedAt            DateTime  @updatedAt
+}
+
 // Every paper as it was first printed. A reprint shows the same; nothing is deleted.
 model Paper {
   id          String    @id @default(cuid())

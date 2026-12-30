@@ -257,9 +257,9 @@ export default function DayPage() {
               <Link href="/places" className={`${button} inline-flex items-center`}>Places and dabbas</Link>
               <Line label="Girvi waiting to be handed back" value={String(data.checks.handovers)} />
               <Line label="Packets being recalled from vendors" value={String(data.checks.recalls)} />
-              <Line label="Open alerts" value={String(data.checks.openAlerts)} tone={data.checks.openAlerts > 0 ? 'bad' : 'good'} />
+              <Line label="Matters needing you now or today" value={String(data.checks.openAlerts)} tone={data.checks.openAlerts > 0 ? 'bad' : 'good'} />
               {data.checks.openAlerts > 0 && (
-                <Link href="/alerts" className={`${button} inline-flex items-center`}>See alerts</Link>
+                <Link href="/alerts" className={`${button} inline-flex items-center`}>See what needs you</Link>
               )}
               {(['stock', 'packets'] as const).map((key) => (
                 <label key={key} className="flex items-center gap-3 min-h-[48px] text-sm text-ink">

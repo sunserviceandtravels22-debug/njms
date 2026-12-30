@@ -8,6 +8,7 @@ import { guard } from '@/server/guard';
 import { PinGate } from '@/server/auth/pinGate';
 import { cashInHandPaise } from '@/server/services/dayClose';
 import { placesOverview } from '@/server/services/places';
+import { urgentCount, workList } from '@/server/services/workList';
 import { afterCloseCash, closeDay, DayError, dayRow, dayRules, openDay, reopenDay, safeJson, unclosedDays } from '@/server/services/days';
 
 export const dynamic = 'force-dynamic';
@@ -80,7 +81,7 @@ export async function GET(req: NextRequest) {
         bankOut: total(['BANK', 'UPI', 'CARD'], 'OUT').toString(),
         chequesWaiting: cheques,
       },
-      checks: { handovers, recalls, trays, traysWeighed: counted.length, stillOut, openAlerts: await db.alertInstance.count({ where: { status: { in: ['OPEN', 'ACK'] } } }) },
+      checks: { handovers, recalls, trays, traysWeighed: counted.length, stillOut, openAlerts: urgentCount((await workList(user.role === 'OWNER' || user.role === 'MANAGER')).items) },
       history: history.map((h) => ({
         date: h.date.toISOString().slice(0, 10),
         state: h.state,

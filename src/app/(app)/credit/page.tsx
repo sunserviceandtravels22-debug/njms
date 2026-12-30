@@ -1,5 +1,7 @@
 'use client';
 
+import { DraftBanner } from '@/components/common/DraftBanner';
+import { useDraft } from '@/lib/useDraft';
 import { PaperButton } from '@/components/papers/PaperButton';
 import { RoomNote } from '@/components/customers/RoomNote';
 import { addDays, todayInIndia } from '@/domain/dates';
@@ -179,6 +181,21 @@ export default function CustomerKhata360Page() {
   const [newTrigger, setNewTrigger] = useState('AFTER_PROMISE_DATE');
   const [newCustomStart, setNewCustomStart] = useState('');
   const [newCompounding, setNewCompounding] = useState('SIMPLE');
+  const draft = useDraft('udhari-new', 'new', { customer: newCustomer, principal: newPrincipal, promiseDate: newPromiseDate, interestOn: newInterestOn, rate: newRatePct });
+
+  const restoreDraft = () => {
+    const d = draft.draftData;
+    if (!d) return;
+    setNewCustomer(d.customer);
+    setNewPrincipal(d.principal);
+    setNewPromiseDate(d.promiseDate);
+    setNewInterestOn(d.interestOn);
+    setNewRatePct(d.rate);
+  };
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('new')) setNewModalOpen(true);
+  }, []);
   const [newGraceDays, setNewGraceDays] = useState('7');
   const [newNotes, setNewNotes] = useState('');
   const [newSource, setNewSource] = useState<'GOODS' | 'CASH_GIVEN'>('GOODS');
@@ -440,6 +457,7 @@ export default function CustomerKhata360Page() {
         setCreateErr(json.error || 'Failed to create Khata agreement');
       } else {
         setNewModalOpen(false);
+        draft.discardDraft();
         setNewCustomer(null);
         setNewPrincipal('');
         setNewNotes('');
@@ -951,6 +969,7 @@ export default function CustomerKhata360Page() {
             </div>
 
             <form onSubmit={handleCreateKhata} className="space-y-4">
+              <DraftBanner show={draft.hasDraft && !newPrincipal && !newCustomer} at={draft.draftTimestamp} onContinue={restoreDraft} onDiscard={draft.discardDraft} />
               <CustomerOmniSelector
                 selectedCustomer={newCustomer}
                 onSelectCustomer={setNewCustomer}

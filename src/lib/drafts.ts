@@ -22,3 +22,7 @@ export class NjmsDatabase extends Dexie {
 }
 
 export const localDb = new NjmsDatabase();
+
+/** Drafts belong to the login that typed them, also on a shared phone. */
+export const draftOwner = () => (typeof window === 'undefined' ? '' : localStorage.getItem('njms.uid') ?? '');
+export const ownKey = (formKey: string) => `${draftOwner()}:${formKey}`;

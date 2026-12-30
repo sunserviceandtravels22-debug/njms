@@ -10,21 +10,19 @@ export const AlertBell: React.FC = () => {
 
   const fetchAlerts = async () => {
     try {
-      const res = await fetch('/api/v1/alerts?status=OPEN');
-      const json = await res.json();
-      if (json.ok && Array.isArray(json.data)) {
-        setOpenCount(json.data.length);
-        const crits = json.data.filter((a: any) => a.severity === 'CRITICAL').length;
-        setCriticalCount(crits);
+      const json = await (await fetch('/api/v1/work?view=brief', { credentials: 'include' })).json();
+      if (json.ok) {
+        setOpenCount(json.data.urgent);
+        setCriticalCount(json.data.top.filter((i: any) => i.level === 'NOW').length);
       }
     } catch {
-      // ignore fetch errors
+      // the count stays as it was
     }
   };
 
   useEffect(() => {
     fetchAlerts();
-    const interval = setInterval(fetchAlerts, 30_000); // Poll every 30s
+    const interval = setInterval(fetchAlerts, 3 * 60_000);
     return () => clearInterval(interval);
   }, []);
 
@@ -32,7 +30,7 @@ export const AlertBell: React.FC = () => {
     <Link
       href="/alerts"
       className="relative p-2 rounded-lg text-text-muted hover:text-text hover:bg-surface-2 transition-colors inline-flex items-center justify-center"
-      aria-label={`Alerts: ${openCount} open`}
+      aria-label={`${openCount} matters need you now or today`}
     >
       <Bell className="w-5 h-5" />
       {openCount > 0 && (

@@ -14,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <AppShell
       userRole={user.role}
       userName={user.name}
+      userId={user.id}
       userLang={(user.lang as 'en' | 'hi') ?? 'en'}
     >
       {children}

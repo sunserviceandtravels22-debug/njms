@@ -1,5 +1,7 @@
 'use client';
 
+import { DraftBanner } from '@/components/common/DraftBanner';
+import { useDraft } from '@/lib/useDraft';
 import { PaperButton } from '@/components/papers/PaperButton';
 import { PrintSlip, type Slip } from '@/components/common/PrintSlip';
 import React, { useState, useEffect } from 'react';
@@ -124,6 +126,27 @@ export default function CustomOrdersPage() {
   const [advanceDeposit, setAdvanceDeposit] = useState('');
   const [customerMetal, setCustomerMetal] = useState('');
   const [isSubmittingBook, setIsSubmittingBook] = useState(false);
+  const draft = useDraft('order-new', 'new', { customer: selectedCustomer, category, title: ornamentTitle, metal, purity: targetPurityPpt, weight: targetGrossWeight, size: sizeDimension, stones: stoneReq, price: quotedPrice, advance: advanceDeposit, gold: customerMetal });
+
+  const restoreDraft = () => {
+    const d = draft.draftData;
+    if (!d) return;
+    setSelectedCustomer(d.customer);
+    setCategory(d.category);
+    setOrnamentTitle(d.title);
+    setMetal(d.metal);
+    setTargetPurityPpt(d.purity);
+    setTargetGrossWeight(d.weight);
+    setSizeDimension(d.size);
+    setStoneReq(d.stones);
+    setQuotedPrice(d.price);
+    setAdvanceDeposit(d.advance);
+    setCustomerMetal(d.gold);
+  };
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('new')) setShowBookModal(true);
+  }, []);
 
   // Job Card Modal
   const [jobCardOrder, setJobCardOrder] = useState<CustomOrderData | null>(null);
@@ -245,6 +268,7 @@ export default function CustomOrdersPage() {
       const data = await res.json();
       if (data.ok) {
         setShowBookModal(false);
+        draft.discardDraft();
         setActionMsg({ text: `Custom order ${data.order?.orderNo} booked successfully!` });
         fetchOrders();
       } else {
@@ -704,6 +728,8 @@ export default function CustomOrdersPage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            <DraftBanner show={draft.hasDraft && !ornamentTitle && !selectedCustomer} at={draft.draftTimestamp} onContinue={restoreDraft} onDiscard={draft.discardDraft} />
 
             {/* Customer Search */}
             <div className="space-y-1.5">

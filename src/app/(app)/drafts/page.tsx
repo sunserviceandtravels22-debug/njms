@@ -1,95 +1,109 @@
-// Implements: FR-PLT-08 | Screen: S-04 | Doc: 02_DESIGN §3, §6
-
+// Implements: FR-PLT-08 | Screen: S-04 | Doc: docs/plans/2026-12-30-part10-girvi-udhari-search-vendor-orders.md §11
+// Unfinished forms, in plain words, with Continue.
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { FileText, Trash2, ArrowRight } from 'lucide-react';
-import { localDb, LocalDraft } from '@/lib/drafts';
-import { Button } from '@/components/ui/Button';
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { localDb, draftOwner, ownKey } from '@/lib/drafts';
+import { DRAFT_DAYS, kindOfDraft } from '@/domain/drafts';
+
+interface Row {
+  formType: string;
+  formKey: string;
+  payload: string;
+  updatedAt: number;
+}
+
+const ago = (at: number) => {
+  const minutes = Math.round((Date.now() - at) / 60_000);
+  if (minutes < 60) return `${Math.max(1, minutes)} min ago`;
+  return minutes < 1440 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} day(s) ago`;
+};
+
+const summaryOf = (row: Row) => {
+  try {
+    return kindOfDraft(row.formType).summary(JSON.parse(row.payload));
+  } catch {
+    return '';
+  }
+};
 
 export default function DraftsPage() {
-  const [drafts, setDrafts] = useState<LocalDraft[]>([]);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [gone, setGone] = useState<Row | null>(null);
 
-  const loadDrafts = async () => {
-    try {
-      const list = await localDb.drafts.toArray();
-      setDrafts(list);
-    } catch (err) {
-      console.error('Failed to load drafts:', err);
+  const load = useCallback(async () => {
+    const all = new Map<string, Row>();
+    const mine = `${draftOwner()}:`;
+    const local = await localDb.drafts.toArray().catch(() => []);
+    for (const d of local) {
+      if (d.updatedAt < Date.now() - DRAFT_DAYS * 86_400_000) {
+        await localDb.drafts.delete(d.id!);
+        continue;
+      }
+      if (d.formKey.startsWith(mine)) all.set(`${d.formType}|${d.formKey.slice(mine.length)}`, { ...d, formKey: d.formKey.slice(mine.length) });
     }
-  };
-
-  useEffect(() => {
-    loadDrafts();
+    try {
+      const json = await (await fetch('/api/v1/drafts', { credentials: 'include' })).json();
+      for (const d of json.ok ? (json.data as Row[]) : []) {
+        const key = `${d.formType}|${d.formKey}`;
+        if (!all.has(key) || all.get(key)!.updatedAt < d.updatedAt) all.set(key, d);
+      }
+    } catch {
+      // offline: show this device's drafts
+    }
+    // Yesterday's drawer count is no use today
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    setRows([...all.values()].filter((r) => r.formType !== 'day-count' || r.payload.includes(today)).sort((a, b) => b.updatedAt - a.updatedAt));
   }, []);
 
-  const handleDelete = async (id?: number) => {
-    if (!id) return;
-    await localDb.drafts.delete(id);
-    await loadDrafts();
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const discard = async (row: Row) => {
+    await localDb.drafts.where({ formType: row.formType, formKey: ownKey(row.formKey) }).delete().catch(() => undefined);
+    await fetch(`/api/v1/drafts?formType=${row.formType}&formKey=${encodeURIComponent(row.formKey)}`, { method: 'DELETE', credentials: 'include' }).catch(() => undefined);
+    setGone(row);
+    load();
   };
 
-  const handleClearAll = async () => {
-    await localDb.drafts.clear();
-    await loadDrafts();
+  const undo = async () => {
+    if (!gone) return;
+    await localDb.drafts.add({ formType: gone.formType, formKey: ownKey(gone.formKey), payload: gone.payload, updatedAt: gone.updatedAt }).catch(() => undefined);
+    await fetch('/api/v1/drafts', { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(gone) }).catch(() => undefined);
+    setGone(null);
+    load();
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold text-text flex items-center gap-2">
-            <FileText className="w-6 h-6 text-primary" />
-            Drafts Tray
-          </h1>
-          <p className="text-xs text-text-muted">Manage unsaved form drafts stored locally</p>
-        </div>
-        {drafts.length > 0 && (
-          <Button variant="ghost" size="sm" onClick={handleClearAll} className="text-danger hover:bg-rose-50">
-            Clear All Drafts
-          </Button>
-        )}
-      </div>
-
-      {drafts.length === 0 ? (
-        <div className="bg-surface border border-border rounded-xl p-12 text-center space-y-3">
-          <FileText className="w-12 h-12 text-text-muted mx-auto opacity-50" />
-          <h3 className="font-semibold text-text text-base">No Unsaved Drafts</h3>
-          <p className="text-xs text-text-muted max-w-sm mx-auto">
-            Forms autosave as you type. Any half-filled sales, customers, or girvi forms will appear here.
-          </p>
-        </div>
+    <div className="max-w-2xl mx-auto space-y-3 pb-24">
+      <h1 className="text-xl font-medium text-ink">Unfinished forms</h1>
+      {gone && (
+        <p className="flex items-center justify-between gap-2 rounded-xl border border-hairline p-2 text-sm text-ink">
+          Discarded.
+          <button type="button" className="min-h-[44px] px-4 text-link" onClick={undo}>Undo</button>
+        </p>
+      )}
+      {!rows ? (
+        <p className="text-sm text-muted">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted">Nothing is half done. Long forms keep themselves as you type, for {DRAFT_DAYS} days.</p>
       ) : (
-        <div className="space-y-3">
-          {drafts.map((d) => (
-            <div
-              key={d.id}
-              className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between gap-4 shadow-2xs"
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 bg-primary/10 text-primary rounded">
-                    {d.formType}
-                  </span>
-                  <span className="text-sm font-semibold text-text break-all">{d.formKey}</span>
-                </div>
-                <div className="text-xs text-text-muted">
-                  Saved at {new Date(d.updatedAt).toLocaleString()}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleDelete(d.id)}
-                  className="p-2 text-text-muted hover:text-danger rounded-lg hover:bg-rose-50"
-                  title="Discard Draft"
-                >
-                  <Trash2 className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+        <ul className="rounded-xl border border-hairline divide-y divide-hairline">
+          {rows.map((r) => (
+            <li key={`${r.formType}|${r.formKey}`} className="p-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0">
+                <span className="block text-sm text-ink break-words">{[kindOfDraft(r.formType).label, summaryOf(r)].filter(Boolean).join(' · ')}</span>
+                <span className="block text-xs text-muted">{ago(r.updatedAt)}</span>
+              </span>
+              <span className="flex gap-2">
+                <Link href={kindOfDraft(r.formType).href} className="min-h-[44px] inline-flex items-center px-4 rounded-xl bg-ink text-white text-sm">Continue</Link>
+                <button type="button" className="min-h-[44px] px-4 rounded-xl border border-hairline text-sm text-danger" onClick={() => discard(r)}>Discard</button>
+              </span>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

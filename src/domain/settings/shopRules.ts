@@ -22,6 +22,10 @@ export interface ShopRules {
   buyBackReverseDays: number; // how long a purchase of pledged ornaments can be undone
   buyBackDeclarationHi: string;
   buyBackDeclarationEn: string;
+  girviDueSoonDays: number; // a girvi shows on the work list this long before its date
+  girviUnpaidMonths: number; // months without interest before it is raised
+  udhariStepDays: number[]; // days late at which the next follow-up step is due
+  girviStepDays: number[];
 }
 
 export const DEFAULT_RULES: ShopRules = {
@@ -46,6 +50,10 @@ export const DEFAULT_RULES: ShopRules = {
   buyBackReverseDays: 7,
   buyBackDeclarationHi: 'मैं अपनी इच्छा से ये गहने बेच रहा/रही हूँ। ये मेरे हैं और इन पर किसी और का दावा नहीं है। इस गिरवी का हिसाब ऊपर लिखे अनुसार तय हुआ।',
   buyBackDeclarationEn: 'I am selling these ornaments of my own will. They are mine and no one else has a claim on them. The loan is settled as written above.',
+  girviDueSoonDays: 30,
+  girviUnpaidMonths: 6,
+  udhariStepDays: [3, 7, 30, 90],
+  girviStepDays: [7, 15, 30, 60, 90],
 };
 
 const MODES = ['COMPOUND_YEARLY', 'COMPOUND_HALF_YEARLY', 'COMPOUND_MONTHLY', 'SIMPLE'] as const;
@@ -53,6 +61,11 @@ const MODES = ['COMPOUND_YEARLY', 'COMPOUND_HALF_YEARLY', 'COMPOUND_MONTHLY', 'S
 const positive = (value: unknown, fallback: number) => {
   const n = Number(value);
   return value !== '' && value !== null && value !== undefined && Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+const days = (value: unknown, fallback: number[]) => {
+  const list = (Array.isArray(value) ? value : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  return list.length ? list.sort((a, b) => a - b) : fallback;
 };
 
 /** Read the saved settings. Anything missing or unreadable falls back to the default. */
@@ -81,6 +94,10 @@ export function shopRulesFrom(settings: Record<string, unknown>): ShopRules {
     buyBackReverseDays: positive(saved.buyBackReverseDays, DEFAULT_RULES.buyBackReverseDays),
     buyBackDeclarationHi: String(saved.buyBackDeclarationHi || DEFAULT_RULES.buyBackDeclarationHi),
     buyBackDeclarationEn: String(saved.buyBackDeclarationEn || DEFAULT_RULES.buyBackDeclarationEn),
+    girviDueSoonDays: positive(saved.girviDueSoonDays, DEFAULT_RULES.girviDueSoonDays),
+    girviUnpaidMonths: positive(saved.girviUnpaidMonths, DEFAULT_RULES.girviUnpaidMonths),
+    udhariStepDays: days(saved.udhariStepDays, DEFAULT_RULES.udhariStepDays),
+    girviStepDays: days(saved.girviStepDays, DEFAULT_RULES.girviStepDays),
   };
 }
 
