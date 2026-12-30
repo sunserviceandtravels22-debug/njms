@@ -143,7 +143,7 @@ export async function GET(req: NextRequest) {
       const locName = g.items.find((i) => i.location)?.location?.name;
       const place =
         g.status === 'REDEEMED'
-          ? g.handoverState === 'HANDED_OVER'
+          ? g.handoverState === 'SETTLED'
             ? 'Delivered to customer'
             : 'Ready for handover'
           : repledge && repledge.loan?.status === 'ACTIVE'

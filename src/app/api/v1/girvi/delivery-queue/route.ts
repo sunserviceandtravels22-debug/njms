@@ -6,6 +6,8 @@ import { mgToGrams } from '@/domain/weight';
 import { guard } from '@/server/guard';
 import { writeAuditLog } from '@/server/audit';
 
+import { findActiveVendorHolds } from '@/server/services/girviCompliance';
+
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
@@ -87,7 +89,8 @@ export async function GET(req: NextRequest) {
         id: loan.id,
         girviId: loan.id,
         loanNo: loan.loanNo,
-        state: loan.handoverState, // 'PAID_AWAITING_RELEASE' | 'READY_TO_HAND_OVER' | 'SETTLED'
+        // A paid loan with nothing recorded is still waiting to be fetched
+        state: loan.handoverState === 'ACTIVE' ? 'PAID_AWAITING_RELEASE' : loan.handoverState,
         collectorName: loan.customer?.name || 'Customer',
         collectorRelation: loan.customer?.relationName ? `${loan.customer.relationType}: ${loan.customer.relationName}` : 'Self',
         customerPhone: loan.customer?.phone || '',
@@ -126,6 +129,22 @@ async function handlePOST(req: NextRequest) {
 
     if (!loanId || !newState) {
       return NextResponse.json({ ok: false, error: 'Missing loanId or newState' }, { status: 400 });
+    }
+
+    if (newState !== 'READY_TO_HAND_OVER' && newState !== 'SETTLED') {
+      return NextResponse.json({ ok: false, error: 'Unknown hand-over step' }, { status: 400 });
+    }
+    const loan = await db.girviLoan.findUnique({ where: { id: loanId } });
+    if (!loan) return NextResponse.json({ ok: false, error: 'Girvi loan not found' }, { status: 404 });
+    if (loan.status !== 'REDEEMED') {
+      return NextResponse.json({ ok: false, error: 'Ornaments can be handed back only after the loan is paid off' }, { status: 409 });
+    }
+    if (loan.handoverState === 'SETTLED') {
+      return NextResponse.json({ ok: false, error: 'These ornaments were already handed back' }, { status: 409 });
+    }
+    const holds = await findActiveVendorHolds(loanId);
+    if (holds.length) {
+      return NextResponse.json({ ok: false, error: `The ornaments are still with a vendor (${holds.map((h) => h.repledgeLoanNo).join(', ')})` }, { status: 409 });
     }
 
     const now = new Date();

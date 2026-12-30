@@ -115,7 +115,7 @@ export async function girviAccountInputs(
             interestPaise: p.flowKind === FlowKind.GIRVI_INTEREST_IN ? p.amountPaise : 0n,
           })),
           ...waivers
-            .filter((w) => w.girviId === loan.id && w.waivedReason !== PAID_BEFORE_APP && w.createdAt.getTime() > after)
+            .filter((w) => w.girviId === loan.id && w.waivedReason !== PAID_BEFORE_APP && w.createdAt.getTime() > after && !(w.paymentId && reversed.has(w.paymentId)))
             .map((w) => ({ date: w.periodEnd, principalPaise: 0n, interestPaise: w.waivedInterestPaise })),
           ...beforeApp.map((w) => ({
             date: w.periodEnd,

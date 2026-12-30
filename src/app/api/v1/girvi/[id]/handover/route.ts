@@ -29,6 +29,13 @@ async function handlePOST(req: NextRequest, { params }: { params: { id: string }
     const body = await req.json().catch(() => ({}));
     const { action = 'DELIVER_TO_CUSTOMER', collectorName, collectorRelation, notes } = body;
 
+    if (loan.status !== 'REDEEMED') {
+      return NextResponse.json({ ok: false, error: 'Ornaments can be handed back only after the loan is paid off' }, { status: 409 });
+    }
+    if (loan.handoverState === 'SETTLED') {
+      return NextResponse.json({ ok: false, error: 'These ornaments were already handed back' }, { status: 409 });
+    }
+
     // Hard Block: Never hand over ornaments if still held by external vendor
     const vendorHolds = await findActiveVendorHolds(loan.id);
     if (vendorHolds.length > 0) {

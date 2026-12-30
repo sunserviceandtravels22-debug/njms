@@ -22,6 +22,10 @@ import { guard } from '@/server/guard';
 import { postEntry } from '@/server/services/accounting';
 import { todayInIndia } from '@/server/services/dayClose';
 
+import { girviRatesAndLimit, heldValuePaise } from '@/server/services/girviPosition';
+import { girviReceipts } from '@/server/services/girviReceiptList';
+import { leverage } from '@/domain/girvi/leverage';
+
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
@@ -178,11 +182,31 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       securityDeductionPct: 35,
     });
 
+    const { rates: girviRates, limitPct } = await girviRatesAndLimit();
+    const stillOpen = loan.status === 'ACTIVE' || loan.status === 'PARTIAL' || loan.status === 'OVERDUE';
+    const position = leverage({
+      valuePaise: heldValuePaise(loan.items, girviRates),
+      principalPaise: stillOpen ? account.principalOpenPaise : 0n,
+      interestPaise: stillOpen ? account.interestDuePaise : 0n,
+      limitPct,
+    });
+
     return NextResponse.json({
       ok: true,
       data: {
         id: loan.id,
         loanNo: loan.loanNo,
+        handoverState: loan.handoverState,
+        receipts: await girviReceipts(loan.loanNo),
+        position: {
+          leveragePct: position.leveragePct,
+          lentPct: position.lentPct,
+          band: position.band,
+          limitPct,
+          valueRupees: Number(position.valuePaise) / 100,
+          dueRupees: Number(position.duePaise) / 100,
+          roomRupees: Number(position.roomPaise) / 100,
+        },
         date: loan.date.toISOString().split('T')[0],
         dueDate: loan.dueDate ? loan.dueDate.toISOString().split('T')[0] : null,
         principalRupees,

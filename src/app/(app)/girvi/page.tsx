@@ -1,5 +1,7 @@
 'use client';
 
+import { LeverageMeter } from '@/components/girvi/LeverageMeter';
+import type { Band } from '@/domain/girvi/leverage';
 import { todayInIndia } from '@/domain/dates';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -84,6 +86,10 @@ interface GirviLoanData {
   loanAt25SecurityRupees?: number;
   loanAt50SecurityRupees?: number;
   ltvPct?: number;
+  lentPct?: number | null;
+  band?: Band;
+  limitPct?: number;
+  roomRupees?: number;
   items: GirviItemData[];
 }
 
@@ -194,6 +200,9 @@ export default function GirviPage() {
 
   // Girvi 360 detail view
   const [selectedGirviId, setSelectedGirviId] = useState<string | null>(null);
+  const [justCreated, setJustCreated] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState({ total: 0, totalPages: 1 });
 
   // Drawer
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -280,12 +289,13 @@ export default function GirviPage() {
   const fetchLoans = useCallback(async () => {
     setLoading(true);
     try {
-      const query = new URLSearchParams({ search });
+      const query = new URLSearchParams({ search, page: String(page), limit: '24' });
       if (statusFilter !== 'ALL') query.set('status', statusFilter);
       const res = await fetch(`/api/v1/girvi?${query.toString()}`, { credentials: 'include' });
       const json = await res.json();
       if (json.ok) {
         setLoans(json.data);
+        setPages(json.pagination);
         if (json.rates) {
           setRates({
             gold24PerGram: json.rates.gold24PerGram,
@@ -308,13 +318,24 @@ export default function GirviPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [search, statusFilter, page]);
 
   useEffect(() => {
-    fetchLoans();
     fetchLocations();
     fetchRates();
-  }, [statusFilter]);
+  }, []);
+
+  // Search as it is typed, over every loan, one page at a time
+  useEffect(() => {
+    const timer = setTimeout(fetchLoans, 300);
+    return () => clearTimeout(timer);
+  }, [fetchLoans]);
+
+  // A search result or a link can ask for one loan
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('search');
+    if (wanted) setSearch(wanted);
+  }, []);
 
   // Listen to Dashboard / Header Ticker rate updates in real time
   useEffect(() => {
@@ -511,6 +532,9 @@ export default function GirviPage() {
       setLoanDateInput(todayInIndia());
       setOrnaments([newRow(selectedLocationId)]);
       fetchLoans();
+      // The ticket is ready to print as soon as the loan is saved
+      setJustCreated(true);
+      setSelectedGirviId(json.data.id);
     } catch (err: any) {
       alert(err.message || 'Girvi creation error');
     } finally {
@@ -634,8 +658,10 @@ export default function GirviPage() {
             type="text"
             placeholder="Name, mobile or girvi number"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && fetchLoans()}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             className="w-full min-h-[44px] pl-9 pr-4 bg-canvas border border-hairline rounded-md text-base text-text placeholder-text-muted focus:border-primary"
           />
         </div>
@@ -644,7 +670,10 @@ export default function GirviPage() {
           {['ALL', 'ACTIVE', 'PARTIAL', 'REDEEMED', 'OVERDUE'].map((s) => (
             <button
               key={s}
-              onClick={() => setStatusFilter(s)}
+              onClick={() => {
+                setStatusFilter(s);
+                setPage(1);
+              }}
               type="button"
               aria-pressed={statusFilter === s}
               className={`min-h-[44px] px-4 rounded-md text-sm font-medium whitespace-nowrap ${
@@ -685,6 +714,9 @@ export default function GirviPage() {
                   <span className="block text-sm text-text-muted break-words">
                     {l.loanNo} · {ornaments} · {l.totalNetWeightGrams.toFixed(3)} g
                   </span>
+                  {state.open && l.band && (
+                    <LeverageMeter leveragePct={l.ltvPct ?? null} lentPct={l.lentPct} limitPct={l.limitPct ?? 65} band={l.band} roomRupees={l.roomRupees} />
+                  )}
                   <span className="flex items-end justify-between gap-3">
                     <span className="text-xs text-text-muted">
                       Lent ₹{l.principalRupees.toLocaleString('en-IN')} · {l.interestRatePerMonthPct}% / month
@@ -707,11 +739,29 @@ export default function GirviPage() {
         </ul>
       )}
 
+      {pages.totalPages > 1 && (
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" className="min-h-[44px] px-4 rounded-xl border border-hairline text-sm text-ink disabled:opacity-40" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </button>
+          <span className="text-sm text-text-muted">
+            Page {page} of {pages.totalPages} · {pages.total} loans
+          </span>
+          <button type="button" className="min-h-[44px] px-4 rounded-xl border border-hairline text-sm text-ink disabled:opacity-40" disabled={page >= pages.totalPages} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        </div>
+      )}
+
       {/* Girvi 360 Modal */}
       {selectedGirviId && (
         <Girvi360Modal
           girviId={selectedGirviId}
-          onClose={() => setSelectedGirviId(null)}
+          initialDoc={justCreated ? 'PLEDGE_TICKET' : undefined}
+          onClose={() => {
+            setSelectedGirviId(null);
+            setJustCreated(false);
+          }}
           onRefresh={fetchLoans}
         />
       )}

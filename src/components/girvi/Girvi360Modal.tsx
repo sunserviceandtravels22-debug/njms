@@ -34,18 +34,22 @@ import {
   InterestMode,
 } from '@/domain/interest/girviInterest';
 import { calculateGirviAccount } from '@/domain/interest/girviAccount';
+import { LeverageMeter } from '@/components/girvi/LeverageMeter';
 import { rupeesToPaise, paiseToRupees } from '@/domain/money';
 
 interface Girvi360ModalProps {
   girviId: string;
   onClose: () => void;
   onRefresh: () => void;
+  /** Open with this paper ready to print, e.g. straight after a new loan */
+  initialDoc?: GirviPrintDocType;
 }
 
 export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
   girviId,
   onClose,
   onRefresh,
+  initialDoc,
 }) => {
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,7 +67,8 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
     | 'TRANCHE'
     | 'SPECIAL_CLAIM'
   >('NONE');
-  const [printDocType, setPrintDocType] = useState<GirviPrintDocType | null>(null);
+  const [printDocType, setPrintDocType] = useState<GirviPrintDocType | null>(initialDoc ?? null);
+  const [printReceiptNo, setPrintReceiptNo] = useState<string | null>(null);
   const [lastTopupInfo, setLastTopupInfo] = useState<any>(null);
   const [trancheKind, setTrancheKind] = useState<'TOPUP' | 'RENEWAL'>('TOPUP');
   const [trancheAmount, setTrancheAmount] = useState('');
@@ -204,9 +209,10 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
       });
       const json = await res.json();
       if (json.ok) {
-        alert(json.message || 'Loan redeemed successfully!');
         setActiveModal('NONE');
-        fetchLoanDetail();
+        await fetchLoanDetail();
+        setPrintReceiptNo(json.data.receiptNo);
+        setPrintDocType('RELEASE_RECEIPT');
         onRefresh();
       } else {
         alert(json.error || 'Redemption failed');
@@ -215,6 +221,24 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
       alert(err.message || 'Redemption error');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const reverseReceipt = async (receiptNo: string) => {
+    const reason = window.prompt(`Why is ${receiptNo} being reversed?`);
+    if (!reason?.trim()) return;
+    const pin = window.prompt('Manager or owner PIN (leave empty if you are the owner)') ?? '';
+    const res = await fetch(`/api/v1/girvi/${girviId}/receipts`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ receiptNo, reason, pin }),
+    });
+    const json = await res.json();
+    alert(json.message || json.error);
+    if (json.ok) {
+      await fetchLoanDetail();
+      onRefresh();
     }
   };
 
@@ -233,11 +257,12 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
       });
       const json = await res.json();
       if (json.ok) {
-        alert(json.message || 'Partial payment recorded!');
         setActiveModal('NONE');
         setPartPrincipal('');
         setPartInterest('');
-        fetchLoanDetail();
+        await fetchLoanDetail();
+        setPrintReceiptNo(json.data.receiptNo);
+        setPrintDocType('INTEREST_RECEIPT');
         onRefresh();
       } else {
         alert(json.error || 'Payment failed');
@@ -675,55 +700,52 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Dual LTV Meters: Actual Metal Value vs Girvi Benchmark Value */}
-                  <div className="space-y-2 pt-1">
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px]">
-                        <span className="text-text-muted font-semibold">
-                          Actual Metal LTV: <strong className="text-text">{data.dualLtvMeters?.actualLtvPct ?? data.ltvPct}%</strong> · Total Due Coverage:
-                        </span>
-                        <span className={`font-extrabold ${
-                          payableVsLivePct <= 65 ? 'text-emerald-700' :
-                          payableVsLivePct < 100 ? 'text-amber-700' :
-                          'text-rose-600'
-                        }`}>
-                          {payableVsLivePct}% of Live Market Value
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full ${
-                            payableVsLivePct <= 65 ? 'bg-emerald-500' :
-                            payableVsLivePct < 100 ? 'bg-amber-500' :
-                            'bg-rose-500'
-                          }`}
-                          style={{ width: `${Math.min(100, payableVsLivePct)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {data.dualLtvMeters && (
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px]">
-                          <span className="text-[#0f766e] font-semibold">
-                            Girvi Benchmark LTV (Max Lend @35%: ₹{data.dualLtvMeters.maxLendableAtDefaultRupees.toLocaleString('en-IN')})
-                          </span>
-                          <span className="font-bold text-[#0f766e]">
-                            {data.dualLtvMeters.benchmarkLtvPct}% Value · {data.dualLtvMeters.lendableUsedPct}% Cap
-                          </span>
-                        </div>
-                        <div className="w-full h-1.5 bg-teal-50 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full ${data.dualLtvMeters.lendableUsedPct <= 100 ? 'bg-[#0f766e]' : 'bg-[#181d26]'}`}
-                            style={{ width: `${Math.min(100, data.dualLtvMeters.lendableUsedPct)}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  {data.position && (
+                    <LeverageMeter
+                      leveragePct={data.position.leveragePct}
+                      lentPct={data.position.lentPct}
+                      limitPct={data.position.limitPct}
+                      band={data.position.band}
+                      roomRupees={data.position.roomRupees}
+                    />
+                  )}
                 </div>
               );
             })()}
+
+            {Array.isArray(data.receipts) && data.receipts.length > 0 && (
+              <section className="p-3.5 border border-hairline rounded-2xl text-sm">
+                <h3 className="font-medium text-ink">Receipts</h3>
+                <ul className="divide-y divide-hairline">
+                  {data.receipts.map((r: any) => (
+                    <li key={r.receiptNo} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0">
+                        <span className={`block text-ink ${r.reversed ? 'line-through' : ''}`}>
+                          {r.receiptNo} · ₹{(r.principalRupees + r.interestRupees).toLocaleString('en-IN')}
+                        </span>
+                        <span className="block text-xs text-muted">
+                          {r.date.split('-').reverse().join('/')} · principal ₹{r.principalRupees.toLocaleString('en-IN')} · interest ₹{r.interestRupees.toLocaleString('en-IN')}
+                          {r.discountRupees > 0 && ` · discount ₹${r.discountRupees.toLocaleString('en-IN')}`}
+                          {r.reversed && ' · reversed'}
+                        </span>
+                      </span>
+                      {!r.reversed && (
+                        <span className="flex gap-2">
+                          <button type="button" className="min-h-[44px] px-3 rounded-xl border border-hairline text-ink" onClick={() => { setPrintReceiptNo(r.receiptNo); setPrintDocType('INTEREST_RECEIPT'); }}>
+                            Print
+                          </button>
+                          {data.handoverState !== 'SETTLED' && (
+                            <button type="button" className="min-h-[44px] px-3 rounded-xl border border-hairline text-danger" onClick={() => reverseReceipt(r.receiptNo)}>
+                              Reverse
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {/* Multi-Tranche Breakdown Table (Original + Top-Ups) */}
             {Array.isArray(data.trancheInterestBreakdown) && data.trancheInterestBreakdown.length > 0 && (
@@ -907,7 +929,9 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              {data.status !== 'REDEEMED' ? (
+              {data.status === 'FORFEITED' ? (
+                <span className="text-xs font-medium text-muted px-3 py-1.5">Auctioned</span>
+              ) : data.status !== 'REDEEMED' ? (
                 data.isRepledged ? (
                   <Link
                     href="/repledge?tab=waiting-queue"
@@ -923,7 +947,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
                     <CheckCircle2 className="w-4 h-4" /> Settle & Redeem Contract
                   </button>
                 )
-              ) : data.handoverState === 'PAID_AWAITING_RELEASE' ? (
+              ) : data.handoverState === 'PAID_AWAITING_RELEASE' || data.handoverState === 'ACTIVE' ? (
                 <button
                   onClick={() => handleHandoverAction('BRING_TO_COUNTER')}
                   disabled={submitting}
@@ -1759,6 +1783,7 @@ export const Girvi360Modal: React.FC<Girvi360ModalProps> = ({
           <GirviPrintModal
             loan={data}
             docType={printDocType}
+            receipt={data.receipts?.find((r: any) => r.receiptNo === printReceiptNo) ?? null}
             topupInfo={lastTopupInfo}
             onClose={() => setPrintDocType(null)}
             onPrinted={() => fetchLoanDetail()}

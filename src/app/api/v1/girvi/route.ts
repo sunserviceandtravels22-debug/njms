@@ -12,6 +12,8 @@ import { getLiveDashboardRates } from '@/server/services/dailyRates';
 import { parsePurityToPctAndPpt, calculateGirviItemValuation } from '@/domain/girvi/girviValuation';
 import { getGirviPolicySettings, glAccountForPayMode } from '@/server/services/girviCompliance';
 import { GlPostingService } from '@/server/services/glPosting';
+import { girviRatesAndLimit, heldValuePaise } from '@/server/services/girviPosition';
+import { leverage } from '@/domain/girvi/leverage';
 import { writeLog } from '@/server/services/activityLog';
 import { guard } from '@/server/guard';
 
@@ -32,7 +34,11 @@ export async function GET(req: NextRequest) {
     const skip = (page - 1) * limit;
 
     const whereClause: any = {};
-    if (status && status !== 'ALL') whereClause.status = status;
+    // "Overdue" is a matter of dates: no one has to mark a loan for it to show
+    if (status === 'OVERDUE') {
+      whereClause.status = { in: ['ACTIVE', 'PARTIAL', 'OVERDUE'] };
+      whereClause.dueDate = { lt: new Date(todayInIndia()) };
+    } else if (status && status !== 'ALL') whereClause.status = status;
 
     if (search) {
       whereClause.OR = [
@@ -57,7 +63,7 @@ export async function GET(req: NextRequest) {
       getLiveDashboardRates(),
     ]);
 
-    const accounts = await girviAccounts(loans, new Date(todayInIndia()));
+    const [accounts, { rates: girviRates, limitPct }] = await Promise.all([girviAccounts(loans, new Date(todayInIndia())), girviRatesAndLimit()]);
 
     const formatted = loans.map((l) => {
       let totalGrossWeightMg = 0;
@@ -121,7 +127,15 @@ export async function GET(req: NextRequest) {
 
       const principalRupees = paiseToRupees(l.principalPaise);
       const effectiveValuation = totalLiveValuationRupees > 0 ? totalLiveValuationRupees : paiseToRupees(totalValuationPaise);
-      const ltvPct = effectiveValuation > 0 ? Math.round((principalRupees / effectiveValuation) * 1000) / 10 : 0;
+      const account = accounts.get(l.id)!;
+      const open = l.status === 'ACTIVE' || l.status === 'PARTIAL' || l.status === 'OVERDUE';
+      const position = leverage({
+        valuePaise: heldValuePaise(l.items, girviRates),
+        principalPaise: open ? account.principalOpenPaise : 0n,
+        interestPaise: open ? account.interestDuePaise : 0n,
+        limitPct,
+      });
+      const ltvPct = position.leveragePct ?? 0;
 
       return {
         id: l.id,
@@ -155,6 +169,10 @@ export async function GET(req: NextRequest) {
         loanAt25SecurityRupees: Math.round(totalLiveValuationRupees * 0.75),
         loanAt50SecurityRupees: Math.round(totalLiveValuationRupees * 0.5),
         ltvPct,
+        lentPct: position.lentPct,
+        band: position.band,
+        limitPct,
+        roomRupees: Number(position.roomPaise) / 100,
         items: itemsFormatted,
         createdAt: l.createdAt.toISOString(),
       };

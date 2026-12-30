@@ -24,14 +24,25 @@ interface GirviPrintModalProps {
     ratePerMonthPct: number;
     date: string;
   } | null;
+  /** The receipt being printed, for money papers */
+  receipt?: { receiptNo: string; date: string; mode: string; principalRupees: number; interestRupees: number; discountRupees: number } | null;
   onClose: () => void;
   onPrinted?: () => void;
 }
+
+const METHOD: Record<string, string> = {
+  SIMPLE: 'साधारण / Simple',
+  COMPOUND_MONTHLY: 'मासिक चक्रवृद्धि / Compounded monthly',
+  COMPOUND_HALF_YEARLY: 'छमाही चक्रवृद्धि / Compounded half-yearly',
+  COMPOUND_YEARLY: 'वार्षिक चक्रवृद्धि / Compounded yearly',
+};
+const lastFour = (v?: string | null) => (v ? `••••${String(v).slice(-4)}` : '');
 
 export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
   loan,
   docType,
   topupInfo,
+  receipt,
   onClose,
   onPrinted,
 }) => {
@@ -102,9 +113,10 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
     RELEASE_RECEIPT: { en: 'Girvi Release (Waapsi) Receipt', hi: 'गिरवी छुड़ाई (वापसी) रसीद' },
   };
 
+  // Only the shop's own copy carries the value and the other office figures
   const copyPanels = docType === 'PLEDGE_TICKET' && paperSize === 'A5'
-    ? ['ग्राहक प्रति / CUSTOMER COPY', 'तिजोरी पैकेट प्रति / SAFE PACKET COPY']
-    : ['ग्राहक प्रति / CUSTOMER COPY'];
+    ? [{ label: 'ग्राहक प्रति / CUSTOMER COPY', office: false }, { label: 'दुकान प्रति / SHOP COPY', office: true }]
+    : [{ label: 'ग्राहक प्रति / CUSTOMER COPY', office: false }];
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:bg-white print:p-0">
@@ -156,7 +168,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
             paperSize === 'THERMAL' ? 'max-w-[340px] mx-auto font-mono text-[11px]' : 'text-xs'
           }`}
         >
-          {copyPanels.map((copyHeader, idx) => (
+          {copyPanels.map(({ label: copyHeader, office }, idx) => (
             <div
               key={idx}
               className={`relative border border-slate-300 rounded-xl p-4 space-y-3 ${
@@ -198,7 +210,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
                   </div>
                   <div className="text-[11px] text-slate-600">
                     {loan.customer?.phone ? `Mob: ${loan.customer.phone}` : 'Mob: Not provided'}
-                    {loan.customer?.identityDocNumber ? ` · ID: ${loan.customer.identityDocNumber}` : ''}
+                    {loan.customer?.identityDocNumber ? ` · ID: ${lastFour(loan.customer.identityDocNumber)}` : ''}
                   </div>
                   {loan.customer?.address && (
                     <div className="text-[10px] text-slate-500">{loan.customer.address}</div>
@@ -208,7 +220,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
                   <div>दिनांक / Pledge Date: <strong>{loan.date}</strong></div>
                   <div>नियत तिथि / Due Date: <strong>{loan.dueDate || '24 Months'}</strong></div>
                   <div>कुल मूलधन / Total Principal: <strong>₹{Number(loan.principalRupees || 0).toLocaleString('en-IN')}</strong></div>
-                  <div>ब्याज दर / Rate: <strong>{loan.interestRatePerMonthPct}% / माह ({loan.interestMode || 'COMPOUND_YEARLY'})</strong></div>
+                  <div>ब्याज दर / Rate: <strong>{loan.interestRatePerMonthPct}% / माह · {METHOD[loan.interestMode] ?? METHOD.COMPOUND_YEARLY}</strong></div>
                 </div>
               </div>
 
@@ -248,7 +260,7 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
                     <th className="py-1.5 px-2">धातु / Purity</th>
                     <th className="py-1.5 px-2 text-right">कुल वजन / Gross</th>
                     <th className="py-1.5 px-2 text-right">शुद्ध वजन / Net</th>
-                    <th className="py-1.5 px-2 text-right">अनुमानित मूल्य</th>
+                    {office && <th className="py-1.5 px-2 text-right">मूल्य / Value</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -258,18 +270,38 @@ export const GirviPrintModal: React.FC<GirviPrintModalProps> = ({
                       <td className="py-1.5 px-2">{it.metal} · {it.purity}</td>
                       <td className="py-1.5 px-2 text-right tabular-nums">{it.grossWeightGrams}g</td>
                       <td className="py-1.5 px-2 text-right tabular-nums font-bold">{it.netWeightGrams}g</td>
-                      <td className="py-1.5 px-2 text-right tabular-nums">₹{Number(it.valuationRupees || 0).toLocaleString('en-IN')}</td>
+                      {office && <td className="py-1.5 px-2 text-right tabular-nums">₹{Number(it.valuationRupees || 0).toLocaleString('en-IN')}</td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
+
+              {(docType === 'INTEREST_RECEIPT' || docType === 'RELEASE_RECEIPT') && receipt && (
+                <div className="border border-slate-300 rounded-lg p-2.5 space-y-1 text-[11px]">
+                  <div className="flex justify-between"><span>रसीद / Receipt</span><strong>{receipt.receiptNo} · {receipt.date.split('-').reverse().join('/')}</strong></div>
+                  <div className="flex justify-between"><span>मूलधन जमा / Principal paid</span><strong>₹{receipt.principalRupees.toLocaleString('en-IN')}</strong></div>
+                  <div className="flex justify-between"><span>ब्याज जमा / Interest paid</span><strong>₹{receipt.interestRupees.toLocaleString('en-IN')}</strong></div>
+                  {receipt.discountRupees > 0 && <div className="flex justify-between"><span>छूट / Discount</span><strong>₹{receipt.discountRupees.toLocaleString('en-IN')}</strong></div>}
+                  <div className="flex justify-between border-t border-slate-300 pt-1 text-xs"><strong>कुल जमा / Received ({receipt.mode})</strong><strong>₹{(receipt.principalRupees + receipt.interestRupees).toLocaleString('en-IN')}</strong></div>
+                  <div className="flex justify-between"><span>बाकी मूलधन / Principal still open</span><strong>₹{Number(loan.status === 'REDEEMED' ? 0 : loan.principalRupees).toLocaleString('en-IN')}</strong></div>
+                </div>
+              )}
+
+              {office && loan.position && (
+                <div className="border-2 border-dashed border-rose-800 p-2 text-[11px] space-y-0.5">
+                  <strong className="text-rose-800">OFFICE ONLY</strong>
+                  <div className="flex justify-between"><span>Value at girvi rate</span><strong>₹{Number(loan.position.valueRupees).toLocaleString('en-IN')}</strong></div>
+                  <div className="flex justify-between"><span>Leverage</span><strong>{loan.position.leveragePct ?? '–'}% (limit {loan.position.limitPct}%)</strong></div>
+                  <div className="flex justify-between"><span>Kept at</span><strong>{[...new Set((loan.items || []).map((i: any) => i.locationName).filter(Boolean))].join(', ')}</strong></div>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-[11px]">
                 <div className="text-slate-600 max-w-md">
                   नोट: {messages.girviFooterHi}
                 </div>
                 <div className="text-right space-y-4">
-                  <div className="text-[10px] text-slate-500">Status: {loan.status} · Reprints: {loan.printCount || 0}</div>
+                  {office && <div className="text-[10px] text-slate-500">Status: {loan.status} · Reprints: {loan.printCount || 0}</div>}
                   <div className="pt-3 border-t border-slate-400 font-bold text-slate-800">
                     ग्राहक हस्ताक्षर / Customer Sign &nbsp;&nbsp;|&nbsp;&nbsp; दुकानदार / Shop Sign
                   </div>
